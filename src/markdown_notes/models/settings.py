@@ -37,8 +37,15 @@ class Settings:
         return settings
 
     def save(self):
-        """Settings() made without load() have no file: they only live in memory."""
+        """Write the file. Returns False if that wasn't possible.
+
+        A setting that can't be saved still works until the app closes, so a read-only
+        file is no reason to stop. Settings() made without load() only live in memory."""
         if self.path is None:
-            return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
+            return False
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
+        except OSError:
+            return False
+        return True

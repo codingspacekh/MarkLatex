@@ -4,7 +4,6 @@ from pathlib import Path
 from markdown_notes.markup.format import COMMANDS, insert_image
 from markdown_notes.markup.highlighter import find_spans
 from markdown_notes.markup.stats import count_words, reading_minutes
-from markdown_notes.models.note_store import NoteError
 
 AUTOSAVE_DELAY = 2000          # milliseconds after the last key press
 
@@ -75,12 +74,17 @@ class EditorPresenter:
         """Write one note to its file. Returns False if that went wrong."""
         try:
             self.history.keep(document.name, document.saved_text)   # what the file had before
+            kept = True
+        except OSError:
+            kept = False                    # the note itself matters more: save it anyway
+        try:
             self.store.write(document.name, document.text)
-        except (OSError, NoteError) as error:
+        except OSError as error:
             self.window.show_error(f'Couldn\'t save "{document.name}": {error}')
             return False
         self.workspace.mark_saved(document.name)
-        self.window.show_status(f"Saved {document.name} at {datetime.now():%H:%M}")
+        note = "" if kept else " (but couldn't keep the older version)"
+        self.window.show_status(f"Saved {document.name} at {datetime.now():%H:%M}{note}")
         return True
 
     def save(self):

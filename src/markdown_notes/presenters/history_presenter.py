@@ -26,7 +26,10 @@ class HistoryPresenter:
         self.window.show_history(document.name, versions, self)
 
     def text_of(self, version):
-        return self.history.read(version)
+        try:
+            return self.history.read(version)
+        except OSError as error:                       # deleted or moved while we looked
+            return f"(This version can't be read: {error.strerror})"
 
     def restore(self, version):
         """The History window doesn't block the main window, so another tab may be
@@ -35,6 +38,11 @@ class HistoryPresenter:
         if not any(open_document is document for open_document in self.workspace.documents):
             self.window.show_error("That note was closed, so this version can't be brought back.")
             return
+        try:
+            text = self.history.read(version)
+        except OSError as error:
+            self.window.show_error(f"Couldn't read that version: {error.strerror}")
+            return
         self.workspace.activate(document.name)       # the name may have changed: the object hasn't
-        self.editor.replace_text(self.history.read(version))
+        self.editor.replace_text(text)
         self.window.show_status(f"Brought back the version from {version.label}")

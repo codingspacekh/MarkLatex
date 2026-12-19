@@ -68,10 +68,18 @@ class NoteStore:
                    for note in self.list_notes())
 
     def read(self, name):
+        """The note's text. Anything that goes wrong becomes a NoteError, so one bad
+        file can't stop the sidebar, search or backlinks from reading all the others."""
         try:
             return self.path_for(name).read_text(encoding="utf-8")
         except FileNotFoundError:
             raise NoteError(f'There is no note called "{name}".') from None
+        except UnicodeDecodeError:
+            # Not opened rather than opened with "?" for some letters: saving that would
+            # change the file for good. (Another editor can save it as UTF-8.)
+            raise NoteError(f'"{name}" isn\'t saved as UTF-8 text, so it can\'t be opened safely.') from None
+        except OSError as error:                      # no permission, a folder called x.md ...
+            raise NoteError(f'Couldn\'t read "{name}": {error.strerror}') from None
 
     def write(self, name, text):
         """Save safely: write a temporary file first, then swap it in.
