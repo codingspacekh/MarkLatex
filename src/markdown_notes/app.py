@@ -1,7 +1,8 @@
 """The composition root: the one place that builds every part and connects them."""
 import customtkinter as ctk
 
-from markdown_notes.config import NOTES_DIR, SETTINGS_FILE
+from markdown_notes.config import FORMULA_CACHE, NOTES_DIR, SETTINGS_FILE
+from markdown_notes.markup import formula
 from markdown_notes.models.history import VersionHistory
 from markdown_notes.models.note_store import NoteStore
 from markdown_notes.models.settings import Settings
@@ -21,6 +22,7 @@ from markdown_notes.views.main_window import MainWindow
 def build():
     """Make the models, the views and the presenters, and plug them together."""
     settings = Settings.load(SETTINGS_FILE)
+    formula.use_cache_folder(FORMULA_CACHE)
     ctk.set_appearance_mode(settings.appearance)        # before any window is made
     try:
         store = NoteStore(settings.notes_folder or NOTES_DIR)

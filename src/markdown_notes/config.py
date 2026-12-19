@@ -11,3 +11,4 @@ MIN_SIZE = (900, 560)
 APP_DIR = Path(os.environ.get("MARKDOWN_NOTES_HOME", Path.home() / "MarkdownNotes"))
 NOTES_DIR = APP_DIR / "notes"
 SETTINGS_FILE = APP_DIR / "settings.json"
+FORMULA_CACHE = APP_DIR / "cache" / "formulas"     # drawn formulas, to save drawing them again
