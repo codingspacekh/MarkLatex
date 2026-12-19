@@ -155,13 +155,22 @@ with maths between $ signs (on lines of its own, in `$$`). The short ways LaTeX 
 
 Rows and columns work too: matrices (`matrix`, `pmatrix`, `bmatrix`, `Bmatrix`,
 `vmatrix` for a determinant, `Vmatrix`), systems of equations (`cases`), lines lined
-up on their = signs (`aligned`) and `array`. Cells are split with `&`, rows with `\\`:
+up on their = signs (`aligned`) and `array`. Cells are split with `&`, rows with `\\`.
+In an `array`, a `|` between its column letters draws a line down, and `\hline` a line
+across: enough for a table of signs or of variations (with `\nearrow`, `\searrow`):
 
     $$
     \begin{cases}
     x + y = 3 \\
     x - y = 1
     \end{cases}
+    $$
+
+    $$
+    \begin{array}{c|ccc}
+    x & -\infty & 1 & +\infty \\ \hline
+    f(x) & \nearrow & 2 & \searrow
+    \end{array}
     $$
 
 The preview and the PDF draw formulas with matplotlib. It knows most everyday LaTeX
@@ -231,6 +240,9 @@ other Markdown tools show them as plain words.
 |-------|--------------|
 | `[EASY]{.green}` | the word in a small coloured badge: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple` or `grey` |
 | `## Lesson {.band}` | the heading in a dark band across the page; `{.band .blue}` makes it blue |
+| `## Title {.band .pale .orange}` | a pale band with dark words |
+| `#### Part A {.blue}` | the heading's words in a colour (the badges' colours) |
+| `## Answer {.center .underline}` | the heading in the middle of the page, underlined (either one alone too) |
 | `::: grid` … `:::` | the list inside laid out in equal columns, as many as fit, like a test's answers A to E |
 | `::: grid 2` | the same, in 2 columns |
 
@@ -243,6 +255,9 @@ its Latin letters, so they match. Other notes keep their fonts.
 Khmer letters change shape and place with the letters around them: ្ puts the next
 consonant under, and េ goes before its consonant. The preview and the web page do
 this themselves; the PDF needs the `uharfbuzz` library (installed with the app).
+
+Khmer isn't written slanted, so a quote in a Khmer note stays upright (the PDF keeps
+Khmer words in `*italic*` upright too).
 
 Khmer writes no spaces between words, so a line may break between two syllables
 (never inside one). To break only between words, put a zero-width space between them
@@ -291,8 +306,9 @@ The web page uses them too when it is printed; on screen it stays one column.
 The PDF keeps lines together like a word processor: a paragraph never leaves its
 first line alone at the bottom of a page, or its last line alone at the top of the
 next; a heading always stays with the text under it; a question stays with the
-drawing under it, and the drawing with its `::: grid` of answers; and a long table
-repeats its header row on each page. In a narrow column, a grid's answers that don't
+drawing under it, and the drawing with its `::: grid` of answers; a line or two that
+leads in to a formula, a box or a table ("So:") stays with it; a small table is never
+split, and a long one repeats its header row on each page. In a narrow column, a grid's answers that don't
 fit on one line go on to the next. The web page asks the browser to do the same when
 it is printed; Chrome and Edge also print its header and footer.
 

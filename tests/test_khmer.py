@@ -76,6 +76,11 @@ class PdfTest(unittest.TestCase):
         self.assertNotIn("Kantumruy", fonts)
         self.assertIn("SourceSans3", fonts)
 
+    def test_khmer_in_a_quote_is_not_slanted(self):
+        fonts = self.fonts(self.export("> ចរន្តអគ្គិសនី *ចរន្ត*"))
+        self.assertIn("KantumruyPro", fonts)
+        self.assertNotIn("Italic", fonts)
+
     def test_a_long_khmer_phrase_breaks_inside_the_page(self):
         page = self.export(" ".join([PHRASE] * 6))[0]
         lines = {round(word[1]) for word in page.get_text("words")}

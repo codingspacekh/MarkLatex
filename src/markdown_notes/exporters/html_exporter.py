@@ -11,6 +11,7 @@ from markdown_notes.markup.alerts import (
     alert_colors,
     badge_colors,
     band_colors,
+    pale_band_colors,
 )
 from markdown_notes.markup.front_matter import PLACE, fill_in, split_front_matter, three_parts, today
 from markdown_notes.markup.html_renderer import to_html
@@ -46,6 +47,7 @@ ALERT_CSS = "\n".join(
     f"  .markdown-alert-{kind} .markdown-alert-title {{ color: {strong}; }}"
     for kind in ALERT_COLORS for strong, pale in [alert_colors(kind)])
 # Badges ([EASY]{.green}) and headings in a band (## Lesson {.band .blue}) in their colours.
+HEADINGS = ":is(h1, h2, h3, h4, h5, h6)"
 BADGE_CSS = "\n".join(
     ["  .badge { font-size: 0.8em; font-weight: 600; padding: 1px 7px; border-radius: 4px; }",
      "  .band { padding: 4px 12px; border: none; border-radius: 4px; }",
@@ -55,7 +57,16 @@ BADGE_CSS = "\n".join(
        for name in BADGE_COLORS for words, back in [badge_colors(name)]]
     # .band alone is dark ink; .band.blue (two classes) wins over it.
     + [f"  .band{'' if name == 'ink' else '.' + name} {{ background: {back}; color: {words}; }}"
-       for name in BAND_COLORS for back, words in [band_colors(name)]])
+       for name in BAND_COLORS for back, words in [band_colors(name)]]
+    # ## Answer {.center .underline .blue}: a heading in the middle, underlined, blue; a pale
+    # band ({.band .pale .orange}, three classes) wins over a dark one.
+    + [f"  {HEADINGS}.center {{ text-align: center; }}",
+       f"  {HEADINGS}.center, {HEADINGS}.underline {{ border-bottom: none; }}",
+       f"  {HEADINGS}.underline {{ text-decoration: underline; text-underline-offset: 0.2em; }}"]
+    + [f"  {HEADINGS}.{name}:not(.band) {{ color: {words}; }}"
+       for name in BADGE_COLORS for words, _ in [badge_colors(name)]]
+    + [f"  .band.pale{'' if name == 'ink' else '.' + name} {{ background: {back}; color: {words}; }}"
+       for name in BAND_COLORS for back, words in [pale_band_colors(name)]])
 
 # The same fonts as the PDF, from the internet like KaTeX. Without a connection the page
 # uses the computer's own fonts instead.

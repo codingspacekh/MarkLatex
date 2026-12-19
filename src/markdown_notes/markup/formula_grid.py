@@ -44,6 +44,8 @@ STRUT = (0.85, 0.35)  # every row is at least this tall above and below its base
 ROW_GAP = {"aligned": 0.25, "cases": 0.15}      # more room between rows; others: 0.1
 COLUMN_GAP = 1.0
 BRACKET_GAP = 0.2    # between a bracket and the cells
+RULE = 0.04          # how thick an array's lines are (| in its columns, \hline)
+RULED_ROW_GAP = 0.45  # room between rows, with lines between them
 
 
 @dataclass
@@ -196,8 +198,38 @@ def grid_parts(grid: str) -> tuple[str, str, str] | None:
         found = re.match(r"\s*\{([lcr|\s]*)\}", body)
         if not found:
             return None
-        columns, body = found[1].replace("|", "").replace(" ", ""), body[found.end():]
+        columns, body = found[1].replace(" ", ""), body[found.end():]
     return kind, columns, body
+
+
+def column_rules(columns: str) -> set[int]:
+    """Where an array's | lines go: 0 before the first column, 1 after it ... ("c|cc": {1})."""
+    rules, column = set(), 0
+    for letter in columns:
+        if letter == "|":
+            rules.add(column)
+        else:
+            column += 1
+    return rules
+
+
+HLINE = re.compile(r"^\s*(?:\\hline\s*)+")
+
+
+def row_rules(rows: list[list[str]]) -> tuple[list[list[str]], set[int]]:
+    """The rows without their \\hline, and where lines go across: 0 above the first
+    row, 1 under it ..."""
+    rules: set[int] = set()
+    kept: list[list[str]] = []
+    for row in rows:
+        found = HLINE.match(row[0]) if row else None
+        if found:
+            rules.add(len(kept))
+            row = [row[0][found.end():].strip(), *row[1:]]
+        kept.append(row)
+    if len(kept) > 1 and kept[-1] == [""]:                  # \\ \hline after the last row
+        kept.pop()
+    return kept, rules
 
 
 # ---------- drawing ----------
@@ -286,7 +318,8 @@ def side_by_side(pieces: list[Piece]) -> Piece:
 def column_align(kind: str, columns: str, count: int) -> list[str]:
     """How each column lines up: "l", "c" or "r"."""
     if kind == "array":
-        return [columns[i] if i < len(columns) else "c" for i in range(count)]
+        letters = columns.replace("|", "")
+        return [letters[i] if i < len(letters) else "c" for i in range(count)]
     if kind == "aligned":                       # right of the &, then left: x &= 1 lines up the =
         return ["r" if i % 2 == 0 else "l" for i in range(count)]
     if kind == "cases":
@@ -299,9 +332,10 @@ def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None)
     if found is None:
         return None
     kind, columns, body = found
-    rows = split_cells(body)
+    rows, across = row_rules(split_cells(body))
     count = max(len(row) for row in rows)
     align = column_align(kind, columns, count)
+    down = column_rules(columns)
     display = kind == "aligned"                 # aligned is full size, like $$; the rest smaller
     cells = []
     for row in rows:
@@ -321,17 +355,27 @@ def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None)
     strut_up, strut_down = style.px(STRUT[0]), style.px(STRUT[1])
     ascents = [max([strut_up] + [cell.ascent for cell in row]) for row in cells]
     descents = [max([strut_down] + [cell.descent for cell in row]) for row in cells]
-    row_gap = style.px(ROW_GAP.get(kind, 0.1))
+    row_gap = style.px(RULED_ROW_GAP if across else ROW_GAP.get(kind, 0.1))
     gaps = [0] + [column_gap(kind, i, style) for i in range(1, count)]
-    width = sum(widths) + sum(gaps)
-    height = sum(ascents) + sum(descents) + row_gap * (len(rows) - 1)
+    # A line at an edge has as much room inside it as a line between two columns (rows).
+    side, end = style.px(COLUMN_GAP) // 2, row_gap // 2
+    left_pad = side if 0 in down else 0
+    top_pad = end if 0 in across else 0
+    width = left_pad + sum(widths) + sum(gaps) + (side if count in down else 0)
+    bottom_pad = end if len(rows) in across else 0
+    height = top_pad + sum(ascents) + sum(descents) + row_gap * (len(rows) - 1) + bottom_pad
 
     table = Image.new("RGBA", (max(width, 1), max(height, 1)), (0, 0, 0, 0))
-    y = 0
+    lines_x, lines_y = {0: 0, count: width - 1}, {0: 0, len(rows): height - 1}
+    y = top_pad
     for r, drawn_row in enumerate(cells):
+        if r > 0:
+            lines_y[r] = y - (row_gap + 1) // 2  # in the middle of the gap above the row
         baseline = y + ascents[r]
-        x = 0
+        x = left_pad
         for i, cell in enumerate(drawn_row):
+            if i > 0:
+                lines_x[i] = x + gaps[i] // 2
             x += gaps[i]
             room = widths[i] - cell.image.width
             left = {"l": 0, "c": room // 2, "r": room}[align[i]]
@@ -339,6 +383,11 @@ def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None)
                 table.alpha_composite(cell.image, (x + left, baseline - cell.ascent))
             x += widths[i]
         y = baseline + descents[r] + row_gap
+    pen, thick = ImageDraw.Draw(table), max(1, style.px(RULE))
+    for r in across:
+        pen.line((0, lines_y[r], width, lines_y[r]), fill=style.color, width=thick)
+    for i in down:
+        pen.line((lines_x[i], 0, lines_x[i], height), fill=style.color, width=thick)
 
     return with_brackets(table, brackets or BRACKETS[kind], style)
 

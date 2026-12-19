@@ -64,6 +64,30 @@ class BandTest(unittest.TestCase):
         self.assertTrue(all("band_ink" in run.tags for run in runs))
 
 
+class HeadingLookTest(unittest.TestCase):
+    """## Answer {.center .underline .blue} and ## Title {.band .pale .orange}."""
+
+    def test_the_preview_tags(self):
+        tags = to_runs("## Answer {.center .underline .blue}")[0].tags
+        self.assertTrue({"centered", "underlined", "heading_blue"} <= set(tags))
+        self.assertIn("band_pale_orange", to_runs("## Title {.band .pale .orange}")[0].tags)
+
+    def test_the_web_page_styles(self):
+        page = folder_page("## Answer {.center .blue}")
+        self.assertIn(".center { text-align: center; }", page)
+        self.assertIn(".band.pale.orange", page)
+
+
+def folder_page(text: str) -> str:
+    folder = tempfile.TemporaryDirectory()
+    try:
+        path = Path(folder.name) / "note.html"
+        EXPORTERS["html"].export("Note", text, folder.name, path)
+        return path.read_text()
+    finally:
+        folder.cleanup()
+
+
 class GridTest(unittest.TestCase):
     def test_a_grid_is_a_plain_table(self):
         grid = parse(ANSWERS + "\n\nAfter")[0]
@@ -134,6 +158,11 @@ class PdfTest(unittest.TestCase):
         page = self.export(ANSWERS)[0]
         tops = {round(word[1]) for word in page.get_text("words") if word[4] in ("A.", "B.", "C.", "D.")}
         self.assertEqual(len(tops), 1)
+
+    def test_a_heading_in_the_middle(self):
+        page = self.export("## Answer {.center}\n\nWords.")[0]
+        word = next(word for word in page.get_text("words") if word[4] == "Answer")
+        self.assertAlmostEqual((word[0] + word[2]) / 2, page.rect.width / 2, delta=3)
 
     def test_a_band_is_dark_with_white_words(self):
         page = self.export("## Lesson 1 {.band}")[0]

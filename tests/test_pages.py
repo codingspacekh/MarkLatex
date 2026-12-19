@@ -243,3 +243,22 @@ class KeepTogetherTest(unittest.TestCase):
                 small = next(page.number for page in document if "Capacitors" in page.get_text())
                 self.assertEqual(big, small)
                 self.assertEqual(small, next(page.number for page in document if page.get_images()))
+
+    def test_a_lead_in_line_stays_with_its_box(self):
+        for filler in range(24, 34):
+            with self.subTest(filler=filler):
+                box = "> [!NOTE] The answer\n> $x = 2$ and $y = 3$, the only pair.\n"
+                document = self.pages("\n\n".join(["A line of words."] * filler) + "\n\nSo:\n\n" + box)
+                lead = next(page.number for page in document if "So:" in page.get_text())
+                box = next(page.number for page in document if "The answer" in page.get_text())
+                self.assertEqual(lead, box)
+
+    def test_a_small_table_is_not_split(self):
+        table = "| x | y |\n|---|---|\n" + "".join(f"| {n} | {n * n} |\n" for n in range(1, 7))
+        for filler in range(24, 34):
+            with self.subTest(filler=filler):
+                document = self.pages("\n\n".join(["A line of words."] * filler) + "\n\n" + table)
+                pages = [page.number for page in document for word in page.get_text("words")
+                         if word[4] in ("x", "1", "36")]
+                self.assertEqual(len(set(pages)), 1)                  # its header, first and last row
+

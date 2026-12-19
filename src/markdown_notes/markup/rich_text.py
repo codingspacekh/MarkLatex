@@ -12,6 +12,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from markdown_notes.markup.alerts import heading_look
 from markdown_notes.markup.parser import Block, parse, parse_inline
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
@@ -158,12 +159,14 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
     for block in blocks:
         if block.kind == "heading":
             tag = f"h{min(block.level, 3)}"              # h4, h5, h6 look like h3
-            if "band" in block.style.split():           # ## Lesson {.band}: in a coloured band
-                colour = next((word for word in block.style.split() if word != "band"), "ink")
-                runs += [Run(run.text, run.tags + ("band", f"band_{colour}"), run.target)
-                         for run in heading_runs(block.text, tag)]
-            else:
-                runs += heading_runs(block.text, tag)
+            look = heading_look(block.style)            # ## Lesson {.band}, ## Answer {.center} ...
+            looks: tuple[str, ...] = ()
+            if look.band:                               # in a coloured band (pale: band_pale_orange)
+                looks += ("band", f"band_{'pale_' if look.pale else ''}{look.colour or 'ink'}")
+            elif look.colour:                           # its words in a colour
+                looks += (f"heading_{look.colour}",)
+            looks += ("centered",) * look.center + ("underlined",) * look.underline
+            runs += [Run(run.text, run.tags + looks, run.target) for run in heading_runs(block.text, tag)]
         elif block.kind == "code" and block.language == "plot":   # a graph or drawing (markup/plot.py)
             runs += [Run(block.text, ("plot",)), Run("\n", ("plot",))]
         elif block.kind == "code":

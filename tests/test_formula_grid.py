@@ -4,7 +4,15 @@ import unittest
 from PIL import Image
 
 from markdown_notes.markup.formula import draw
-from markdown_notes.markup.formula_grid import column_align, grid_parts, split_cells, split_top, trimmed
+from markdown_notes.markup.formula_grid import (
+    column_align,
+    column_rules,
+    grid_parts,
+    row_rules,
+    split_cells,
+    split_top,
+    trimmed,
+)
 
 
 class CuttingTest(unittest.TestCase):
@@ -50,7 +58,9 @@ class CuttingTest(unittest.TestCase):
                          [[r"\frac{a}{b}", r"\begin{matrix} c & d \end{matrix}"]])
 
     def test_array_columns(self):
-        self.assertEqual(grid_parts(r"\begin{array}{r|l} a & b \end{array}"), ("array", "rl", " a & b "))
+        self.assertEqual(grid_parts(r"\begin{array}{r|l} a & b \end{array}"), ("array", "r|l", " a & b "))
+        self.assertEqual(column_align("array", "r|l", 2), ["r", "l"])
+        self.assertEqual(column_rules("|c|cc|"), {0, 1, 3})
         self.assertIsNone(grid_parts(r"\begin{tabular}{c} a \end{tabular}"))      # not a formula
 
     def test_how_columns_line_up(self):
@@ -107,6 +117,23 @@ class DrawingTest(unittest.TestCase):
         self.assertGreater(square.width, plain.width)                 # a [ in front
         aligned = r"\begin{aligned} a &= 1 \\ b &= 2 \end{aligned}"
         self.assertIsNotNone(draw(r"\left\{" + aligned + r"\right.", 15, "#000000"))
+
+    def test_lines_across_a_table(self):
+        rows, lines = row_rules(split_cells(r"\hline x & 1 \\ \hline f & + \\ \hline"))
+        self.assertEqual(rows, [["x", "1"], ["f", "+"]])
+        self.assertEqual(lines, {0, 1, 2})
+
+    def test_a_variation_table(self):
+        table = (r"\begin{array}{c|ccc} x & -\infty & 1 & +\infty \\ \hline "
+                 r"f(x) & \nearrow & 2 & \searrow \end{array}")
+        drawn = draw(table, 30, "#000000")
+        image = Image.open(io.BytesIO(drawn.png)).getchannel("A")
+        wide, tall = image.width, image.height
+        inked = [[image.getpixel((x, y)) > 128 for x in range(wide)] for y in range(tall)]
+        full_rows = [y for y in range(tall) if sum(inked[y]) > 0.8 * wide]
+        full_columns = [x for x in range(wide) if sum(inked[y][x] for y in range(tall)) > 0.8 * tall]
+        self.assertTrue(full_rows)                                     # the \hline
+        self.assertTrue(full_columns)                                  # the |
 
     def test_what_cannot_be_drawn(self):
         self.assertIsNone(draw(r"\begin{pmatrix} 1", 15, "#000000"))                 # never closed

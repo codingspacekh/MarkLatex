@@ -14,6 +14,7 @@ from markdown_notes.markup.alerts import (
     alert_colors,
     badge_colors,
     band_colors,
+    pale_band_colors,
 )
 from markdown_notes.markup.khmer import FONT_FAMILY as KHMER_FONT
 from markdown_notes.markup.khmer import has_khmer
@@ -85,15 +86,16 @@ class Preview(ctk.CTkFrame):
         self.table_font = tkfont.Font(family=family, size=-size, weight="bold")
         def font(scale=1.0, **style):
             return (family, -round(size * scale), *[k for k, v in style.items() if v])
+        slanted = not self.khmer             # Khmer isn't written slanted: a quote stays upright
         tags = {
             "p": dict(font=font(), spacing3=10),
             "h1": dict(font=font(1.7, bold=True), spacing1=6, spacing3=10),
             "h2": dict(font=font(1.35, bold=True), spacing1=6, spacing3=8),
             "h3": dict(font=font(1.15, bold=True), spacing1=4, spacing3=6),
             "li": dict(font=font(), lmargin1=12, lmargin2=34, spacing3=4),
-            "quote": dict(font=font(italic=True), lmargin1=16, lmargin2=16,
+            "quote": dict(font=font(italic=slanted), lmargin1=16, lmargin2=16,
                           spacing1=6, spacing3=10),
-            "quote_li": dict(font=font(italic=True), lmargin1=28, lmargin2=50, spacing3=4),
+            "quote_li": dict(font=font(italic=slanted), lmargin1=28, lmargin2=50, spacing3=4),
             # An alert (> [!TIP]): a coloured box. Its colours come from alert_tip ... (apply_colors)
             "alert_title": dict(font=font(bold=True), lmargin1=16, lmargin2=16, spacing1=8, spacing3=4),
             "alert": dict(font=font(), lmargin1=16, lmargin2=16, rmargin=8, spacing3=6),
@@ -139,6 +141,10 @@ class Preview(ctk.CTkFrame):
             # made after the bands, so a badge in a band keeps its own colours.
             "band": dict(lmargin1=10, lmargin2=10, rmargin=0),
             **{f"band_{name}": dict() for name in BAND_COLORS},
+            **{f"band_pale_{name}": dict() for name in BAND_COLORS},
+            **{f"heading_{name}": dict() for name in BADGE_COLORS},       # ## Title {.blue}
+            "centered": dict(justify="center"),                            # ## Title {.center}
+            "underlined": dict(underline=True),                            # ## Title {.underline}
             "badge": dict(font=font(0.8, bold=True)),
             **{f"badge_{name}": dict() for name in BADGE_COLORS},
         }
@@ -175,9 +181,12 @@ class Preview(ctk.CTkFrame):
         self.text.tag_configure("code_margin", lmargincolor=colors["background"])
         dark = ctk.get_appearance_mode() == "Dark"
         for name in BAND_COLORS:
-            back, words = band_colors(name, dark)
-            self.text.tag_configure(f"band_{name}", background=back, foreground=words, lmargincolor=back,
-                                    rmargincolor=back)
+            for tag, (back, words) in ((f"band_{name}", band_colors(name, dark)),
+                                       (f"band_pale_{name}", pale_band_colors(name, dark))):
+                self.text.tag_configure(tag, background=back, foreground=words, lmargincolor=back,
+                                        rmargincolor=back)
+        for name in BADGE_COLORS:
+            self.text.tag_configure(f"heading_{name}", foreground=badge_colors(name, dark)[0])
         for name in BADGE_COLORS:
             words, back = badge_colors(name, dark)
             self.text.tag_configure(f"badge_{name}", background=back, foreground=words)
@@ -274,8 +283,8 @@ class Preview(ctk.CTkFrame):
         base = run.tags[0]                       # p, li, h1, quote, td, math_block, equation ...
         colors = PREVIEW[ctk.get_appearance_mode()]
         color = colors["muted"] if base in ("quote", "quote_li") else colors["text"]
-        band = next((tag for tag in run.tags if tag.startswith("band_")), None)
-        if band:                                 # in a heading's band: the band's words' colour
+        band = next((tag for tag in run.tags if tag.startswith(("band_", "heading_"))), None)
+        if band:                                 # in a heading's band, or a coloured heading: its colour
             color = self.text.tag_cget(band, "foreground") or color
         if base == "alert_title":                # in an alert's title: the title's colour
             kind = next(tag for tag in run.tags if tag.startswith("alert_title_"))

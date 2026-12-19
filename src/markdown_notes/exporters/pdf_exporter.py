@@ -9,7 +9,7 @@ from fpdf import FPDF, FPDFException
 
 from markdown_notes.exporters.base import Exporter
 from markdown_notes.markup import formula, plot
-from markdown_notes.markup.alerts import alert_colors, badge_colors, band_colors
+from markdown_notes.markup.alerts import alert_colors, badge_colors, heading_look
 from markdown_notes.markup.front_matter import fill_in, split_front_matter, three_parts, today
 from markdown_notes.markup.html_renderer import block_html
 from markdown_notes.markup.khmer import ZERO_WIDTH_SPACE, has_khmer, syllables
@@ -295,20 +295,23 @@ class FormulaWriter:
                 next_area(pdf)                             # alone at the bottom of a page: no
             if not at_page_top(pdf):                       # no space above it at a page's top
                 pdf.ln(space)
-            if "band" in block.style.split():              # ## Lesson {.band}: in a coloured band
+            look = heading_look(block.style)               # ## Answer {.center .blue} ...
+            if look.band:                                  # ## Lesson {.band}: in a coloured band
                 self.band(block)
             else:
-                self.lines([block.text], indent=self.indent, family=fonts(pdf).heading)
-            if block.level <= 2 and "band" not in block.style.split():   # a thin line under the big ones
-                pdf.set_draw_color(*RULE_COLOR)
+                words = look.colors()[1]
+                self.lines([block.text], indent=self.indent, family=fonts(pdf).heading,
+                           color=rgb(words) if words else None, center=look.center, underline=look.underline)
+            if block.level <= 2 and not (look.band or look.center or look.underline):   # a thin line
+                pdf.set_draw_color(*RULE_COLOR)                                          # under the big ones
                 pdf.line(pdf.l_margin + self.indent, pdf.get_y(), pdf.l_margin + pdf.epw, pdf.get_y())
                 pdf.set_draw_color(0)
                 pdf.ln(1.5)
             self.size, self.line = SIZE, LINE
             return                                         # the next block brings its own space
         elif block.kind == "paragraph":
-            if self.keeps_with_drawing(block, following):   # a question stays with its figure
-                next_area(pdf)
+            if self.keeps_with_next(block, following):      # a question stays with its figure,
+                next_area(pdf)                              # "So:" with its answer
             self.lines([block.text], indent=self.indent, italic=self.italic)
         else:
             numbered = block.kind == "numbered"
@@ -325,12 +328,13 @@ class FormulaWriter:
     def band(self, block: Block) -> None:
         """A heading in a band across the page: its words in the band's colour, on it."""
         pdf = self.pdf
-        colour = next((word for word in block.style.split() if word != "band"), "ink")
-        back, words = (rgb(c) for c in band_colors(colour))
+        look = heading_look(block.style)
+        back, words = (rgb(c) for c in look.colors())
         page, top = pdf.page, pdf.get_y()
         at = len(pdf.pages[page].contents)
         pdf.ln(1.2)
-        self.lines([block.text], indent=self.indent + 2.5, family=fonts(pdf).heading, color=words)
+        self.lines([block.text], indent=self.indent + 2.5, family=fonts(pdf).heading, color=words,
+                   center=look.center, underline=look.underline)
         pdf.ln(0.6)
         bottom = pdf.get_y()
         def draw() -> None:
@@ -389,8 +393,11 @@ class FormulaWriter:
             drawn = formula.draw(block.text, SIZE * fonts(self.pdf).math_scale * 1.12, "#000000",
                                  dpi=DPI, display=True)
             return (drawn.height * MM / DPI if drawn else LINE) + 2 * LINE
-        if block.kind == "table":                          # its header and first row (a grid
-            return 1.5 * LINE if block.plain else 4 * LINE  # has no header)
+        if block.kind == "table":                          # a small table: all of it (it isn't
+            whole = TableWriter(self.pdf, self.indent).whole_height(block)   # split); else its
+            if whole is not None:                                             # header and first row
+                return whole
+            return 1.5 * LINE if block.plain else 4 * LINE  # (a grid has no header)
         if block.kind == "code" and block.language == "plot":
             picture = plot.draw(block.text, dpi=DPI)
             if picture is not None:                        # the whole drawing, and room for
@@ -417,14 +424,19 @@ class FormulaWriter:
         return (block is not None and block.kind == "code" and block.language == "plot"
                 and not beside_side(block, self.pdf))
 
-    def keeps_with_drawing(self, block: Block, following: Block | None) -> bool:
-        """True if a paragraph must go on to the next column or page, to stay with
-        the drawing under it ("keep with next"): a question and its figure. Only if
+    def keeps_with_next(self, block: Block, following: Block | None) -> bool:
+        """True if a paragraph must go on to the next column or page, to stay with what
+        is under it ("keep with next"): a question and its drawing, or a line or two
+        that leads in to a formula, a box or a table ("So:" and the answer). Only if
         together they fit in a fresh column."""
         pdf = self.pdf
-        if at_page_top(pdf) or not self.drawing_after(following):
+        if at_page_top(pdf) or following is None:
             return False
-        need = sum(self.line_heights(block.text)) + self.least(following)
+        lines = self.line_heights(block.text)
+        if not self.drawing_after(following) and (following.kind not in ("math", "quote", "table")
+                                                  or len(lines) > 2):
+            return False
+        need = sum(lines) + LINE * 0.8 + self.least(following)     # (and the gap between them)
         return pdf.get_y() + need > pdf.page_break_trigger and need < pdf.page_break_trigger - pdf.t_margin
 
     def quote(self, block: Block) -> None:
@@ -494,7 +506,7 @@ class FormulaWriter:
         self.indent += 5
         if block.alert:
             self.lines([bold_words(block.title)], indent=self.indent, color=rgb(strong))
-            self.pdf.ln(-LINE * 0.25)
+            self.pdf.ln(-LINE * 0.25 if block.blocks else LINE * 0.3)   # (only a title: room under it)
         else:
             self.italic, self.color = True, MUTED               # grey, like the preview
         for inner in block.blocks:
@@ -503,9 +515,11 @@ class FormulaWriter:
         self.pdf.set_text_color(*self.color)
 
     def lines(self, texts: list[str], indent: float = 0, italic: bool = False, marker=None,
-              start: int = 1, color: tuple[int, int, int] | None = None, family: str = "") -> None:
+              start: int = 1, color: tuple[int, int, int] | None = None, family: str = "",
+              center: bool = False, underline: bool = False) -> None:
         """Each text as lines of words and formulas, wrapped to the page. marker(n)
-        gives a list item's bullet or number, which goes before its first line."""
+        gives a list item's bullet or number, which goes before its first line. center
+        puts each line in the middle; underline draws a line under its words."""
         pdf = self.pdf
         words = Words(pdf, self.size, gap=self.line - self.size / pdf.k, family=family)
         color = color or self.color
@@ -525,7 +539,17 @@ class FormulaWriter:
                 top, left = pdf.get_y(), pdf.l_margin + indent     # (after a break: the new column's)
                 if row == 0 and mark:
                     words.draw_line(mark, left, top, above=words.above(line))
-                words.draw_line(line, left + room, top)
+                x = left + room
+                if center:
+                    x += max(0.0, (pdf.epw - indent - room - words.width(line)) / 2)
+                words.draw_line(line, x, top)
+                if underline:
+                    under = top + words.gap / 2 + words.above(line) + 0.12 * words.em
+                    pdf.set_draw_color(*color)
+                    pdf.set_line_width(max(0.25, 0.06 * words.em))
+                    pdf.line(x, under, x + words.width(line), under)
+                    pdf.set_line_width(0.2)
+                    pdf.set_draw_color(0)
                 pdf.set_y(top + height)
         pdf.set_text_color(*self.color)
 
@@ -767,7 +791,8 @@ class Words:
                     continue
                 for syllable in syllables(bare) if has_khmer(bare) else [bare]:   # Khmer: where
                     syllable = syllable.replace(ZERO_WIDTH_SPACE, "")             # a line may break
-                    for part, part_style in self.by_font(syllable, kind):
+                    upright = kind.replace("I", "") if has_khmer(syllable) else kind   # Khmer is
+                    for part, part_style in self.by_font(syllable, upright):          # never slanted
                         self.font(part_style)
                         found.append(Piece(pdf.get_string_width(part), 0, 0.75 * self.em, 0.25 * self.em,
                                            part, part_style, b"", LINK_BLUE if link else color, link))
@@ -904,6 +929,9 @@ class Words:
                       round_corners=True, corner_radius=0.7)
 
 
+Lines = list[list[Piece]]  # a cell's words, wrapped: its lines, each a list of pieces
+
+
 class TableWriter:
     """A table, cell by cell. fpdf2 draws HTML tables, but only plain words in their
     cells: no formulas, no bold. Here each cell is cut into words and formulas
@@ -925,7 +953,9 @@ class TableWriter:
     def wrap(self, pieces: list[Piece], width: float) -> list[list[Piece]]:
         return self.words.wrap(pieces, width)
 
-    def write(self, block: Block) -> None:
+    def measure(self, block: Block) -> tuple[list[list[Lines]], list[float], list[float], list[str]]:
+        """The table laid out: each cell's lines, each row's height, each column's width
+        (mm) and its alignment."""
         pdf = self.pdf
         self.plain = block.plain                          # a ::: grid: no header, no lines
         if block.plain:                                    # answers A to E: as big as the text,
@@ -950,15 +980,29 @@ class TableWriter:
         widths = [width / 100 for width in column_widths(natural, least, hundredths(room))]
         if block.plain and (shares := grid_widths(natural, hundredths(room))):   # spread across the page
             widths = [width / 100 for width in shares]
+        laid_out = [[words.wrap(cell, width) for cell, width in zip(row, widths, strict=True)]
+                    for row in rows]
+        return laid_out, [self.height(cells) for cells in laid_out], widths, align
+
+    def whole_height(self, block: Block) -> float | None:
+        """How tall a small table is (mm), all of it, with the space above and below it;
+        None for a big one, which may go on over a page break."""
+        pdf = self.pdf
+        _, heights, _, _ = self.measure(block)
+        whole = sum(heights) + (0 if block.plain else LINE * 0.9)
+        return whole if whole < SMALL_TABLE * (pdf.page_break_trigger - pdf.t_margin) else None
+
+    def write(self, block: Block) -> None:
+        pdf = self.pdf
+        laid_out, heights, widths, align = self.measure(block)
         span = sum(widths) + self.GAP * (len(widths) - 1) + 2 * self.EDGE
         if not block.plain:
             pdf.ln(LINE * 0.3)
-        laid_out = [[words.wrap(cell, width) for cell, width in zip(row, widths, strict=True)]
-                    for row in rows]
-        heights = [self.height(cells) for cells in laid_out]
         first = heights[0] + (heights[1] if len(heights) > 1 else 0)
         if block.plain:
             first = heights[0]                             # no header: its first row
+        if sum(heights) < SMALL_TABLE * (pdf.page_break_trigger - pdf.t_margin):
+            first = sum(heights)                           # a small table isn't split
         if pdf.get_y() + first > pdf.page_break_trigger and not at_page_top(pdf):
             next_area(pdf)                                 # not its header alone at a page's bottom
         for number, (cells, height) in enumerate(zip(laid_out, heights, strict=True)):
@@ -1006,6 +1050,9 @@ class TableWriter:
             x = left + {"right": width - used, "center": (width - used) / 2}.get(align, 0)
             self.words.draw_line(line, x, top)
             top += self.words.line_height(line)
+
+
+SMALL_TABLE = 0.3       # a table less tall than this much of a page isn't split over two
 
 
 def at_page_top(pdf: FPDF) -> bool:

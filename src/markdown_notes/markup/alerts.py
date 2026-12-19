@@ -7,6 +7,8 @@ Each kind has a strong colour, for its title and the line down its side, and a p
 one for behind it. The preview, the PDF and the web page all use these, and the
 same colours for badges ([EASY]{.green}) and headings in a band (## Lesson {.band}).
 """
+from dataclasses import dataclass
+
 # kind: (light strong, light pale, dark strong, dark pale)
 ALERT_COLORS = {
     "note": ("#0969da", "#ddf4ff", "#4493f8", "#132339"),
@@ -47,3 +49,40 @@ def alert_colors(kind: str, dark: bool = False) -> tuple[str, str]:
     """(strong, pale) for this kind of alert."""
     light_strong, light_pale, dark_strong, dark_pale = ALERT_COLORS[kind]
     return (dark_strong, dark_pale) if dark else (light_strong, light_pale)
+
+
+INK = ("#1f2328", "#dce4ee")            # dark words on a pale band: (light, dark)
+
+
+def pale_band_colors(name: str, dark: bool = False) -> tuple[str, str]:
+    """(behind, words) for a pale band, ## Title {.band .pale .orange}: the colour's
+    pale one behind dark words. A pale band of ink is light grey."""
+    light_strong, light_pale, dark_strong, dark_pale = BADGE_COLORS.get(name, BADGE_COLORS["grey"])
+    return (dark_pale, INK[1]) if dark else (light_pale, INK[0])
+
+
+@dataclass(frozen=True)
+class HeadingLook:
+    """How a heading looks, from its classes: ## Answer {.center .underline .blue}."""
+    band: bool = False                  # in a band across the page
+    pale: bool = False                  # the band pale, its words dark
+    colour: str = ""                    # its colour's name: its words, or its band
+    center: bool = False
+    underline: bool = False
+
+    def colors(self, dark: bool = False) -> tuple[str, str]:
+        """(behind, words): behind is "" with no band, words "" for the usual colour."""
+        if self.band:
+            if self.pale:
+                return pale_band_colors(self.colour or "ink", dark)
+            return band_colors(self.colour or "ink", dark)
+        if self.colour:
+            return "", badge_colors(self.colour, dark)[0]
+        return "", ""
+
+
+def heading_look(style: str) -> HeadingLook:
+    words = style.split()
+    return HeadingLook(band="band" in words, pale="pale" in words,
+                       colour=next((word for word in words if word in BADGE_COLORS), ""),
+                       center="center" in words or "centre" in words, underline="underline" in words)
