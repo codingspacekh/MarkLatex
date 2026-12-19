@@ -26,9 +26,8 @@ class Editor(ctk.CTkFrame):
             self.textbox.tag_config(tag, foreground=color)
 
     def on_modified(self, event):
-        inner = self.textbox._textbox                  # the tkinter Text inside CTkTextbox
-        if inner.edit_modified():
-            inner.edit_modified(False)                 # reset, so the next change sends it again
+        if self.textbox.edit_modified():
+            self.textbox.edit_modified(False)          # reset, so the next change sends it again
             if self.presenter and self.textbox.cget("state") == "normal":
                 self.presenter.text_changed(self.get_text())
 
@@ -57,18 +56,16 @@ class Editor(ctk.CTkFrame):
 
     def show_match(self, line_number, start, end):
         """Select a search result and scroll to it."""
-        inner = self.textbox._textbox
         first, last = f"{line_number}.{start}", f"{line_number}.{end}"
-        inner.tag_remove("sel", "1.0", "end")
-        inner.tag_add("sel", first, last)
-        inner.mark_set("insert", last)
-        inner.see(first)
-        inner.focus_set()
+        self.textbox.tag_remove("sel", "1.0", "end")
+        self.textbox.tag_add("sel", first, last)
+        self.textbox.mark_set("insert", last)
+        self.textbox.see(first)
+        self.textbox.focus_set()
 
     def get_selection(self):
         """(all the text, start, end). With nothing selected, start == end == the cursor."""
-        inner = self.textbox._textbox
-        if inner.tag_ranges("sel"):
+        if self.textbox.tag_ranges("sel"):
             first, last = "sel.first", "sel.last"
         else:
             first = last = "insert"
@@ -82,18 +79,18 @@ class Editor(ctk.CTkFrame):
         """Do a Change from markup/format.py: replace some text, then select."""
         def index(offset):
             return f"1.0 + {offset} chars"
-        inner = self.textbox._textbox
-        inner.edit_separator()                          # Ctrl+Z undoes the whole change at once
-        inner.delete(index(change.start), index(change.end))
-        inner.insert(index(change.start), change.new_text)
-        inner.edit_separator()
-        inner.tag_remove("sel", "1.0", "end")
+        box = self.textbox
+        box.edit_separator()                            # Ctrl+Z undoes the whole change at once
+        box.delete(index(change.start), index(change.end))
+        box.insert(index(change.start), change.new_text)
+        box.edit_separator()
+        box.tag_remove("sel", "1.0", "end")
         first, last = change.select
         if first != last:
-            inner.tag_add("sel", index(first), index(last))
-        inner.mark_set("insert", index(last))
-        inner.see("insert")
-        inner.focus_set()
+            box.tag_add("sel", index(first), index(last))
+        box.mark_set("insert", index(last))
+        box.see("insert")
+        box.focus_set()
 
     def clear(self):
         self.show_text(EMPTY_MESSAGE)
