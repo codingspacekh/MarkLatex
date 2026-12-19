@@ -1,6 +1,7 @@
 import customtkinter as ctk
 
 from markdown_notes.views import dialogs
+from markdown_notes.views.repaint import quiet_scrollbar
 from markdown_notes.views.search_panel import SearchPanel
 from markdown_notes.views.theme import DROPDOWN, MUTED, QUIET, SELECTED, SIDEBAR
 
@@ -41,6 +42,7 @@ class Sidebar(ctk.CTkFrame):
                                           **DROPDOWN, command=self.on_tag_menu)
         self.tag_menu.pack(fill="x", padx=10, pady=(4, 0))
         self.list = ctk.CTkScrollableFrame(self.notes_page, fg_color="transparent")
+        quiet_scrollbar(self.list._scrollbar)              # (see views/repaint.py)
         self.list.pack(fill="both", expand=True, padx=6, pady=4)
         self.search = SearchPanel(self.pages)
         self.switch_mode("Notes")

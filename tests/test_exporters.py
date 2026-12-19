@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,8 +31,15 @@ class ExporterTest(unittest.TestCase):
 
     def test_every_exporter_follows_the_rules(self):
         for exporter in EXPORTERS.values():
-            self.assertIsInstance(exporter, Exporter)
+            self.assertIsInstance(exporter.load(), Exporter)          # loaded when first used
             self.assertTrue(exporter.extension.startswith("."))
+
+    def test_the_app_starts_without_loading_the_pdf_library(self):
+        """fpdf takes half a second to load: only an export should wait for it."""
+        check = "import sys, markdown_notes.app; print('fpdf' in sys.modules)"
+        result = subprocess.run([sys.executable, "-c", check], capture_output=True, text=True,
+                                env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[1] / "src")})
+        self.assertEqual(result.stdout.strip(), "False", result.stderr)
 
     def test_html_is_a_whole_page_with_the_picture_inside(self):
         path = self.folder / "trip.html"

@@ -6,6 +6,8 @@ import customtkinter as ctk
 from markdown_notes.assets import KHMER as KHMER_FONT
 from markdown_notes.markup import completion
 from markdown_notes.views.fonts import add_app_fonts
+from markdown_notes.views.repaint import quiet_scrollbar
+from markdown_notes.views.text_places import Places
 from markdown_notes.views.theme import MONO, MUTED, SELECTED, SYNTAX, TEXT, mode
 
 EMPTY_MESSAGE = "Open a note from the list, or press + New."
@@ -36,6 +38,8 @@ class Editor(ctk.CTkFrame):
         # The scrollbar is told where the text is when it scrolls: tell the numbers too.
         # (CTkTextbox keeps its tkinter Text and scrollbar in _textbox and _y_scrollbar.)
         self.inner = self.textbox._textbox
+        quiet_scrollbar(self.textbox._y_scrollbar)          # (see views/repaint.py)
+        quiet_scrollbar(self.textbox._x_scrollbar)          # (there even when lines wrap)
         self.inner.configure(yscrollcommand=self.scrolled)
         self.textbox.bind("<Configure>", lambda event: self.draw_numbers_soon())
         self.drawing = None                                # a waiting draw_numbers (after_idle)
@@ -107,9 +111,13 @@ class Editor(ctk.CTkFrame):
         lift = inner.winfo_rooty() - canvas.winfo_rooty()      # the Text is a little lower
         index = inner.index("@0,0 linestart")
         bottom = inner.winfo_height()
+        shown = False
         while True:
-            place = inner.dlineinfo(index)
+            place = inner.dlineinfo(index)          # None: not on the screen
+            if place is None and shown:
+                break                               # below the screen: stop (not at the note's end)
             if place is not None:
+                shown = True
                 x, y, _, height, _ = place
                 if y > bottom:
                     break
@@ -257,11 +265,16 @@ class Editor(ctk.CTkFrame):
         self.draw_numbers_soon()
 
     def show_highlights(self, spans):
-        """spans is a list of (tag, start, end) from markup/highlighter.py."""
+        """spans is a list of (tag, start, end) from markup/highlighter.py.
+        Each tag gets all its places in one call ("tag add" takes many start, end pairs)."""
+        places = Places(self.get_text())
+        ranges: dict[str, list[str]] = {}
+        for tag, start, end in spans:
+            ranges.setdefault(tag, []).extend((places.index(start), places.index(end)))
         for tag in (*SYNTAX["Dark"], "khmer"):
             self.inner.tag_remove(tag, "1.0", "end")
-        for tag, start, end in spans:
-            self.inner.tag_add(tag, f"1.0 + {start} chars", f"1.0 + {end} chars")
+            if ranges.get(tag):
+                self.inner.tk.call(self.inner._w, "tag", "add", tag, *ranges[tag])
 
     def take_key(self, sequence, handler):
         """Let the window's shortcut have this key first: the text box has its own

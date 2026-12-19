@@ -51,31 +51,34 @@ class MainWindow(ctk.CTk):
         self.geometry(WINDOW_SIZE)
         self.minsize(*MIN_SIZE)
         set_app_icon(self)
-        self.grid_columnconfigure(1, weight=1)
-        self.grid_rowconfigure(2, weight=1)
+        # CustomTkinter repaints the whole window after making each scrollbar and
+        # menu. Making them all first and painting once is half a second quicker.
+        with one_repaint(self):
+            self.grid_columnconfigure(1, weight=1)
+            self.grid_rowconfigure(2, weight=1)
 
-        self.sidebar = Sidebar(self)
-        self.sidebar.grid(row=0, column=0, rowspan=4, sticky="ns")
-        self.tabs = TabBar(self)
-        self.tabs.grid(row=0, column=1, sticky="ew")
-        self.toolbar = Toolbar(self)
-        self.toolbar.grid(row=1, column=1, sticky="ew")
+            self.sidebar = Sidebar(self)
+            self.sidebar.grid(row=0, column=0, rowspan=4, sticky="ns")
+            self.tabs = TabBar(self)
+            self.tabs.grid(row=0, column=1, sticky="ew")
+            self.toolbar = Toolbar(self)
+            self.toolbar.grid(row=1, column=1, sticky="ew")
 
-        # the editor and the preview share row 2, side by side, with a bar between them
-        self.panes = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
-        self.panes.grid(row=2, column=1, sticky="nsew")
-        self.panes.grid_rowconfigure(0, weight=1)
-        self.editor = Editor(self.panes)
-        self.editor.grid(row=0, column=0, sticky="nsew")
-        self.divider = Divider(self.panes, self)
-        self.divider.grid(row=0, column=1, sticky="ns")
-        self.preview = Preview(self.panes)
-        self.preview.grid(row=0, column=2, sticky="nsew")
-        self.split = 0.5                      # how much of the width the editor gets
-        self.preview_visible = True
-        self.set_split(self.split)
-        self.status = StatusBar(self)
-        self.status.grid(row=3, column=1, sticky="ew")
+            # the editor and the preview share row 2, side by side, with a bar between them
+            self.panes = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
+            self.panes.grid(row=2, column=1, sticky="nsew")
+            self.panes.grid_rowconfigure(0, weight=1)
+            self.editor = Editor(self.panes)
+            self.editor.grid(row=0, column=0, sticky="nsew")
+            self.divider = Divider(self.panes, self)
+            self.divider.grid(row=0, column=1, sticky="ns")
+            self.preview = Preview(self.panes)
+            self.preview.grid(row=0, column=2, sticky="nsew")
+            self.split = 0.5                      # how much of the width the editor gets
+            self.preview_visible = True
+            self.set_split(self.split)
+            self.status = StatusBar(self)
+            self.status.grid(row=3, column=1, sticky="ew")
         self.settings_panel = None            # made the first time Settings is opened
         self.bind("<Escape>", self.escape)
 
@@ -120,7 +123,8 @@ class MainWindow(ctk.CTk):
 
     def show_settings(self, settings, presenter):
         if self.settings_panel is None:
-            self.settings_panel = SettingsPanel(self, presenter)
+            with one_repaint(self):
+                self.settings_panel = SettingsPanel(self, presenter)
         self.settings_panel.show_values(settings)
         self.settings_panel.grid(row=0, column=2, rowspan=4, sticky="ns")
 

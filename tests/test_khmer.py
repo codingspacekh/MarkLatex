@@ -5,7 +5,15 @@ import unittest
 from pathlib import Path
 
 from markdown_notes.exporters import EXPORTERS
-from markdown_notes.markup.khmer import COENG, ZERO_WIDTH_SPACE, has_khmer, syllables, word_breaks
+from markdown_notes.markup.khmer import (
+    COENG,
+    ZERO_WIDTH_SPACE,
+    clusters,
+    has_khmer,
+    most_clusters,
+    syllables,
+    word_breaks,
+)
 
 try:
     import pymupdf
@@ -62,6 +70,13 @@ class WordBreakTest(unittest.TestCase):
         parts = word_breaks("ក្រុមហ៊ុនស៊ីសុវត្ថិឡាង")              # a made-up name at the end
         self.assertEqual("".join(parts), "ក្រុមហ៊ុនស៊ីសុវត្ថិឡាង")
         self.assertGreater(len(parts), 2)
+
+
+class MostClustersTest(unittest.TestCase):
+    def test_same_as_counting_every_word(self):
+        words = ["ក", "សន្លឹក", "សង្ខេប", "រូបវិទ្យា", "abcdefghijklmnop", "ប្រឡងសញ្ញាបត្រ"]
+        self.assertEqual(most_clusters(words), max(len(clusters(word)) for word in words))
+        self.assertEqual(most_clusters([]), 0)
 
 
 class WebPageTest(unittest.TestCase):

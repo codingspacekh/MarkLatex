@@ -99,7 +99,19 @@ def dictionary() -> tuple[frozenset[str], int]:
         return frozenset(), 0
     lines = (line.strip() for line in text.splitlines() if not line.lstrip().startswith("#"))   # (# notes)
     found = frozenset(line for line in lines if line)
-    return found, max((len(clusters(word)) for word in found), default=0)
+    return found, most_clusters(found)
+
+
+def most_clusters(words) -> int:
+    """The most clusters a word has. A word has no more clusters than letters, so the
+    longest words are tried first, and once a word is shorter than the best count so
+    far, no word after it can beat it: a few words are cut, not 80,000 (0.5 s)."""
+    best = 0
+    for word in sorted(words, key=len, reverse=True):
+        if len(word) <= best:
+            break
+        best = max(best, len(clusters(word)))
+    return best
 
 
 def is_word(text: str) -> bool:
