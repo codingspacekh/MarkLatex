@@ -49,7 +49,7 @@ class MainWindow(ctk.CTk):
     def bind_shortcuts(self, shortcuts):
         """shortcuts is a list of (key, description, function)."""
         self.shortcuts = shortcuts
-        for key, description, function in shortcuts:
+        for key, _description, function in shortcuts:
             def handler(event, function=function):
                 function()
                 return "break"              # stop tkinter's own meaning of the key

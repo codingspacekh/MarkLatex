@@ -12,7 +12,6 @@ from dataclasses import dataclass
 
 from markdown_notes.markup.parser import parse, parse_inline
 
-
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
 
 

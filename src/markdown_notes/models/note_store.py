@@ -71,7 +71,7 @@ class NoteStore:
         try:
             return self.path_for(name).read_text(encoding="utf-8")
         except FileNotFoundError:
-            raise NoteError(f'There is no note called "{name}".')
+            raise NoteError(f'There is no note called "{name}".') from None
 
     def write(self, name, text):
         """Save safely: write a temporary file first, then swap it in.
@@ -103,14 +103,14 @@ class NoteStore:
         try:
             os.replace(self.path_for(old), self.path_for(new))
         except FileNotFoundError:                     # deleted outside the app
-            raise NoteError(f'There is no note called "{old}".')
+            raise NoteError(f'There is no note called "{old}".') from None
         return new
 
     def delete(self, name):
         try:
             self.path_for(name).unlink()
         except FileNotFoundError:
-            raise NoteError(f'There is no note called "{name}".')
+            raise NoteError(f'There is no note called "{name}".') from None
 
     def add_image(self, source):
         """Copy a picture into the images folder. Returns the path to write in the

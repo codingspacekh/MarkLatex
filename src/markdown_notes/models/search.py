@@ -26,7 +26,7 @@ def make_pattern(query, use_regex=False):
     try:
         return re.compile(query, re.IGNORECASE)
     except re.error as error:
-        raise SearchError(f"That pattern has a mistake: {error}")
+        raise SearchError(f"That pattern has a mistake: {error}") from None
 
 
 def search(notes, query, use_regex=False):

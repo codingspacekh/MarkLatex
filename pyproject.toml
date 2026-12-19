@@ -12,16 +12,25 @@ version = "0.1.0"
 description = "A Markdown notes editor built with CustomTkinter"
 requires-python = ">=3.10"
 dependencies = [
-    "customtkinter>=5.2",
+    "customtkinter>=5.2,<7",  # <7: a new major version may change what the views rely on
     "pillow",                # shows pictures in the preview
     "fpdf2",                 # export to PDF
 ]
 
 [project.optional-dependencies]
 test = ["markdown"]          # pip install -e ".[test]"  lets the tests compare with it
+dev = ["markdown", "ruff"]   # pip install -e ".[dev]"   the tests, plus the linter
 
 [project.gui-scripts]
 markdown-notes = "markdown_notes.__main__:main"    # a command that starts the app
 
 [tool.setuptools.packages.find]
 where = ["src"]                                     # the code lives in src/
+
+[tool.ruff]                                         # the linter: ruff check .
+line-length = 110
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# E/W: style, F: mistakes like unused names, B: likely bugs, I: tidy imports
+select = ["E", "W", "F", "B", "I"]

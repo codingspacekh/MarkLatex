@@ -11,7 +11,11 @@ Your notes are plain .md files in a folder called MarkdownNotes/notes in your ho
 
 ## Test
 
-    python -m unittest
+    pip install -e ".[dev]"     # once: the test extras and the linter
+    python -m unittest          # the tests
+    ruff check .                # the linter: mistakes, likely bugs, untidy imports
+
+Both run on Windows, macOS and Linux for every push (see .github/workflows/tests.yml).
 
 ## Folders
 

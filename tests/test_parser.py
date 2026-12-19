@@ -4,7 +4,7 @@ from markdown_notes.markup.html_renderer import to_html
 from markdown_notes.markup.parser import Block, Span, parse, parse_inline
 
 try:
-    import markdown                    # the real library: pip install markdown
+    import markdown  # the real library: pip install markdown
 except ImportError:
     markdown = None
 
