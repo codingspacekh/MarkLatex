@@ -8,7 +8,7 @@ from pathlib import Path
 from fpdf import FPDF
 
 from markdown_notes.exporters.base import Exporter
-from markdown_notes.markup import formula
+from markdown_notes.markup import formula, plot
 from markdown_notes.markup.alerts import alert_colors
 from markdown_notes.markup.front_matter import fill_in, split_front_matter, three_parts, today
 from markdown_notes.markup.html_renderer import block_html
@@ -88,7 +88,7 @@ class PdfExporter(Exporter):
         (TableWriter)."""
         settings, body = split_front_matter(text)
         title = settings.get("title", title)
-        pdf = NotesPDF()
+        pdf = NotesPDF(*layout(settings))
         pdf.typefaces = load_fonts(pdf)
         pdf.set_title(title)
         if settings.get("header"):                          # room for it above the text
@@ -108,6 +108,7 @@ class PdfExporter(Exporter):
         html.flush()
         values = {"title": title, "date": today(), **settings}
         headers_and_footers(pdf, settings.get("header", ""), settings.get("footer", ""), values)
+        pdf.shrink()
         pdf.output(str(path))
 
     @staticmethod
@@ -115,6 +116,18 @@ class PdfExporter(Exporter):
         """fpdf2 needs the full path. A missing picture would stop the export,
         so we leave it out instead (None)."""
         return str(image_path) if image_path.is_file() else None
+
+
+def layout(settings: dict[str, str]) -> tuple[int, float]:
+    """columns: 2 and font-size: 9 (points) in a note's settings: (columns, scale).
+    A smaller font shrinks everything with it: the page is laid out at our own size
+    (SIZE), then shrunk (NotesPDF.shrink)."""
+    try:
+        columns = min(max(int(settings.get("columns", "1")), 1), 3)
+        size = float(settings.get("font-size", SIZE))
+    except ValueError:
+        return 1, 1.0
+    return columns, round(min(max(size / SIZE, 0.5), 1.5), 3)
 
 
 class HtmlWriter:
@@ -181,8 +194,8 @@ class FormulaWriter:
         same page as the start of it, like a word processor's "keep with next"."""
         pdf = self.pdf
         pdf.set_text_color(*self.color)
-        if block.kind == "pagebreak":
-            if not at_page_top(pdf):
+        if block.kind == "pagebreak":                     # a new page, even with columns
+            if not at_page_top(pdf) or (isinstance(pdf, NotesPDF) and pdf.column > 0):
                 pdf.add_page()
             return
         if block.kind == "math":
@@ -191,6 +204,8 @@ class FormulaWriter:
             TableWriter(pdf, self.indent).write(block)
         elif block.kind == "quote":
             self.quote(block)
+        elif block.kind == "code" and block.language == "plot" and self.drawing(block.text):
+            pass                                           # drawn, by drawing()
         elif block.kind == "code":
             pdf.ln(LINE * 0.2)
             self.boxed(lambda: self.code_lines(block.text), fill=CODE_BACKGROUND)
@@ -212,7 +227,7 @@ class FormulaWriter:
             self.line = self.size / pdf.k * 1.25           # the font's height and a little more
             heading = self.line * (1 + len(block.text) // 70) + space
             if pdf.get_y() + heading + self.least(following) > pdf.page_break_trigger:
-                pdf.add_page()                             # alone at the bottom of a page: no
+                next_area(pdf)                             # alone at the bottom of a page: no
             if not at_page_top(pdf):                       # no space above it at a page's top
                 pdf.ln(space)
             self.lines([block.text], indent=self.indent, family=fonts(pdf).heading)
@@ -237,6 +252,24 @@ class FormulaWriter:
                     self.indent -= 6
         pdf.ln(LINE * 0.5)                                 # a gap after the block
 
+    def drawing(self, source: str) -> bool:
+        """A ```plot block's graph or drawing (markup/plot.py), in the middle, never
+        wider than the column. False if nothing in it could be drawn."""
+        pdf = self.pdf
+        drawn = plot.draw(source, dpi=DPI)
+        if drawn is None:
+            return False
+        width = min(drawn.width * MM / DPI, pdf.epw - self.indent)
+        height = width * drawn.height / drawn.width
+        pdf.ln(LINE * 0.3)
+        if pdf.get_y() + height > pdf.page_break_trigger and not at_page_top(pdf):
+            next_area(pdf)                                 # a drawing is never cut in two
+        left = pdf.l_margin + self.indent + (pdf.epw - self.indent - width) / 2
+        pdf.image(io.BytesIO(drawn.data), x=left, y=pdf.get_y(), w=width, h=height)
+        pdf.set_y(pdf.get_y() + height)
+        pdf.ln(LINE * 0.3)
+        return True
+
     def least(self, block: Block | None) -> float:
         """Roughly how much of the block must fit under a heading (mm): its first
         two lines, the top of a table, a whole formula ..."""
@@ -251,6 +284,11 @@ class FormulaWriter:
             return (drawn.height * MM / DPI if drawn else LINE) + 2 * LINE
         if block.kind == "table":
             return 4 * LINE                                # its header and first row
+        if block.kind == "code" and block.language == "plot":
+            picture = plot.draw(block.text, dpi=DPI)
+            if picture is not None:                        # the whole drawing
+                width = min(picture.width * MM / DPI, self.pdf.epw - self.indent)
+                return width * picture.height / picture.width + LINE
         if block.kind == "quote":                          # an alert's title, and what's under it
             title = 1.5 * LINE if block.alert else 0.5 * LINE
             return title + (self.least(block.blocks[0]) if block.blocks else LINE)
@@ -268,7 +306,7 @@ class FormulaWriter:
         strong, pale = alert_colors(block.alert) if block.alert else ("#d0d7de", "")
         pdf.ln(LINE * 0.2)
         if pdf.get_y() + self.least(block) > pdf.page_break_trigger and not at_page_top(pdf):
-            pdf.add_page()                 # no room for its title and first lines: on the next page
+            next_area(pdf)                 # no room for its title and first lines: on the next page
         self.boxed(lambda: self.quote_inside(block, strong), fill=rgb(pale) if pale else None,
                    bar=rgb(strong))
         pdf.ln(LINE * 0.5)
@@ -278,26 +316,28 @@ class FormulaWriter:
         side (bar), or both. The box can only be drawn once the content is in, when
         its size is known, so it is put behind it (behind()), on each page it is on."""
         pdf = self.pdf
-        first, top = pdf.page, pdf.get_y()
-        start = len(pdf.pages[first].contents)            # where the box goes in, behind the words
+        assert isinstance(pdf, NotesPDF)
+        first, top = (pdf.page, pdf.column), pdf.get_y()
+        start = len(pdf.pages[pdf.page].contents)         # where the box goes in, behind the words
+        indent, width = self.indent, pdf.epw - self.indent
         content()
-        last, bottom = pdf.page, pdf.get_y()
-        left = pdf.l_margin + self.indent
-        for page in range(first, last + 1):
-            above = top if page == first else pdf.t_margin
-            below = bottom if page == last else ends_of_pages(pdf).get(page, pdf.page_break_trigger)
-            if below - above < 0.5:                        # nothing of it on this page
+        last, bottom = (pdf.page, pdf.column), pdf.get_y()
+        for area in pdf.areas(first, last):                # each page and column it is in
+            above = top if area == first else pdf.t_margin
+            below = bottom if area == last else pdf.ends.get(area, float(pdf.page_break_trigger or 0))
+            if below - above < 0.5:                        # nothing of it here
                 continue
-            def box(above: float = above, below: float = below) -> None:
+            left = pdf.column_left(area[1]) + indent if pdf.columns > 1 else pdf.page_left + indent
+            def box(above: float = above, below: float = below, left: float = left) -> None:
                 if fill:
                     pdf.set_fill_color(*fill)
-                    pdf.rect(left, above, pdf.epw - self.indent, below - above, style="F",
-                             round_corners=bar is None, corner_radius=1.2)
+                    pdf.rect(left, above, width, below - above, style="F", round_corners=bar is None,
+                             corner_radius=1.2)
                 if bar:
                     pdf.set_draw_color(*bar)
                     pdf.set_line_width(0.8)
                     pdf.line(left + 0.4, above, left + 0.4, below)
-            behind(pdf, page, start if page == first else 0, box)
+            behind(pdf, area[0], start if area[0] == first[0] else 0, box)
 
     def code_lines(self, code: str) -> None:
         """A code block's lines, as they are: every space kept, a line too long for the
@@ -306,7 +346,6 @@ class FormulaWriter:
         size = self.size * CODE_SCALE
         height = size / pdf.k * 1.45
         pdf.set_font(fonts(pdf).code, "", size)
-        left = pdf.l_margin + self.indent + 4
         fits = max(10, int((pdf.epw - self.indent - 8) / pdf.get_string_width("M")))   # letters a line
         pdf.ln(2.5)
         chunks = [line[at:at + fits] for line in code.expandtabs(4).split("\n")
@@ -314,10 +353,10 @@ class FormulaWriter:
         breaks = page_breaks(pdf, [height] * len(chunks))
         for row, chunk in enumerate(chunks):
             if row in breaks:
-                pdf.add_page()
+                next_area(pdf)
             top = pdf.get_y()
             pdf.set_text_color(*TEXT_COLOR)
-            pdf.text(left, top + height * 0.72, safe(chunk, pdf))
+            pdf.text(pdf.l_margin + self.indent + 4, top + height * 0.72, safe(chunk, pdf))   # this column
             pdf.set_y(top + height)
         pdf.ln(2.5)
 
@@ -343,7 +382,6 @@ class FormulaWriter:
         words = Words(pdf, self.size, gap=self.line - self.size / pdf.k, family=family)
         color = color or self.color
         for number, text in enumerate(texts, start=start):
-            left = pdf.l_margin + indent
             mark: list[Piece] = []
             if marker:
                 bullet = not marker(number)[0].isdigit()
@@ -355,8 +393,8 @@ class FormulaWriter:
             breaks = page_breaks(pdf, heights)
             for row, (line, height) in enumerate(zip(wrapped, heights, strict=True)):
                 if row in breaks:
-                    pdf.add_page()
-                top = pdf.get_y()
+                    next_area(pdf)
+                top, left = pdf.get_y(), pdf.l_margin + indent     # (after a break: the new column's)
                 if row == 0 and mark:
                     words.draw_line(mark, left, top, above=words.above(line))
                 words.draw_line(line, left + room, top)
@@ -378,7 +416,7 @@ class FormulaWriter:
         else:
             width, height = drawn.width / DPI * MM, drawn.height / DPI * MM
             if top + height > pdf.page_break_trigger:      # no room left on this page
-                pdf.add_page()
+                next_area(pdf)
                 top = pdf.get_y()
             pdf.image(io.BytesIO(drawn.png), x="C", y=top, w=width, h=height)
             pdf.set_y(top + height)
@@ -392,22 +430,86 @@ class FormulaWriter:
 
 
 class NotesPDF(FPDF):
-    """An FPDF that remembers how far down each page its words went, for the
-    boxes of quotes that go on over a page break (FormulaWriter.quote)."""
+    """An FPDF with columns, that remembers how far down each column its words
+    went, for the boxes of quotes that go on over a break (FormulaWriter.boxed).
 
-    def __init__(self) -> None:
-        super().__init__()
-        self.ends: dict[int, float] = {}
+    A compact PDF (scale below 1) is laid out on a bigger page, then each page is
+    shrunk to A4 at the end (shrink): smaller text, without changing every size."""
+    GAP = 8.0                                   # mm between two columns
+
+    def __init__(self, columns: int = 1, scale: float = 1.0) -> None:
+        super().__init__(format=(A4[0] / scale, A4[1] / scale))
+        self.columns, self.column, self.scale = columns, 0, scale
+        self.page_left, self.page_right = self.l_margin, self.r_margin
+        self.ends: dict[tuple[int, int], float] = {}   # (page, column) -> how far down it went
         self.typefaces = BUILT_IN               # (FPDF has a .fonts of its own)
+
+    @property
+    def column_width(self) -> float:
+        return (self.w - self.page_left - self.page_right - self.GAP * (self.columns - 1)) / self.columns
+
+    def column_left(self, column: int) -> float:
+        return self.page_left + column * (self.column_width + self.GAP)
+
+    def use_column(self, column: int) -> None:
+        self.column = column
+        self.set_left_margin(self.column_left(column))
+        self.set_right_margin(self.w - self.column_left(column) - self.column_width)
+
+    def next_area(self) -> None:
+        """Go on in the next column, or on a new page after the last one."""
+        if self.column + 1 < self.columns:
+            self.ends[(self.page, self.column)] = self.get_y()
+            self.use_column(self.column + 1)
+            self.set_xy(self.l_margin, self.t_margin)
+        else:
+            self.add_page()
+
+    @property
+    def accept_page_break(self) -> bool:
+        """fpdf2 asks this before it starts a new page by itself (in write_html):
+        with columns, the next column comes first."""
+        if self.auto_page_break and self.column + 1 < self.columns:
+            self.next_area()
+            return False
+        return self.auto_page_break
 
     def add_page(self, *args, **kwargs) -> None:  # type: ignore[no-untyped-def, override]
         if self.page:
-            self.ends[self.page] = self.get_y()
+            self.ends[(self.page, self.column)] = self.get_y()
+        if self.columns > 1:
+            self.use_column(0)
         super().add_page(*args, **kwargs)
 
+    def areas(self, first: tuple[int, int], last: tuple[int, int]) -> list[tuple[int, int]]:
+        """Every (page, column) from first to last."""
+        return [(page, column) for page in range(first[0], last[0] + 1) for column in range(self.columns)
+                if first <= (page, column) <= last]
 
-def ends_of_pages(pdf: FPDF) -> dict[int, float]:
-    return pdf.ends if isinstance(pdf, NotesPDF) else {}
+    def shrink(self) -> None:
+        """Make every page A4, shrinking what is on it to fit (a compact PDF)."""
+        if self.scale == 1:
+            return
+        for number in range(1, self.pages_count + 1):
+            page = self.pages[number]
+            width, height = page.dimensions()
+            page.set_dimensions(width * self.scale, height * self.scale)
+            page.contents[0:0] = b"q %.5f 0 0 %.5f 0 0 cm\n" % (self.scale, self.scale)
+            page.contents += b"\nQ\n"
+            for link in page.annots:                       # links move and shrink too
+                corners = [float(n) * self.scale for n in str(link.rect).strip("[]").split()]
+                link.rect = "[" + " ".join(f"{n:.2f}" for n in corners) + "]"
+
+
+A4 = (210.0, 297.0)                             # mm
+
+
+def next_area(pdf: FPDF) -> None:
+    """The next column, or a new page."""
+    if isinstance(pdf, NotesPDF):
+        pdf.next_area()
+    else:
+        next_area(pdf)
 
 
 def behind(pdf: FPDF, page: int, at: int, draw) -> None:  # type: ignore[no-untyped-def]
@@ -530,16 +632,32 @@ class Words:
 
     @staticmethod
     def wrap(pieces: list[Piece], width: float) -> list[list[Piece]]:
-        """The pieces as lines no wider than width (a piece wider than that gets a
-        line of its own). A formula is never cut."""
+        """The pieces as lines no wider than width. A line only breaks at a space:
+        pieces with none between them, like "m" and the formula in m$^2$, stay
+        together (unless together they are wider than a whole line). A formula is
+        never cut."""
+        words: list[list[Piece]] = [[]]                   # pieces with no space between them
+        for piece in pieces:
+            words[-1].append(piece)
+            if piece.space:
+                words.append([])
         lines: list[list[Piece]] = [[]]
         used = 0.0
-        for piece in pieces:
-            if lines[-1] and used + piece.width > width + 0.01:
+        for word in (word for word in words if word):
+            size = sum(piece.width + piece.space for piece in word) - word[-1].space
+            if lines[-1] and used + size > width + 0.01:
                 lines.append([])
                 used = 0
-            lines[-1].append(piece)
-            used += piece.width + piece.space
+            if size > width:                               # too wide for a line: cut between its pieces
+                for piece in word:
+                    if lines[-1] and used + piece.width > width + 0.01:
+                        lines.append([])
+                        used = 0
+                    lines[-1].append(piece)
+                    used += piece.width + piece.space
+                continue
+            lines[-1] += word
+            used += size + word[-1].space
         return lines
 
     def above(self, line: list[Piece]) -> float:
@@ -614,20 +732,21 @@ class TableWriter:
         least = [max(hundredths(max((p.width for p in row[c]), default=0)) for row in rows) for c in columns]
         room = pdf.epw - self.indent - 2 * self.EDGE - self.GAP * (len(natural) - 1)
         widths = [width / 100 for width in column_widths(natural, least, hundredths(room))]
-        left = pdf.l_margin + self.indent
-        right = left + sum(widths) + self.GAP * (len(widths) - 1) + 2 * self.EDGE
+        span = sum(widths) + self.GAP * (len(widths) - 1) + 2 * self.EDGE
         pdf.ln(LINE * 0.3)
         laid_out = [[words.wrap(cell, width) for cell, width in zip(row, widths, strict=True)]
                     for row in rows]
         heights = [self.height(cells) for cells in laid_out]
         first = heights[0] + (heights[1] if len(heights) > 1 else 0)
         if pdf.get_y() + first > pdf.page_break_trigger and not at_page_top(pdf):
-            pdf.add_page()                                 # not its header alone at a page's bottom
+            next_area(pdf)                                 # not its header alone at a page's bottom
         for number, (cells, height) in enumerate(zip(laid_out, heights, strict=True)):
             if pdf.get_y() + height > pdf.page_break_trigger:   # no room left on this page:
-                pdf.add_page()                             # the rest goes on the next, under
-                self.row(laid_out[0], heights[0], widths, block.align, left, right, header=True)
-            self.row(cells, height, widths, block.align, left, right, header=number == 0)
+                next_area(pdf)                             # the rest goes on the next, under
+                left = pdf.l_margin + self.indent          # its header again
+                self.row(laid_out[0], heights[0], widths, block.align, left, left + span, header=True)
+            left = pdf.l_margin + self.indent              # (this column's)
+            self.row(cells, height, widths, block.align, left, left + span, header=number == 0)
         pdf.set_font(fonts(pdf).text, size=SIZE)
         pdf.set_text_color(*TEXT_COLOR)
         pdf.ln(LINE * 0.6)
@@ -707,6 +826,9 @@ def headers_and_footers(pdf: FPDF, header: str, footer: str, values: dict[str, s
     if not header and not footer:
         return
     pdf.set_auto_page_break(False)                         # writing in the margins is fine here
+    if isinstance(pdf, NotesPDF):                          # across the page, not one column
+        pdf.set_left_margin(pdf.page_left)
+        pdf.set_right_margin(pdf.page_right)
     pages = pdf.pages_count
     for page in range(1, pages + 1):
         pdf.page = page

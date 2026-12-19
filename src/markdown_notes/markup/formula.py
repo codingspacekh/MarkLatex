@@ -49,6 +49,11 @@ SIDE_LIMITS = {
 # The same for words with a limit under them, like lim over x -> 0: as a plain word
 # its limit goes to the side.
 SIDE_WORDS = {r"\lim", r"\max", r"\min", r"\sup", r"\inf", r"\limsup", r"\liminf"}
+# mathtext puts a gap between a letter and a lone sign above it (e^-, the electron),
+# and before a degree sign (90^\circ). These are written so it gets them right.
+LONE_MINUS = re.compile(r"\^(?:-|\{-\})")                 # e^-, e^{-}   ->  e^{\minus}
+LONE_PLUS = re.compile(r"\^\+")                           # e^+          ->  e^{+}
+DEGREE = re.compile(r"(?:\{\})?\^(?:\\circ\b|\{\\circ\})|°")   # 90^\circ, {}^\circ C, °  ->  \degree
 PMOD = re.compile(r"\\pmod\{([^{}]*)\}")       # a \equiv b \pmod{n}  ->  a \equiv b (mod n)
 COMMAND = re.compile(r"\\[a-zA-Z]+")
 # Words in a formula: \textbf{To boldly go}. mathtext has the \math... kind instead, which
@@ -91,6 +96,7 @@ def mathtext_latex(latex: str, display: bool) -> str:
     def words(match: re.Match[str]) -> str:
         return "\\" + TEXT_STYLES[match[1]] + "{" + match[2].replace(" ", "\\ ") + "}"
     latex = re.sub(r"\s*\n\s*", " ", latex)     # a new line is a space, like in LaTeX; mathtext fails on it
+    latex = DEGREE.sub(r"\\degree ", LONE_PLUS.sub("^{+}", LONE_MINUS.sub(r"^{\\minus}", latex)))
     latex = PMOD.sub(r"\\quad(\\mathrm{mod}\\ \1)", TEXT_COMMAND.sub(words, latex))
     return COMMAND.sub(swap, latex).strip()
 

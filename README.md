@@ -41,6 +41,42 @@ The ☰ button (`Ctrl+\`) hides the list of notes, for more room to write.
 Drag the bar between the editor and the preview to give one of them more room;
 double-click it to make them the same width again.
 
+## Graphs and drawings
+
+A code block that starts with ```` ```plot ```` is drawn as a picture, in the
+preview, the web page and the PDF. Each line is one thing to draw, with its points
+in brackets (x, y), then words that say how it looks:
+
+    ```plot
+    axes: x "t / s", y "v / m s⁻¹"
+    curve: y = 20 (1 - e^(-x/3)) for x from 0 to 12, orange, label "with drag"
+    line: (0, 20) (12, 20), dashed, grey, label "terminal velocity" above
+    fill: under y = 20 (1 - e^(-x/3)) for x from 0 to 4, pale orange
+    point: (4, 14.6)
+    text: (6, 8) "area = distance", italic
+    ```
+
+| Line | Draws |
+|:-----|:------|
+| `axes: x "name", y "name"` | the two axes of a graph, with their names |
+| `curve: y = ... for x from a to b` | a graph of a formula: `x^2`, `3 sin(2x)`, `e^(-x)`, `sqrt(x)`, `ln(x)` ... |
+| `line:` `arrow:` (2 points) | a straight line; an arrow (`both ends` for ↔) |
+| `path:` `wire:` `polygon:` (many points) | lines joined up (`smooth` to curve them); a closed shape |
+| `fill:` | a filled shape, or `fill: under y = ...` (the area under a curve) |
+| `rect: (corner) (corner)` `circle: (centre) radius r` | a box; a circle |
+| `point:` `points:` | dots; `(x, y ± e)` and `error bars` for a results graph |
+| `text: (point) "words"` `caption: "words"` | words anywhere; words under the drawing |
+| `angle: (vertex) from (a) to (b)` | the arc that marks an angle |
+| `arrows:` `marks:` `grid:` `ring:` | a row of arrows (a field), marks, a grid of × or •, a ring of them |
+| `resistor:` `cell:` | circuit symbols between two points (join them with `wire:`) |
+| `legend: right` `panels:` `panel: "title"` | the names of the curves; drawings side by side |
+
+The words after the points: a colour (`orange`, `blue`, `green`, `red`, `grey`,
+`pale blue` ...), `dashed`, `dotted`, `thick`, `bold`, `italic`, `label "..."` with
+`left`, `right`, `above` or `below`. In dark mode the colours change with the preview.
+A line that can't be drawn is named under the drawing (`plot: line 3: ...`), and the
+rest is still drawn. A `#` line is a comment.
+
 ## Formulas
 
 Write LaTeX between dollar signs: `$A = \pi r^2$` in a sentence, or on lines of its own:
@@ -139,6 +175,13 @@ setting you add (author: Dara, then {author}). The settings don't show in the
 preview, and aren't counted as words.
 
 `\newpage` on a line of its own starts a new page (`\pagebreak` works too).
+
+Two more settings make a short, compact PDF, like a printed cheat sheet:
+
+    columns: 2          the page in two columns (or 3)
+    font-size: 9        smaller text (points; the normal size is 11.5)
+
+The web page uses them too when it is printed; on screen it stays one column.
 
 The PDF keeps lines together like a word processor: a paragraph never leaves its
 first line alone at the bottom of a page, or its last line alone at the top of the

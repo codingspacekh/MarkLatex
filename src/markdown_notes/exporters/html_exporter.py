@@ -71,13 +71,15 @@ PAGE = """<!DOCTYPE html>
   pre.mermaid {{ background: none; text-align: center; }}
   div.math {{ text-align: center; margin: 16px 0; overflow-x: auto; }}
   .page-break {{ border-top: 1px dashed #d0d7de; margin: 24px 0; }}
+  figure.plot {{ margin: 16px 0; text-align: center; }}
+  figure.plot img {{ max-width: 100%; }}
   /* Printing (or saving as PDF from the browser): pages like a word processor's. */
   @media print {{
     body {{ margin: 0 auto; }}
     .page-break {{ break-after: page; border: none; margin: 0; }}
     p, li {{ orphans: 2; widows: 2; }}
     h1, h2, h3, h4, h5, h6 {{ break-after: avoid-page; }}
-    tr, img, pre, div.math, .markdown-alert-title {{ break-inside: avoid; }}
+    tr, img, pre, div.math, figure, .markdown-alert-title {{ break-inside: avoid; }}
   }}
 {PAGE_CSS}
 </style>
@@ -102,6 +104,7 @@ class HtmlExporter(Exporter):
             scripts += KATEX
         values = {"title": title, "date": today(), **settings}
         margins = page_css(settings.get("header", ""), settings.get("footer", ""), values)
+        margins += print_layout(settings)
         page = PAGE.format(title=escape(title), body=body, scripts=scripts, ALERT_CSS=ALERT_CSS,
                            FONT_LINKS=FONT_LINKS, PAGE_CSS=margins)
         Path(path).write_text(page, encoding="utf-8")
@@ -130,6 +133,25 @@ def page_css(header: str, footer: str, values: dict[str, str]) -> str:
     if not boxes:
         return ""
     return "  @page {\n    margin: 22mm 18mm;\n" + "\n".join(boxes) + "\n  }"
+
+
+def print_layout(settings: dict[str, str]) -> str:
+    """columns: 2 and font-size: 9 in a note's settings, for the printed page. On
+    screen the page stays one easy-to-read column."""
+    rules = []
+    try:
+        columns = min(max(int(settings.get("columns", "1")), 1), 3)
+        size = float(settings["font-size"]) if "font-size" in settings else None
+    except ValueError:
+        return ""
+    if columns > 1:
+        rules.append(f"    body {{ max-width: none; column-count: {columns}; column-gap: 8mm; }}\n"
+                     "    h1, h2, h3, h4 { break-after: avoid-column; }\n"
+                     "    .page-break { break-after: page; }\n"
+                     "    pre, table, figure, div.math { break-inside: avoid-column; }")
+    if size:
+        rules.append(f"    body {{ font-size: {min(max(size, 6), 16):g}pt; }}")
+    return "\n  @media print {\n" + "\n".join(rules) + "\n  }" if rules else ""
 
 
 def css_content(text: str, values: dict[str, str]) -> str:

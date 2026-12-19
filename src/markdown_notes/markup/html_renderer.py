@@ -2,9 +2,11 @@
 
 Try it from the project folder:   python -m markdown_notes.markup.html_renderer
 """
+import base64
 from html import escape
 from urllib.parse import quote
 
+from markdown_notes.markup import plot
 from markdown_notes.markup.parser import Block, parse, parse_inline
 
 
@@ -54,6 +56,9 @@ def block_html(block: Block) -> str:
         return "<hr />"
     if block.kind == "pagebreak":                         # printing starts a new page here
         return '<div class="page-break"></div>'
+    if block.kind == "code" and block.language == "plot" and (svg := plot.svg_data(block.text)):
+        picture = base64.b64encode(svg.encode("utf-8")).decode("ascii")   # SVG: sharp at any zoom
+        return f'<figure class="plot"><img alt="drawing" src="data:image/svg+xml;base64,{picture}"></figure>'
     if block.kind == "code":
         code = escape(block.text, quote=False)
         if block.language == "mermaid":                   # a diagram: the page draws it (Mermaid)

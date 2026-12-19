@@ -149,6 +149,8 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
         if block.kind == "heading":
             tag = f"h{min(block.level, 3)}"              # h4, h5, h6 look like h3
             runs += heading_runs(block.text, tag)
+        elif block.kind == "code" and block.language == "plot":   # a graph or drawing (markup/plot.py)
+            runs += [Run(block.text, ("plot",)), Run("\n", ("plot",))]
         elif block.kind == "code":
             if block.language == "mermaid":              # the preview can't draw it, so say where
                 runs.append(Run(DIAGRAM_CAPTION, ("caption",)))

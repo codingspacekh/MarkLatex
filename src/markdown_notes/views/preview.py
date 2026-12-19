@@ -6,7 +6,7 @@ from tkinter import font as tkfont
 import customtkinter as ctk
 from PIL import Image, ImageTk
 
-from markdown_notes.markup import formula
+from markdown_notes.markup import formula, plot
 from markdown_notes.markup.alerts import ALERT_COLORS, alert_colors
 from markdown_notes.markup.rich_text import Run, Table
 from markdown_notes.markup.table_layout import lay_out
@@ -31,6 +31,7 @@ class Preview(ctk.CTkFrame):
         self.targets = {}                    # tag name -> link address
         self.pictures = {}                   # path -> PhotoImage, so they load only once
         self.formulas = {}                   # (latex, size, colour, display) -> PhotoImage
+        self.plots = {}                      # (source, dpi, dark) -> PhotoImage
         self.line_width, self.equations = 600, 0   # for numbered equations (show_runs)
         self.size = 15                       # text size in pixels
         self.family = ""                     # font family; "" means the system's font
@@ -115,6 +116,8 @@ class Preview(ctk.CTkFrame):
             # A numbered equation: its number goes to a tab stop at the right side (show_runs).
             "equation": dict(font=font(), spacing1=8, spacing3=12, wrap="none"),
             "math_error": dict(font=(MONO, -(size - 1))),
+            "plot": dict(justify="center", spacing1=8, spacing3=12),
+            "plot_problem": dict(font=font(0.85), justify="center", spacing3=2),
             "image": dict(),
             "muted": dict(),
         }
@@ -122,6 +125,11 @@ class Preview(ctk.CTkFrame):
             self.text.tag_configure(name, **options)
         self.text.tag_raise("link")               # links win over the block's colour
         self.text.tag_raise("wikilink")           # and note links win over web links
+        # Tk paints the left margin of a wrapped line in its first letter's background:
+        # `code` starting a line would put a grey bar in the margin. This tag keeps it
+        # the page's colour; it is the lowest, so a tips box's own margin colour wins.
+        self.text.tag_configure("code_margin")
+        self.text.tag_lower("code_margin")
 
     def apply_colors(self):
         colors = PREVIEW[ctk.get_appearance_mode()]
@@ -143,6 +151,7 @@ class Preview(ctk.CTkFrame):
             self.text.tag_configure(f"alert_title_{kind}", foreground=strong)
         for tag in ("code", "codeblock", "h1_code", "h2_code", "h3_code"):
             self.text.tag_configure(tag, background=colors["code_background"])
+        self.text.tag_configure("code_margin", lmargincolor=colors["background"])
         self.text.tag_configure("math_error", foreground=colors["accent"])
         self.redraw()                        # formulas are pictures: draw them in the new colour
 
@@ -171,11 +180,16 @@ class Preview(ctk.CTkFrame):
         if "image" in run.tags:
             self.insert_picture(run)
             return
+        if "plot" in run.tags and run.text != "\n":
+            self.insert_plot(run)
+            return
         if ("math" in run.tags or "math_block" in run.tags) and run.text != "\n":
             self.insert_formula(run)          # not the table's tag: a picture with tab
                                               # stops of its own starts a new line (Tk)
             return
         tags = run.tags + extra_tags
+        if "code" in run.tags or any(tag.endswith("_code") for tag in run.tags):
+            tags = tags + ("code_margin",)
         if run.target:                           # remember where this piece of link goes
             self.targets[name] = run.target
             tags = tags + (name,)
@@ -208,8 +222,9 @@ class Preview(ctk.CTkFrame):
 
     def lay_out_again(self):
         self.job = None
-        # Tables and numbered equations depend on how wide the preview is.
-        if self.runs and any(isinstance(run, Table) or "equation" in run.tags for run in self.runs):
+        # Tables, numbered equations and drawings depend on how wide the preview is.
+        if self.runs and any(isinstance(run, Table) or "equation" in run.tags or "plot" in run.tags
+                             for run in self.runs):
             self.show_runs(self.runs)
 
     def redraw(self):
@@ -286,6 +301,31 @@ class Preview(ctk.CTkFrame):
             padded = Image.new("RGBA", (image.width, image.height + abs(extra)), (0, 0, 0, 0))
             padded.paste(image, (0, 0 if extra > 0 else -extra))   # extra > 0: space below
             return ImageTk.PhotoImage(padded)
+
+    def insert_plot(self, run):
+        """A ```plot block, drawn (markup/plot.py): its words the size of the text,
+        and never wider than the preview. Lines it couldn't read are listed under it."""
+        colors = PREVIEW[ctk.get_appearance_mode()]
+        dark = ctk.get_appearance_mode() == "Dark"
+        dpi = round(self.size * 7.2)                 # its 9 pt words come out about 0.9 x the text
+        drawn = plot.draw(run.text, dpi, dark, colors["background"])
+        if drawn is not None and drawn.width > self.line_width:
+            dpi = max(30, dpi * self.line_width // drawn.width)
+            drawn = plot.draw(run.text, dpi, dark, colors["background"])
+        if drawn is None:                            # nothing could be drawn: show its text
+            self.text.insert("end", run.text + "\n", ("codeblock",))
+            problems = plot.read(run.text)[1] or ["nothing to draw"]
+        else:
+            key = (run.text, dpi, dark)
+            if key not in self.plots:
+                with Image.open(io.BytesIO(drawn.data)) as image:
+                    self.plots[key] = ImageTk.PhotoImage(image)
+            start = self.text.index("end-1c")
+            self.text.image_create("end", image=self.plots[key])
+            self.text.tag_add("plot", start)
+            problems = drawn.problems
+        for problem in problems:
+            self.text.insert("end", f"\nplot: {problem}", ("plot_problem", "math_error"))
 
     def insert_picture(self, run):
         picture = self.load_picture(run.target)
