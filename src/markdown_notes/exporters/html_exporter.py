@@ -14,6 +14,7 @@ from markdown_notes.markup.alerts import (
     band_colors,
     pale_band_colors,
 )
+from markdown_notes.markup.font_finder import FontFiles, find_font, fonts_named
 from markdown_notes.markup.front_matter import (
     PLACE,
     fill_in,
@@ -22,7 +23,7 @@ from markdown_notes.markup.front_matter import (
     three_parts,
     today,
 )
-from markdown_notes.markup.html_renderer import to_html
+from markdown_notes.markup.html_renderer import css_name, to_html
 from markdown_notes.markup.khmer import has_khmer
 from markdown_notes.markup.numbering import CSS_KINDS, KHMER_LETTERS
 
@@ -119,12 +120,12 @@ PAGE = """<!DOCTYPE html>
 <title>{title}</title>
 {FONT_LINKS}
 <style>
-  body {{ font-family: "Source Sans 3", system-ui, sans-serif; font-size: 17px; max-width: 760px;
+  body {{ --fonts: "Source Sans 3", system-ui, sans-serif; --heading-fonts: Sora, system-ui, sans-serif; }}
+  :lang(km) body {{ --fonts: "Kantumruy Pro", system-ui, sans-serif; --heading-fonts: var(--fonts); }}
+  body {{ font-family: var(--fonts); font-size: 17px; max-width: 760px;
          margin: 40px auto; padding: 0 16px; line-height: 1.6; color: #1f2328; }}
-  h1, h2, h3, h4 {{ font-family: Sora, system-ui, sans-serif; font-weight: 700; line-height: 1.25; }}
-  /* a note in Khmer: Kantumruy Pro, for its Latin letters too, so they match */
-  :lang(km) body, :lang(km) h1, :lang(km) h2, :lang(km) h3, :lang(km) h4 {{
-    font-family: "Kantumruy Pro", system-ui, sans-serif; }}
+  h1, h2, h3, h4 {{ font-family: var(--heading-fonts); font-weight: 700; line-height: 1.25; }}
+  /* a note in Khmer: Kantumruy Pro, for its Latin letters too, so they match (above) */
   :lang(km) .math .text {{ font-family: KaTeX_Main, "Kantumruy Pro", serif; }}   /* Khmer in a formula */
   h1, h2 {{ padding-bottom: 0.25em; border-bottom: 1px solid #d0d7de; }}
   hr {{ border: none; border-top: 1px solid #d0d7de; margin: 24px 0; }}
@@ -193,9 +194,11 @@ class HtmlExporter(Exporter):
         values = {"title": title, "date": today(), **settings}
         margins = page_css(settings, values)
         margins += print_layout(settings)
+        links, fonts_css = note_fonts(note, settings, notes_folder, has_khmer(text))
+        margins += fonts_css
         lang = "km" if has_khmer(text) else "en"                  # Khmer: its own font
         page = PAGE.format(title=escape(title), lang=lang, body=body, scripts=scripts, ALERT_CSS=ALERT_CSS,
-                           BADGE_CSS=BADGE_CSS, FONT_LINKS=FONT_LINKS, PAGE_CSS=margins,
+                           BADGE_CSS=BADGE_CSS, FONT_LINKS=FONT_LINKS + links, PAGE_CSS=margins,
                            KHMER_LETTER_SYMBOLS=" ".join(f'"{letter}"' for letter in KHMER_LETTERS),
                            LIST_CSS=LIST_CSS)
         Path(path).write_text(page, encoding="utf-8")
@@ -210,6 +213,58 @@ class HtmlExporter(Exporter):
             return None                                  # missing: show the alt text instead
         kind = mimetypes.guess_type(image_path.name)[0] or "image/png"
         return f"data:{kind};base64,{base64.b64encode(data).decode('ascii')}"
+
+
+def note_fonts(note: str, settings: dict[str, str], notes_folder: str | Path,
+               khmer: bool) -> tuple[str, str]:
+    """The fonts a note chooses (font:, khmer-font:, [words]{font="..."}).
+
+    A browser looks along a list of fonts for each letter: "Georgia", "Battambang"
+    writes the Latin letters in Georgia and the Khmer ones, which Georgia doesn't
+    have, in Battambang. Each font is loaded from where the browser can find it: its
+    file, if it is in the notes' fonts folder (put inside the page, like pictures),
+    or Google's free fonts (from the internet, like the app's own fonts), or the
+    computer, if it is installed there. Gives (links for the page's head, its CSS)."""
+    names = fonts_named(note, settings)
+    if not names:
+        return "", ""
+    css, links = [], []
+    for name in names:
+        slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+        links += [f'<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/{slug}@5/{weight}.css">'
+                  for weight in ("400", "700")]
+        font = find_font(name, notes_folder)
+        if font is not None and Path(notes_folder) / "fonts" in font.file("").parents:   # the notes' own
+            css += font_faces(name, font)
+    text, khmer_font = settings.get("font", "").strip(), settings.get("khmer-font", "").strip()
+    if khmer:                                          # Khmer: its font, or Kantumruy Pro
+        stack = [text, khmer_font or "Kantumruy Pro"] if text else [khmer_font or "Kantumruy Pro"]
+        headings = stack
+    else:
+        stack = [text] if text else ["Source Sans 3"]
+        headings = [text] if text else ["Sora"]
+    if text or khmer_font:
+        listed = ", ".join(css_name(name) for name in stack if name)
+        heading = ", ".join(css_name(name) for name in headings if name)
+        css.append(f"  body {{ --fonts: {listed}, system-ui, sans-serif; "
+                   f"--heading-fonts: {heading}, var(--fonts); }}")
+    return "\n" + "\n".join(links), "\n" + "\n".join(css)
+
+
+def font_faces(name: str, font: FontFiles) -> list[str]:
+    """@font-face rules with the font's files inside them, as data: addresses."""
+    faces = []
+    for style, path in font.files.items():
+        try:
+            data = base64.b64encode(path.read_bytes()).decode("ascii")
+        except OSError:
+            continue
+        kind = "opentype" if path.suffix.lower() == ".otf" else "truetype"
+        faces.append(f"  @font-face {{ font-family: {css_name(name)}; "
+                     f"src: url(data:font/{path.suffix[1:]};base64,{data}) format('{kind}'); "
+                     f"font-weight: {700 if 'B' in style else 400}; "
+                     f"font-style: {'italic' if 'I' in style else 'normal'}; }}")
+    return faces
 
 
 def page_css(settings: dict[str, str], values: dict[str, str]) -> str:

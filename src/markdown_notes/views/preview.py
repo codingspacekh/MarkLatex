@@ -18,16 +18,18 @@ from markdown_notes.markup.alerts import (
     band_colors,
     pale_band_colors,
 )
+from markdown_notes.markup.font_finder import APP_FONTS, find_font
 from markdown_notes.markup.khmer import FONT_FAMILY as KHMER_FONT
 from markdown_notes.markup.khmer import has_khmer, word_breaks
-from markdown_notes.markup.rich_text import Run, Table
+from markdown_notes.markup.rich_text import FONT, Run, Table
 from markdown_notes.markup.table_layout import lay_out
-from markdown_notes.views.fonts import add_app_fonts
+from markdown_notes.views.fonts import add_app_fonts, add_font
 from markdown_notes.views.theme import MONO, PREVIEW
 
 EMPTY_MESSAGE = "The preview shows up here."
 MAX_PICTURE = (480, 360)
 PADDING = 24                    # pixels between the preview's edge and its text
+KHMER_RUN = re.compile(r"[\u1780-\u17ff\u19e0-\u19ff\u200b]+")
 RESIZE_DELAY = 120              # ms to wait after a resize before laying tables out again
 
 
@@ -51,6 +53,10 @@ class Preview(ctk.CTkFrame):
         self.family = ""                     # font family; "" means the system's font
         self.khmer = False                   # True while the note has Khmer in it: then its font
                                              # is Kantumruy Pro, which has Khmer letters
+        self.note_fonts = ("", "")           # the note's own font: and khmer-font:, if any
+        self.notes_folder = None             # where its fonts folder may be
+        self.known = {}                      # a font's name -> its name for Tk, or None
+        self.font_tags = {}                  # (family, font) -> a tag with that font
         self.runs = None                     # what is shown now
         self.width = 0                       # how wide the text was last time
         self.job = None                      # a waiting lay_out_again()
@@ -78,14 +84,88 @@ class Preview(ctk.CTkFrame):
         self.make_tags()
         self.redraw()                        # wider letters need wider columns, bigger formulas
 
+    def set_note_fonts(self, font, khmer_font, folder):
+        """The fonts a note chooses in its settings (font: Georgia, khmer-font: Moul).
+        They win over the Settings window's preview font, for this note."""
+        if (font, khmer_font) != self.note_fonts or folder != self.notes_folder:
+            self.note_fonts, self.notes_folder = (font, khmer_font), folder
+            self.make_tags()
+
+    def usable(self, name):
+        """Tk's name for the font called name, or None if it can't be found. A font that
+        isn't installed can be in the notes' fonts folder: it is added for this app."""
+        if not name:
+            return None
+        if name not in self.known:
+            self.known[name] = None
+            font = find_font(name, self.notes_folder)
+            if font is not None and APP_FONTS in font.file("").parents:
+                add_app_fonts()                  # Kantumruy Pro, Source Sans 3 ...
+            elif font is not None and self.notes_folder is not None:
+                for path in set(font.files.values()):
+                    if Path(self.notes_folder) / "fonts" in path.parents:   # not installed
+                        add_font(path)
+            for family in (name, font.family if font else ""):
+                if family and tkfont.Font(family=family).actual("family").lower() == family.lower():
+                    self.known[name] = family
+                    break
+        return self.known[name]
+
+    def khmer_family(self):
+        """The font for Khmer letters: khmer-font:, or Kantumruy Pro."""
+        chosen = self.usable(self.note_fonts[1])
+        if chosen:
+            return chosen
+        return KHMER_FONT if add_app_fonts() else None
+
     def font_family(self):
-        if self.khmer and add_app_fonts():
-            return KHMER_FONT
+        note_font = self.usable(self.note_fonts[0])
+        if note_font:
+            return note_font                 # (its Khmer letters: khmer_family, insert_words)
+        if self.khmer and self.khmer_family():
+            return self.khmer_family()
         return self.family or tkfont.nametofont("TkDefaultFont").actual("family")
+
+    def font_tag(self, tags, family):
+        """A tag with the font the tags give, in another family: Moul at a heading's size
+        and boldness. It is raised over the others, so its font wins."""
+        order = self.text.tag_names()        # the weakest first
+        font = ""
+        for tag in sorted((tag for tag in tags if tag in order), key=order.index):
+            font = self.text.tag_cget(tag, "font") or font
+        look = tkfont.Font(font=font or self.text.cget("font")).actual()
+        key = (family, look["size"], look["weight"], look["slant"])
+        if key not in self.font_tags:
+            name = f"family_{len(self.font_tags)}"
+            self.text.tag_configure(name, font=(family, look["size"], look["weight"], look["slant"]))
+            self.font_tags[key] = name
+        self.text.tag_raise(self.font_tags[key])
+        self.text.tag_raise("word_break")       # the tiny space between Khmer words stays tiny
+        return self.font_tags[key]
+
+    def insert_words(self, text, tags):
+        """Insert words. If the note's Khmer letters have a font of their own (its text is
+        in Georgia, its Khmer in Kantumruy Pro), each Khmer piece gets a tag with it."""
+        khmer = self.khmer_family() if self.khmer else None
+        if not khmer or khmer == self.font_family() or not has_khmer(text) or \
+                any(tag.startswith("family_") for tag in tags):
+            self.text.insert("end", text, tags)
+            return
+        at = 0
+        for found in KHMER_RUN.finditer(text):
+            if found.start() > at:
+                self.text.insert("end", text[at:found.start()], tags)
+            self.text.insert("end", found[0], (*tags, self.font_tag(tags, khmer)))
+            at = found.end()
+        if at < len(text):
+            self.text.insert("end", text[at:], tags)
 
     def make_tags(self):
         """tkinter reads a negative font size as pixels, not points."""
         size, family = self.size, self.font_family()
+        for name in self.font_tags.values():             # sizes may have changed: made again
+            self.text.tag_delete(name)
+        self.font_tags = {}
         # Tables are measured in bold: a little too wide is fine, too narrow is not.
         self.table_font = tkfont.Font(family=family, size=-size, weight="bold")
         def font(scale=1.0, **style):
@@ -250,6 +330,12 @@ class Preview(ctk.CTkFrame):
             self.insert_badge(run, extra_tags)
             return
         tags = run.tags + extra_tags
+        chosen = next((tag for tag in tags if tag.startswith(FONT)), None)
+        if chosen is not None:                   # [words]{font="Moul"}
+            tags = tuple(tag for tag in tags if tag != chosen)
+            family = self.usable(chosen[len(FONT):])
+            if family:
+                tags = tags + (self.font_tag(tags, family),)
         if "code" in run.tags or any(tag.endswith("_code") for tag in run.tags):
             tags = tags + ("code_margin",)
         if run.target:                           # remember where this piece of link goes
@@ -260,7 +346,7 @@ class Preview(ctk.CTkFrame):
         if self.khmer and not extra_tags and "code" not in tags and has_khmer(run.text):
             self.insert_khmer(run.text, tags)
             return
-        self.text.insert("end", run.text, tags)
+        self.insert_words(run.text, tags)
 
     def hang_tag(self, tags):
         """A tag that starts a line where the lines after the first one start (lmargin2):
@@ -300,7 +386,7 @@ class Preview(ctk.CTkFrame):
             for count, word in enumerate(word_breaks(chunk) if has_khmer(chunk) else [chunk]):
                 if count:
                     self.text.insert("end", " ", (*tags, "word_break"))
-                self.text.insert("end", word, tags)
+                self.insert_words(word, tags)
 
     def insert_table(self, table, tag):
         """Lay the table out as wide as the preview is now (table_layout.py), and give

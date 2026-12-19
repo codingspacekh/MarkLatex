@@ -10,6 +10,7 @@ from fpdf import FPDF, FPDFException
 from markdown_notes.exporters.base import Exporter
 from markdown_notes.markup import formula, plot
 from markdown_notes.markup.alerts import alert_colors, badge_colors, heading_look
+from markdown_notes.markup.font_finder import find_font, key
 from markdown_notes.markup.front_matter import (
     has_header,
     has_margins,
@@ -20,7 +21,7 @@ from markdown_notes.markup.front_matter import (
     today,
 )
 from markdown_notes.markup.html_renderer import block_html
-from markdown_notes.markup.khmer import ZERO_WIDTH_SPACE, has_khmer, word_breaks
+from markdown_notes.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_breaks
 from markdown_notes.markup.numbering import list_marker
 from markdown_notes.markup.parser import Block, Span, parse, parse_inline
 from markdown_notes.markup.table_layout import column_widths, grid_rows, grid_widths
@@ -50,6 +51,8 @@ class Fonts:
     math_scale: float           # how much bigger than the text formulas are drawn, to match its
                                 # letters: LaTeX's are smaller than most fonts' at the same size
     fallback: str = ""          # a font for the letters the others don't have, like ∈
+    khmer: str = ""             # the Khmer letters' own font, if not the text's (font: Georgia
+    khmer_heading: str = ""     # in a Khmer note: Georgia for Latin, Kantumruy Pro for Khmer)
 
 
 # The fonts that come with the app (assets/fonts): free fonts, see the README there.
@@ -68,12 +71,60 @@ KHMER_FONTS = Fonts("KantumruyPro", "KantumruyProHeading", "SourceCodePro", unic
 BUILT_IN = Fonts("Helvetica", "Helvetica", "Courier", unicode=False, math_scale=1.2)
 
 
-def load_fonts(pdf: FPDF, khmer: bool = False) -> Fonts:
+def load_fonts(pdf: FPDF, khmer: bool = False, settings: dict[str, str] | None = None) -> Fonts:
     """Put the app's fonts into the PDF. If a file is missing or broken, the PDF uses
     its built-in fonts instead, which every PDF reader has. A note in Khmer (khmer)
     gets Kantumruy Pro, and "text shaping": in Khmer a letter's shape and place
     depend on the letters around it (្ puts the next consonant under, េ goes before
-    its consonant), which fpdf2 works out with the HarfBuzz library (uharfbuzz)."""
+    its consonant), which fpdf2 works out with the HarfBuzz library (uharfbuzz).
+    Then the note's own fonts (font:, khmer-font:), if it chooses some."""
+    chosen = with_note_fonts(pdf, load_app_fonts(pdf, khmer), khmer, settings or {})
+    if chosen.khmer:                                     # Khmer in a header, or a web picture's
+        pdf.set_fallback_fonts([chosen.khmer], exact_match=False)   # paragraph: its font too
+    return chosen
+
+
+def with_note_fonts(pdf: FPDF, chosen: Fonts, khmer: bool, settings: dict[str, str]) -> Fonts:
+    """font: Georgia is the text's and the headings' font. khmer-font: Moul is the Khmer
+    letters' (in place of Kantumruy Pro). A font that can't be found changes nothing."""
+    if chosen is BUILT_IN:
+        return chosen
+    text = note_font(pdf, settings.get("font", ""))
+    khmer_font = note_font(pdf, settings.get("khmer-font", "")) if khmer else None
+    if khmer:
+        letters = khmer_font or (chosen.text, chosen.heading)   # Kantumruy Pro, if no khmer-font:
+        if text:                                         # Latin in one font, Khmer in another
+            return dataclasses.replace(chosen, text=text[0], heading=text[1], khmer=letters[0],
+                                       khmer_heading=letters[1])
+        return dataclasses.replace(chosen, text=letters[0], heading=letters[1])
+    if text:
+        return dataclasses.replace(chosen, text=text[0], heading=text[1])
+    return chosen
+
+
+def note_font(pdf: FPDF, name: str) -> tuple[str, str] | None:
+    """Put the font called name into the PDF: (its family for words, for headings),
+    or None if its files can't be found or used. A heading is always bold, so its
+    family has the bold file for every style; a font without one stays as it is."""
+    name = name.strip()
+    if not name:
+        return None
+    folder = pdf.notes_folder if isinstance(pdf, NotesPDF) else None
+    font = find_font(name, folder)
+    if font is None:
+        return None
+    family = f"note-{key(name)}"
+    try:
+        for style in ("", "B", "I", "BI"):
+            if f"{family}{style}".lower() not in pdf.fonts:
+                pdf.add_font(family, style, font.file(style))
+                pdf.add_font(f"{family}-heading", style, font.file("B"))
+    except (OSError, ValueError, FPDFException, RuntimeError, KeyError):  # a font fpdf2 can't read
+        return None
+    return family, f"{family}-heading"
+
+
+def load_app_fonts(pdf: FPDF, khmer: bool) -> Fonts:
     chosen = BUNDLED
     try:
         for (family, style), file in FONT_FILES.items():
@@ -115,8 +166,9 @@ class PdfExporter(Exporter):
         settings, body = split_front_matter(text)
         title = settings.get("title", title)
         pdf = NotesPDF(*layout(settings))
+        pdf.notes_folder = notes_folder                    # (its fonts folder: note_font)
         khmer = has_khmer(body) or has_khmer(" ".join(settings.values())) or is_khmer_digits(settings)
-        pdf.typefaces = load_fonts(pdf, khmer=khmer)       # (a Khmer header, or page numbers, too)
+        pdf.typefaces = load_fonts(pdf, khmer, settings)   # (a Khmer header, or page numbers, too)
         pdf.set_title(title)
         if has_header(settings):                            # room for it above the text
             pdf.set_top_margin(TOP_WITH_HEADER)
@@ -693,6 +745,7 @@ class NotesPDF(FPDF):
         self.page_left, self.page_right = self.l_margin, self.r_margin
         self.ends: dict[tuple[int, int], float] = {}   # (page, column) -> how far down it went
         self.typefaces = BUILT_IN               # (FPDF has a .fonts of its own)
+        self.notes_folder: str | Path | None = None  # where a note's own fonts may be
         # A drawing with words beside it: (page, column, its bottom, the margins before)
         self.beside: tuple[int, int, float, float, float] | None = None
 
@@ -829,6 +882,7 @@ class Piece:
     soft: bool = False                                    # a line may break after it, with no space
                                                           # there: between two Khmer words
     breaks: bool = False                                  # the line ends after it (a line ending in \)
+    family: str = ""                                      # its font, if not the words' own
 
 
 WORD = re.compile(r"\S+\s*|\s+")                          # a word with the spaces after it
@@ -841,8 +895,8 @@ def joins(piece: Piece, after: Piece) -> bool:
     """True if the next piece is more of the same word, cut only where a line may
     break (Khmer words): it is drawn together with this one."""
     return (piece.soft and not piece.space and not piece.png and not after.png and not after.lead
-            and (piece.style, piece.color, piece.link, piece.fill) == (after.style, after.color,
-                                                                        after.link, after.fill))
+            and (piece.style, piece.color, piece.link, piece.fill, piece.family) ==
+            (after.style, after.color, after.link, after.fill, after.family))
 
 
 class Words:
@@ -855,6 +909,9 @@ class Words:
         self.em = size / pdf.k                            # the font's size in mm
         self.fonts = fonts(pdf)
         self.family = family or self.fonts.text           # the words' font (a heading's: Sora)
+        # the Khmer letters' font, if they have their own (font: Georgia in a Khmer note)
+        self.khmer = self.fonts.khmer_heading if self.family == self.fonts.heading else self.fonts.khmer
+        self.letters: dict[tuple[str, str], dict[int, int]] = {}   # (family, style) -> its letters
 
     def pieces(self, text: str, style: str = "", color: tuple[int, int, int] = TEXT_COLOR) -> list[Piece]:
         """The text cut into words and formulas. style is for all of it: "B" in a table's
@@ -878,7 +935,11 @@ class Words:
             letters = style + {"bold": "B", "italic": "I", "link": "U", "badge": "B"}.get(span.kind, "")
             kind = "code" if span.kind == "code" else "".join(sorted(set(letters), key="BIU".index))
             link = span.target if span.kind == "link" else ""
-            self.font(kind)
+            own = ""                                       # [សាលា]{font="Moul"}: its font
+            if span.kind == "font":
+                chosen = note_font(pdf, span.target)
+                own = (chosen[1] if self.family == self.fonts.heading else chosen[0]) if chosen else ""
+            self.font(kind, own)
             words = f"[{span.text}]" if span.kind == "image" else span.text
             first = len(found)
             for word in WORD.findall(words):
@@ -891,14 +952,15 @@ class Words:
                 for khmer_word in word_breaks(bare) if has_khmer(bare) else [bare]:   # Khmer: a line
                     khmer_word = khmer_word.replace(ZERO_WIDTH_SPACE, "")              # may break between
                     upright = kind.replace("I", "") if has_khmer(khmer_word) else kind   # words. Khmer is
-                    for part, part_style in self.by_font(khmer_word, upright):          # never slanted
-                        self.font(part_style)
+                    for part, part_style, family in self.by_font(khmer_word, upright, own):  # never
+                        self.font(part_style, family)                                      # slanted
                         found.append(Piece(pdf.get_string_width(part), 0, 0.75 * self.em, 0.25 * self.em,
-                                           part, part_style, b"", LINK_BLUE if link else color, link))
+                                           part, part_style, b"", LINK_BLUE if link else color, link,
+                                           family=family))
                     found[-1].soft = True
                 found[-1].soft = False
                 found[-1].space = space
-                self.font(kind)
+                self.font(kind, own)
             if span.kind in ("code", "badge") and len(found) > first:   # a box behind it
                 words_color, back = ((color, CODE_BACKGROUND) if span.kind == "code"
                                      else tuple(rgb(c) for c in badge_colors(span.target)))
@@ -911,29 +973,38 @@ class Words:
                 found[-1].width += pad
         return found
 
-    def by_font(self, word: str, style: str) -> list[tuple[str, str]]:
-        """The word cut where the font lacks a letter, like ∈: those letters get the
-        fallback font ("fallback"). Most words come back whole."""
-        self.font(style)
-        if not self.fonts.fallback:
-            return [(word, style)]
-        has = self.pdf.current_font.cmap
-        parts: list[tuple[str, str]] = []
+    def by_font(self, word: str, style: str, own: str = "") -> list[tuple[str, str, str]]:
+        """The word cut where its font changes: (part, style, family). Khmer letters get
+        their own font if they have one (self.khmer), and a letter the font lacks, like
+        ∈, gets the fallback font (style "fallback"). Most words come back whole.
+        own is a font the words chose for themselves: all their letters use it."""
+        parts: list[tuple[str, str, str]] = []
         for letter in word:
-            wanted = style if ord(letter) in has else "fallback"
-            if parts and parts[-1][1] == wanted:
-                parts[-1] = (parts[-1][0] + letter, wanted)
+            usual = self.khmer if self.khmer and KHMER.match(letter) else ""
+            family = own if own and ord(letter) in self.letters_of(style, own) else usual   # (own lacks
+            wanted = style if style == "code" or ord(letter) in self.letters_of(style, family) else "fallback"
+            if not self.fonts.fallback and wanted == "fallback":                              # it: usual)
+                wanted = style                             # no fallback font: as it is
+            if parts and parts[-1][1:] == (wanted, family):
+                parts[-1] = (parts[-1][0] + letter, wanted, family)
             else:
-                parts.append((letter, wanted))
+                parts.append((letter, wanted, family))
         return parts
 
-    def font(self, style: str) -> None:
+    def letters_of(self, style: str, family: str) -> dict[int, int]:
+        """The letters a font has (its "cmap")."""
+        if (family, style) not in self.letters:
+            self.font(style, family)
+            self.letters[family, style] = self.pdf.current_font.cmap if self.fonts.unicode else {}
+        return self.letters[family, style]
+
+    def font(self, style: str, family: str = "") -> None:
         if style == "fallback":
             self.pdf.set_font(self.fonts.fallback, "", self.size)
         elif style == "code":
             self.pdf.set_font(self.fonts.code, "", self.size * CODE_SCALE)
         else:
-            self.pdf.set_font(self.family, style, self.size)
+            self.pdf.set_font(family or self.family, style, self.size)
 
     @staticmethod
     def width(pieces: list[Piece]) -> float:
@@ -993,7 +1064,7 @@ class Words:
                 pdf.image(io.BytesIO(piece.png), x=x, y=baseline - piece.above, w=piece.width,
                           h=piece.above + piece.below)
             elif not (number and joins(line[number - 1], piece)):   # drawn with the piece before
-                self.font(piece.style)
+                self.font(piece.style, piece.family)
                 pdf.set_text_color(*piece.color)
                 text, last = piece.text, number
                 while last + 1 < len(line) and joins(line[last], line[last + 1]):   # a word's

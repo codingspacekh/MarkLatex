@@ -1,5 +1,6 @@
 from dataclasses import replace
 
+from markdown_notes.markup.front_matter import split_front_matter
 from markdown_notes.markup.parser import is_web_address
 from markdown_notes.markup.rich_text import NOTE_LINK, Table, backlink_runs, to_runs
 from markdown_notes.models.note_index import NoteIndex, current_texts
@@ -50,6 +51,9 @@ class PreviewPresenter:
             self.preview.clear()
         else:
             folder = document.path.parent if document.path else self.store.folder
+            settings = split_front_matter(document.text)[0]
+            self.preview.set_note_fonts(settings.get("font", "").strip(),
+                                        settings.get("khmer-font", "").strip(), folder)
             runs = [self.with_full_path(run, folder) for run in to_runs(document.text)]
             self.preview.show_runs(runs + backlink_runs(self.backlinks))
 

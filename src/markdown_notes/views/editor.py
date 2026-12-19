@@ -1,5 +1,6 @@
 import re
 import tkinter as tk
+from tkinter import font as tkfont
 
 import customtkinter as ctk
 
@@ -143,7 +144,7 @@ class Editor(ctk.CTkFrame):
         if not self.suggesting or self.textbox.cget("state") != "normal":
             return "break"
         text, start, end = self.get_selection()
-        found = completion.suggest(text, end, forced) if start == end else None
+        found = completion.suggest(text, end, forced, self.font_names()) if start == end else None
         if found is None:
             self.close_list()
             return "break"
@@ -157,6 +158,13 @@ class Editor(ctk.CTkFrame):
         self.list.selection_set(0)
         self.place_list()
         return "break"
+
+    def font_names(self):
+        """The fonts the computer has (and the app's own), for font: and {font="..."}."""
+        if not hasattr(self, "families"):
+            names = {name for name in tkfont.families(self) if not name.startswith((".", "@"))}
+            self.families = tuple(sorted(names, key=str.lower))
+        return self.families
 
     def place_list(self):
         """Under the cursor, or over it if there is no room below."""

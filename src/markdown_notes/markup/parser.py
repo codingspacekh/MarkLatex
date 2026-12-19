@@ -64,6 +64,8 @@ INLINE = re.compile(
     rf"|(?P<paren>{PAREN_MATH})"
     rf"|(?P<wikilink>{WIKILINK})"
     r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
+    r'|(?P<font>\[(?P<font_text>[^\]\n]+)\]\{\s*font\s*=\s*(?:"(?P<font_quoted>[^"\n]+)"|(?P<font_bare>[^}\s]+))\s*\})'
+    #                                                    [សាលារៀន]{font="Moul"}: words in a font of their own
     r"|(?P<badge>\[(?P<badge_text>[^\]\n]+)\]\{\.(?P<badge_color>[\w-]+)\})"   # [EASY]{.green}
     r"|(?P<link>\[(?P<label>[^\]]+)\]\((?P<href>[^)\s]+)\))"
     r"|(?P<bold>\*\*(?P<bold_text>[^*]+?)\*\*)"
@@ -99,9 +101,9 @@ class Block:
 
 @dataclass
 class Span:
-    kind: str                   # text, bold, italic, code, math, link, image, wikilink, tag, badge
+    kind: str                   # text, bold, italic, code, math, link, image, wikilink, tag, badge, font
     text: str                   # what is shown (for an image: the alt text)
-    target: str = ""            # where a link goes, or the image file, or a badge's colour
+    target: str = ""            # where a link goes, or the image file, a badge's colour, a font
 
 
 def is_web_address(address: str) -> bool:
@@ -464,6 +466,9 @@ def parse_inline(text: str) -> list[Span]:
             spans.append(Span("image", match["alt"], match["src"]))
         elif match["link"]:
             spans.append(Span("link", match["label"], match["href"]))
+        elif match["font"]:
+            family = match["font_quoted"] or match["font_bare"]
+            spans.append(Span("font", match["font_text"], family.strip()))
         elif match["badge"]:
             spans.append(Span("badge", match["badge_text"], match["badge_color"].lower()))
         elif match["bold"]:

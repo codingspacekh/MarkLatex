@@ -17,6 +17,7 @@ from pathlib import Path
 from markdown_notes.exporters.base import Exporter
 from markdown_notes.markup import plot
 from markdown_notes.markup.alerts import alert_colors, badge_colors, heading_look
+from markdown_notes.markup.font_finder import APP_FONTS, find_font
 from markdown_notes.markup.front_matter import (
     fill_in,
     is_khmer_digits,
@@ -106,6 +107,9 @@ class LatexWriter:
         self.drawings = 0
         self.depth = 0                                     # > 0 inside a list
         self.settings: dict[str, str] = {}
+        self.font_commands: dict[str, str] = {}            # [words]{font="Moul"}: "Moul" -> \notefontA
+        self.font_lines: list[str] = []                    # ... and its \newfontfamily in the preamble
+        self.split_khmer = False                           # Khmer letters in a font of their own
 
     # ---------- the whole document
     def document(self, title: str, text: str) -> str:
@@ -113,7 +117,10 @@ class LatexWriter:
         title = self.settings.get("title", title)
         body = self.blocks(parse(text))
         margins = self.margins(title)                      # (before the preamble: it adds packages)
-        return self.preamble(title, text) + "\\begin{document}\n" + margins + body + "\\end{document}\n"
+        preamble = self.preamble(title, text)              # (it decides split_khmer)
+        if self.split_khmer:
+            body, margins = self.khmer_letters(body), self.khmer_letters(margins)
+        return preamble + "\\begin{document}\n" + margins + body + "\\end{document}\n"
 
     def preamble(self, title: str, text: str) -> str:
         left = self.settings.get("formulas", "").strip().lower() == "left"
@@ -129,8 +136,7 @@ class LatexWriter:
                  r"\usepackage{array}"]
         lines += [rf"\usepackage{{{name}}}" for name in sorted(self.packages)]
         lines.append(r"\usepackage[hidelinks]{hyperref}")
-        if has_khmer(text) or is_khmer_digits(self.settings):
-            lines += self.khmer_font()
+        lines += self.note_fonts(has_khmer(text) or is_khmer_digits(self.settings))
         if left:
             lines.append(r"\setlength{\mathindent}{1.5em}")
         lines += [rf"\definecolor{{{name}}}{{HTML}}{{{colour.lstrip('#').upper()}}}"
@@ -138,6 +144,72 @@ class LatexWriter:
         lines += [r"\setlength{\parindent}{0pt}", r"\setlength{\parskip}{0.5em}",
                   rf"\hypersetup{{pdftitle={{{escape(title)}}}}}"]
         return "\n".join(lines) + "\n\n"
+
+    def note_fonts(self, khmer: bool) -> list[str]:
+        r"""The fonts: the note's own (font: Georgia, khmer-font: Moul), or Kantumruy Pro
+        for a Khmer note, and the ones its words choose ([សាលា]{font="Moul"}).
+        With font: in a Khmer note, the Khmer letters keep a font of their own: each
+        piece of Khmer goes in {\khmerfont ...} (khmer_letters)."""
+        text_font = self.font_spec(self.settings.get("font", ""))
+        khmer_font = self.font_spec(self.settings.get("khmer-font", ""), khmer=True) if khmer else None
+        lines = []
+        if khmer:
+            kantumruy = self.khmer_font()                  # (the line breaks, the digits, too)
+            if khmer_font is None and text_font is None:
+                return kantumruy + self.font_lines
+            main = text_font or khmer_font
+            lines.append(rf"\setmainfont{main}")
+            if text_font is not None:                      # Latin in one, Khmer in another
+                letters = khmer_font or kantumruy[0].replace(r"\setmainfont", "", 1)
+                lines.append(rf"\newfontfamily\khmerfont{letters}")
+                self.split_khmer = True
+            return lines + kantumruy[1:] + self.font_lines
+        if text_font is not None:
+            lines.append(rf"\setmainfont{text_font}")
+        return lines + self.font_lines
+
+    def font_spec(self, name: str, khmer: bool = False) -> str | None:
+        """fontspec's way to name a font: {Georgia} for one the computer has, or
+        {Moul-Regular.ttf}[Path=...] for a file from the notes' fonts folder, copied
+        next to the .tex like Kantumruy Pro. None if there is no such font."""
+        name = name.strip()
+        font = find_font(name, self.notes_folder) if name else None
+        if font is None:
+            return None
+        script = ", Script=Khmer" if khmer or name.lower() == "kantumruy pro" else ""
+        own = Path(self.notes_folder) / "fonts"
+        if not any(folder in font.file("").parents for folder in (own, APP_FONTS)):
+            return f"{{{font.family}}}" + (f"[{script[2:]}]" if script else "")   # installed: by name
+        fonts = self.files / "fonts"
+        fonts.mkdir(parents=True, exist_ok=True)
+        for path in set(font.files.values()):
+            shutil.copyfile(path, fonts / path.name)
+        options = [f"Path=./{self.files_name}/fonts/"]
+        options += [f"{option}={font.files[style].name}" for style, option in
+                    (("B", "BoldFont"), ("I", "ItalicFont"), ("BI", "BoldItalicFont")) if style in font.files]
+        return f"{{{font.files[''].name}}}[{', '.join(options)}{script}]"
+
+    def font_command(self, name: str, khmer: bool) -> str | None:
+        """\notefontA for [words]{font="Moul"}: a command that writes its words in Moul.
+        (khmer: its words are Khmer, so the font is set up for Khmer's shapes.)"""
+        if name not in self.font_commands:
+            spec = self.font_spec(name, khmer=khmer)
+            if spec is None:
+                return None
+            command = "\\notefont" + "".join("ABCDEFGHIJKLMNOPQRSTUVWXYZ"[int(digit)]
+                                              for digit in str(len(self.font_commands)))
+            self.font_lines += [rf"\newfontfamily{command}face{spec}",
+                                rf"\newcommand{{{command}}}[1]{{{{{command}face #1}}}}"]
+            self.font_commands[name] = command
+        return self.font_commands[name]
+
+    @staticmethod
+    def khmer_letters(latex: str) -> str:
+        r"""Each piece of Khmer in {\khmerfont ...}, but not inside \notefontA{...},
+        whose words chose their font."""
+        def wrap(found: re.Match[str]) -> str:
+            return found[0] if found[1] else rf"{{\khmerfont {found[0]}}}"
+        return re.sub(rf"(\\notefont[A-Z]+\{{(?:\\.|[^{{}}])*\}})|{KHMER_RUN.pattern}", wrap, latex)
 
     def khmer_font(self) -> list[str]:
         """Kantumruy Pro, copied from the app next to the .tex file, for every word
@@ -427,6 +499,9 @@ class LatexWriter:
                 parts.append(self.picture(span.text, span.target))
             elif span.kind == "tag":
                 parts.append(rf"\textcolor{{gray}}{{{words}}}")
+            elif span.kind == "font":                      # [សាលា]{font="Moul"}
+                command = self.font_command(span.target, has_khmer(span.text))
+                parts.append(f"{command}{{{words}}}" if command else words)
             elif span.kind == "badge":                     # [EASY]{.green}
                 strong, pale = badge_colors(span.target)
                 parts.append(rf"\colorbox{{{self.colour(pale)}}}{{\textcolor{{{self.colour(strong)}}}"

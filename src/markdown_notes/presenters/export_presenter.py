@@ -1,4 +1,10 @@
+from pathlib import Path
+
 from markdown_notes.exporters import EXPORTERS
+from markdown_notes.markup.font_finder import missing_fonts
+from markdown_notes.markup.front_matter import split_front_matter
+
+NEEDS_FILES = (".pdf", ".tex")                 # these put the fonts' files in: they must be found
 
 
 class ExportPresenter:
@@ -27,3 +33,16 @@ class ExportPresenter:
             self.window.show_error(f"Couldn't export: {error}")
             return
         self.window.show_status(f"Exported {document.title} to {path}")
+        if exporter.extension in NEEDS_FILES:
+            self.tell_missing_fonts(document.text, folder)
+
+    def tell_missing_fonts(self, text, folder):
+        """A font the note chooses (font: Moul) that isn't on the computer or in the
+        notes' fonts folder: its words were written in the usual font instead."""
+        missing = missing_fonts(text, split_front_matter(text)[0], folder)
+        if missing:
+            names = ", ".join(missing)
+            self.window.show_info("Fonts not found",
+                                  f"These fonts weren't found, so their words use the usual font: "
+                                  f"{names}.\n\n"
+                                  f"Install them, or put their .ttf files in {Path(folder) / 'fonts'}")

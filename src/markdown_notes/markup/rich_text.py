@@ -19,6 +19,7 @@ from markdown_notes.markup.numbering import list_marker
 from markdown_notes.markup.parser import Block, parse, parse_inline
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
+FONT = "font:"                  # a tag like "font:Moul": these words in the font Moul
 DIAGRAM_CAPTION = "Diagram: the HTML export draws it\n"
 
 
@@ -64,6 +65,8 @@ def inline_runs(text: str, base: str) -> list[Run]:
             runs.append(Run(span.text, (base, "tag")))
         elif span.kind == "badge":                       # [EASY]{.green}: a coloured badge
             runs.append(Run(f" {span.text} ", (base, "badge", f"badge_{span.target}")))
+        elif span.kind == "font":                        # [សាលា]{font="Moul"}: the view finds
+            runs.append(Run(span.text, (base, FONT + span.target)))   # the font (FONT in front)
         else:                                            # bold, italic, code, link
             runs.append(Run(span.text, (base, span.kind), span.target))
         runs[first:] = [Run(run.text, run.tags + hang, run.target) for run in runs[first:]]
@@ -97,11 +100,13 @@ def heading_runs(text: str, tag: str) -> list[Run]:
     runs: list[Run] = []
     words = ""
     for span in parse_inline(text):
-        if span.kind in ("math", "code", "badge"):
+        if span.kind in ("math", "code", "badge", "font"):
             if words:
                 runs.append(Run(words, (tag,)))
             if span.kind == "badge":                     # in a heading: the heading's size
                 runs.append(Run(f" {span.text} ", (tag, f"badge_{span.target}")))
+            elif span.kind == "font":
+                runs.append(Run(span.text, (tag, FONT + span.target)))
             else:
                 runs.append(Run(span.text, (tag, "math" if span.kind == "math" else f"{tag}_code")))
             words = ""

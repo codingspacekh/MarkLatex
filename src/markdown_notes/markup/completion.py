@@ -111,11 +111,14 @@ SETTINGS = {                                               # name: its values (o
     "header-rule": "line double thick none", "footer-rule": "line double thick none",
     "header-color": " ".join(COLOURS), "footer-color": " ".join(COLOURS),
     "header-band": " ".join(COLOURS), "footer-band": " ".join(COLOURS), "logo": "",
+    "font": "", "khmer-font": "",                          # (their values: the computer's fonts)
 }
+FONT_SETTINGS = ("font", "khmer-font")
 SETTING_HELP = {
     "header": "left | centre | right", "footer": "{page} of {pages}", "first-header": "page 1's own",
     "page-start": "the first page's number", "formulas": "left: formulas at the left",
     "font-size": "points: smaller text", "logo": "images/logo.png", "columns": "columns of text",
+    "font": "the words' font: Georgia", "khmer-font": "Khmer letters' font: Moul",
 }
 
 # The ```plot lines: their name and a start for them.
@@ -189,9 +192,10 @@ def odd_dollars(line: str) -> bool:
 
 # ---------------------------------------------------------------- the suggestions
 
-def suggest(text: str, offset: int, forced: bool = False) -> Found | None:
+def suggest(text: str, offset: int, forced: bool = False, fonts: tuple[str, ...] = ()) -> Found | None:
     """What could go at the cursor, or None. Without forced (Ctrl+Space), something
-    must have been typed first, so the list doesn't pop up all the time."""
+    must have been typed first, so the list doesn't pop up all the time. fonts are
+    the names of the fonts the computer has, for font: and {font="..."}."""
     place, line = where(text, offset)
     if place == "code":
         return None
@@ -200,7 +204,7 @@ def suggest(text: str, offset: int, forced: bool = False) -> Found | None:
         choices = MATH_COMMANDS if place in ("math", "plot") else TEXT_COMMANDS + MATH_COMMANDS
         return found(offset - len(command[0]), offset, command[0], choices, forced or len(command[0]) > 1)
     if place == "settings":
-        return setting_suggestions(line, offset, forced)
+        return setting_suggestions(line, offset, forced, fonts)
     if place == "plot":
         return plot_suggestions(line, offset, forced)
     if place == "variation":
@@ -208,7 +212,7 @@ def suggest(text: str, offset: int, forced: bool = False) -> Found | None:
             return None
         typed = line.lstrip()
         return found(offset - len(typed), offset, typed, VARIATION_LINES, forced or bool(typed))
-    return markdown_suggestions(line, offset, forced)
+    return markdown_suggestions(line, offset, forced, fonts)
 
 
 def found(start: int, end: int, typed: str, choices: list[Suggestion], show: bool) -> Found | None:
@@ -223,7 +227,7 @@ def found(start: int, end: int, typed: str, choices: list[Suggestion], show: boo
     return Found(start, end, items)
 
 
-def setting_suggestions(line: str, offset: int, forced: bool) -> Found | None:
+def setting_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, ...] = ()) -> Found | None:
     """In the settings at the top: a setting's name, or one of its values."""
     name, colon, value = line.partition(":")
     if not colon:
@@ -231,6 +235,8 @@ def setting_suggestions(line: str, offset: int, forced: bool) -> Found | None:
         choices = [Suggestion(key, f"{key}: ‸", SETTING_HELP.get(key, SETTINGS[key])) for key in SETTINGS]
         return found(offset - len(typed), offset, typed, choices, forced or bool(typed))
     values = SETTINGS.get(name.strip().lower(), "").split()
+    if name.strip().lower() in FONT_SETTINGS:
+        values = list(fonts)
     typed = value.lstrip()
     choices = [Suggestion(word, word) for word in values]
     return found(offset - len(typed), offset, typed, choices, forced or bool(typed))
@@ -261,8 +267,14 @@ def plot_suggestions(line: str, offset: int, forced: bool) -> Found | None:
     return found(offset - len(typed), offset, typed, choices, forced or bool(typed))
 
 
-def markdown_suggestions(line: str, offset: int, forced: bool) -> Found | None:
-    """```plot, ::: frame, > [!NOTE], ## Title {.band}."""
+def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, ...] = ()) -> Found | None:
+    """```plot, ::: frame, > [!NOTE], ## Title {.band}, [words]{font="Moul"}."""
+    if family := re.search(r'\]\{\s*font\s*=\s*"([^"}]*)$', line):    # [words]{font="Mo
+        choices = [Suggestion(name, f'{name}"}}') for name in fonts]
+        return found(offset - len(family[1]), offset, family[1], choices, True)
+    if brace := re.search(r"\]\{(f[a-z]*)$", line):              # [words]{f
+        return found(offset - len(brace[1]), offset, brace[1],
+                     [Suggestion("font", 'font="‸"}', "these words in another font")], True)
     if fence := re.fullmatch(r"\s{0,3}```(\w*)", line):
         return found(offset - len(fence[1]), offset, fence[1], FENCES, forced or bool(fence[1]))
     if div := re.fullmatch(r"\s*:::+\s*(\w*)", line):

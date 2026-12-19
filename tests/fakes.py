@@ -106,6 +106,9 @@ class FakePreview:
     def show_runs(self, runs):
         self.runs = runs
 
+    def set_note_fonts(self, font, khmer_font, folder):
+        self.note_fonts = (font, khmer_font)
+
     def clear(self):
         self.runs = None
 

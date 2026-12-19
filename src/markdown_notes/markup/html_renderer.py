@@ -33,6 +33,9 @@ def inline_html(text: str) -> str:
             parts.append(f'<span class="tag">{words}</span>')
         elif span.kind == "badge":                        # [EASY]{.green}
             parts.append(f'<span class="badge badge-{escape(span.target)}">{words}</span>')
+        elif span.kind == "font":                         # [សាលា]{font="Moul"}: its font first,
+            family = css_name(span.target)                # then the page's for letters it lacks
+            parts.append(f'<span class="font" style="font-family: {family}, var(--fonts)">{words}</span>')
         elif span.kind == "image":
             parts.append(f'<img alt="{escape(span.text)}" src="{escape(span.target)}" />')
         elif span.kind == "break":                        # a line that ended with \
@@ -40,6 +43,12 @@ def inline_html(text: str) -> str:
         else:
             parts.append(words)
     return "".join(parts)
+
+
+def css_name(family: str) -> str:
+    """A font's name for CSS, in quotes: 'Times New Roman'. (Quotes and the like are
+    left out of it, so it can't end the style early.)"""
+    return "'" + "".join(letter for letter in family if letter.isalnum() or letter in " -_") + "'"
 
 
 def table_html(block: Block) -> str:

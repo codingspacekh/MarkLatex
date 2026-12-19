@@ -27,6 +27,7 @@ the cursor when something fits:
 | a formula (`$ $`, `$$ $$`) | `\fr`, `\al`, `\begin{` ... | LaTeX: `\frac{}{}`, `\alpha`, `\begin{cases}` ..., with the cursor inside the first `{ }` |
 | plain words | `\new` | `\newpage`, `\pagebreak` |
 | the settings at the top | `for`, then after `formulas:` | the settings' names, and their values (`left`, `double`, `khmer` ...) |
+| fonts | after `font:`, `khmer-font:`, or `[words]{f` | the computer's fonts (`Georgia`, `Moul` ...), and `font=""` |
 | a ```` ```plot ```` block | `cur` at a line's start; `da` after a comma | `curve: y = ... for x from -3 to 3` and every kind of line; `dashed`, colours, `label ""`, `x from ... to` |
 | a ```` ```variation ```` block | `f` | its rows: `x:`, `f'(x):`, `f(x):`, `frame` ... |
 | Markdown | ```` ```pl ````, `:::fr`, `> [!W`, `{.ba` | ```` ```plot ````, `::: frame`, `> [!WARNING]`, `{.band}` |
@@ -359,6 +360,42 @@ an empty space as wide as each word, and writes the word there itself (see `khme
 in markup/formula.py). Formulas are drawn a little bigger than the words around them,
 so their Khmer words are drawn a little smaller again: the same size as the text.
 Words in a drawing can mix the two as well: `text: (2, 4) "ចំណុច $M(2, 4)$"`.
+
+## Fonts
+
+A note can choose its own fonts in its settings at the top, and a few words can have
+a font of their own:
+
+```markdown
+---
+font: Georgia               the words and headings (in place of Source Sans 3 and Sora)
+khmer-font: Battambang      the Khmer letters (in place of Kantumruy Pro)
+---
+[សាលាបង្រៀនគួរតិចប៊ុក្ស]{font="Moul"}  and  [Sok Dara]{font="Times New Roman"}
+```
+
+In a Khmer note with `font:`, each letter gets the font for its own script: the Latin
+letters in Georgia, the Khmer ones in Battambang (or Kantumruy Pro, without
+`khmer-font:`). With only `khmer-font:`, it writes the whole note, as Kantumruy Pro
+does. `[words]{font="..."}` writes all its words in that font; a letter it doesn't
+have (Khmer in a Latin font) is written in the note's usual font. The preview, the
+PDF, the web page and the LaTeX file all follow these, and the suggestions list the
+computer's fonts after `font:`, `khmer-font:` and `{font="`.
+
+The PDF and the LaTeX file need a font's file. The app looks for it, by the name
+written inside the file (markup/font_finder.py), in this order:
+
+1. a `fonts` folder next to the notes (`notes/fonts/Moul-Regular.ttf`): put a font
+   there that isn't installed; free Khmer fonts like Moul, Battambang, Siemreap and
+   Koulen come from Google Fonts;
+2. the fonts that come with the app (Kantumruy Pro, Source Sans 3, Sora, Source Code Pro);
+3. the computer's installed fonts.
+
+A font that can't be found changes nothing: its words keep the usual font, and the
+app says which fonts it didn't find after a PDF or LaTeX export. A font from the
+`fonts` folder goes inside the web page, and next to the .tex file; an installed one
+is named, for the computer that opens it to find. A font without a bold file writes
+bold words (and headings) in its regular one.
 
 ## Web page and PDF
 
