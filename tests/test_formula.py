@@ -47,6 +47,66 @@ class FormulaTest(unittest.TestCase):
         self.assertEqual(mathtext_latex(r"\frac{a}{b}", display=False), r"\frac{a}{b}")
 
 
+class ShortWaysTest(unittest.TestCase):
+    """LaTeX that mathtext doesn't read the way LaTeX does, put the way it does."""
+
+    def test_braces_left_out(self):
+        for short, full in ((r"\frac12", r"\frac{1}{2}"), (r"\sqrt3", r"\sqrt{3}"),
+                            (r"\frac ab", r"\frac{a}{b}"),
+                            (r"x^\frac12", r"x^{\frac{1}{2}}"), (r"\sqrt[3]8", r"\sqrt[3]{8}"),
+                            (r"\frac\pi2", r"\frac{\pi}{2}"), (r"\frac{1}{2}", r"\frac{1}{2}"),
+                            (r"\frac{\sqrt3}2", r"\frac{\sqrt{3}}{2}")):
+            with self.subTest(short):
+                self.assertEqual(formula.with_braces(short), full)
+                self.assertIsNotNone(draw(short, 15, "#000000"))
+
+    def test_thin_spaces(self):
+        self.assertEqual(formula.spaced(r"2\sin x + \cos x"), r"2\,\sin x + \cos x")
+        self.assertEqual(formula.spaced(r"\int_0^1 f(x)\,dx"), r"\int_0^1 \,f(x)\,dx")
+        self.assertEqual(formula.spaced(r"\int\limits_{a}^{b} x"), r"\int\limits_{a}^{b} \,x")
+        self.assertEqual(formula.spaced(r"\int\ln x"), r"\int\,\ln x")
+
+    def test_a_fraction_inside_a_fraction_is_smaller(self):
+        self.assertEqual(formula.display_fractions(r"\frac{\frac{1}{2}}{3} + e^{\frac{1}{2}}"),
+                         r"\dfrac{\frac{1}{2}}{3} + e^{\frac{1}{2}}")
+
+    def test_big_brackets(self):
+        self.assertEqual(formula.big_brackets(r"\Big( x \Big)"),
+                         r"\left(\rlap{\phantom{\dfrac{1}{1}}} x \right)")
+        self.assertEqual(formula.big_brackets(r"x \Big|_0^1"), "x |_0^1")             # no partner: as it is
+        self.assertEqual(formula.big_brackets(r"\bigl[ x \bigr]"),
+                         r"\left[\rlap{\phantom{\frac{1}{1}}} x \right]")
+        small, big = draw(r"( x )", 20, "#000000"), draw(r"\Bigg( x \Bigg)", 20, "#000000")
+        self.assertGreater(big.height, 1.5 * small.height)
+
+
+class KhmerTest(unittest.TestCase):
+    """Khmer words in a formula: mathtext has no Khmer letters (see khmer_ink)."""
+
+    def test_drawn_in_their_place(self):
+        alone, with_words = draw("x = 2", 20, "#000000"), draw(r"x = 2 \text{ ឬ } x = 3", 20, "#000000")
+        self.assertGreater(with_words.width, 2 * alone.width)
+        for latex in (r"I_{\text{ស្ត្រី}}", r"\frac{\text{ករណីស្រួល}}{\text{ករណីអាចមាន}}", r"\textbf{ដូចនេះ } x",
+                      r"\begin{aligned} a &= 1 \quad \text{គេបាន} \\ b &= 2 \end{aligned}",
+                      r"\arc{AB} \text{ និង } x"):
+            with self.subTest(latex):
+                self.assertIsNotNone(draw(latex, 15, "#000000"))
+
+    def test_a_fraction_keeps_its_bar(self):
+        # The bar under the top word is as wide as the bottom one: it must stay.
+        found = ink(r"\frac{\text{ក}}{\text{ករណីអាចមាន}}", 30, 100, False)
+        rows = [sum(found.mask.getpixel((x, y)) > 128 for x in range(found.mask.width))
+                for y in range(found.mask.height)]
+        self.assertGreater(max(rows), 0.8 * found.mask.width)
+
+    def test_the_word_is_not_a_bar(self):
+        found = ink(r"\text{ក}", 30, 100, False)                # one letter: no long line over it
+        rows = [sum(found.mask.getpixel((x, y)) > 128 for x in range(found.mask.width))
+                for y in range(found.mask.height)]
+        self.assertLess(max(rows), 0.9 * found.mask.width)
+        self.assertGreater(sum(rows), 0)
+
+
 class SentenceSizeTest(unittest.TestCase):
     """In a sentence a sum is small, with its limits at the side, like LaTeX does."""
 
@@ -132,6 +192,17 @@ class ArcTest(unittest.TestCase):
         self.assertGreater(len(arc), 0)
         self.assertLess(len(arc), len(bar) / 2)              # only its middle is at the top
         self.assertGreater(len(bar), 40)
+
+    def test_a_vector_arrow_is_one_line_close_over_its_letters(self):
+        self.assertEqual(formula.with_arcs(r"\overrightarrow{AB}", wide=True),
+                         r"\overline{\overline{\overline{AB}}}")
+        found = ink(r"\overrightarrow{AB}", 30, 100, False)
+        width = found.mask.width
+        long_rows = [y for y in range(found.mask.height)
+                     if sum(found.mask.getpixel((x, y)) > 128 for x in range(width)) > 0.7 * width]
+        self.assertTrue(long_rows)
+        self.assertLessEqual(long_rows[-1] - long_rows[0], 3)        # one line (the bars are rubbed out)
+        self.assertGreater(long_rows[0], 0.3 * found.mask.height)     # down by the letters, not high above
 
     def test_drawn_the_small_way_if_matplotlib_changes(self):
         saved = formula.arc_ink

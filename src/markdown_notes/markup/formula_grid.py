@@ -23,7 +23,15 @@ from PIL import Image, ImageDraw
 from markdown_notes.markup.formula import Formula, png_size
 
 BEGIN = re.compile(r"\\begin\{([a-zA-Z*]+)\}")
-TOKEN = re.compile(r"\\begin\{[a-zA-Z*]+\}|\\end\{[a-zA-Z*]+\}|\\\\(?:\[[^\]]*\])?|\\.|[{}&]")
+TOKEN = re.compile(r"\\begin\{[a-zA-Z*]+\}|\\end\{[a-zA-Z*]+\}|\\\\(?:\[[^\]]*\])?|\\[a-zA-Z]+|\\.|[{}&]")
+# A box round part of a formula: \boxed{x = 2} (maths), \fbox{words $x$} (words).
+BOX = re.compile(r"\\(boxed|fbox)(?![a-zA-Z])")
+# \left[ \begin{array} ... \end{array} \right. : the grid's own brackets, chosen by hand.
+DELIMITER = r"(\\[{}|]|\\(?:vert|Vert|langle|rangle)(?![a-zA-Z])|[()\[\]|.])"
+LEFT = re.compile(r"\\left\s*" + DELIMITER + r"\s*$")
+RIGHT = re.compile(r"\s*\\right\s*" + DELIMITER)
+SHAPES = {"(": "(", ")": ")", "[": "[", "]": "]", r"\{": "{", r"\}": "}", "|": "|", r"\vert": "|",
+          r"\|": "||", r"\Vert": "||", r"\langle": "(", r"\rangle": ")", ".": ""}
 
 # The left and right bracket of each kind of grid.
 BRACKETS = {"matrix": ("", ""), "pmatrix": ("(", ")"), "bmatrix": ("[", "]"),
@@ -50,7 +58,14 @@ DrawPlain = Callable[[str, float, str, int, bool], Formula | None]
 
 
 def has_grid(latex: str) -> bool:
-    return bool(BEGIN.search(latex))
+    """True if the formula has rows and columns, or a box: something this module lays out."""
+    return bool(BEGIN.search(latex) or BOX.search(latex))
+
+
+def laid_out_here(parts: list[tuple[str, str, tuple[str, str] | None]]) -> bool:
+    """True if a part is a grid or a box. (A \\boxed inside { } is left in the words,
+    and mathtext can't draw it: then there is nothing for this module to do.)"""
+    return any(kind != "text" for kind, _, _ in parts)
 
 
 def draw(latex: str, size: float, color: str, dpi: int, display: bool,
@@ -58,6 +73,8 @@ def draw(latex: str, size: float, color: str, dpi: int, display: bool,
     """Like formula.draw, for a formula with a grid in it. draw_plain draws the
     pieces that have none. None if any part can't be drawn."""
     em = size * dpi / 72                                     # 1 em in pixels
+    if not laid_out_here(split_top(latex)):
+        return None
     piece = row_of_pieces(latex, Style(size, color, dpi, display, em, draw_plain))
     if piece is None:
         return None
@@ -82,26 +99,66 @@ class Style:
 
 
 # ---------- cutting the LaTeX up ----------
-def split_top(latex: str) -> list[tuple[str, str]]:
-    """The formula as ("text", latex) and ("grid", "\\begin{..}..\\end{..}") parts.
-    A grid inside a grid stays inside: its cell draws it."""
-    parts, depth, start, opened = [], 0, 0, 0
-    for match in TOKEN.finditer(latex):
-        token = match[0]
-        if token.startswith(r"\begin"):
+def split_top(latex: str) -> list[tuple[str, str, tuple[str, str] | None]]:
+    """The formula as ("text", latex), ("grid", "\\begin{..}..\\end{..}") and ("box", what
+    is inside \\boxed{..}) parts, each with the brackets chosen for a grid by \\left and
+    \\right (or None). A grid inside a grid stays inside: its cell draws it."""
+    from markdown_notes.markup.formula import group_end
+    parts: list[tuple[str, str, tuple[str, str] | None]] = []
+    depth, braces, start, opened, at = 0, 0, 0, 0, 0
+    while (match := TOKEN.search(latex, at)) is not None:
+        token, at = match[0], match.end()
+        if depth == 0 and braces == 0 and BOX.fullmatch(token):
+            end = group_end(latex, at)                         # \boxed{ ... }
+            if end > at and latex[at:end].strip().startswith("{"):
+                parts.append(("text", latex[start:match.start()], None))
+                inside = latex[at:end].strip()[1:-1]
+                parts.append(("box", inside if token == r"\boxed" else text_mode(inside), None))
+                start = at = end
+        elif token == "{" and depth == 0:
+            braces += 1
+        elif token == "}" and depth == 0:
+            braces -= 1
+        elif token.startswith(r"\begin"):
             if depth == 0:
-                parts.append(("text", latex[start:match.start()]))
+                before = latex[start:match.start()]
+                left = LEFT.search(before)
+                parts.append(("text", before[:left.start()] if left else before, None))
                 opened = match.start()
+                chosen = SHAPES.get(left[1], "") if left else None
             depth += 1
         elif token.startswith(r"\end") and depth:
             depth -= 1
             if depth == 0:
-                parts.append(("grid", latex[opened:match.end()]))
-                start = match.end()
+                right = RIGHT.match(latex, match.end()) if chosen is not None else None
+                brackets = (chosen, SHAPES.get(right[1], "") if right else "") if chosen is not None else None
+                parts.append(("grid", latex[opened:match.end()], brackets))
+                start = at = right.end() if right else match.end()
     if depth:
         return []                                           # never closed: can't be drawn
-    parts.append(("text", latex[start:]))
-    return [(kind, text) for kind, text in parts if text.strip()]
+    parts.append(("text", latex[start:], None))
+    return [part for part in parts if part[1].strip() or part[0] == "box"]
+
+
+def text_mode(words: str) -> str:
+    """\\fbox{The answer: $x = 2$} holds words, with maths between $ signs: as LaTeX
+    that draws the words as words."""
+    pieces = words.split("$")
+    out = []
+    for number, piece in enumerate(pieces):
+        if number % 2:
+            out.append(piece)
+        elif piece:
+            out.append(r"\text{" + piece + "}")
+    return " ".join(out)
+
+
+def trimmed(latex: str) -> str:
+    """The LaTeX without spaces around it, but keeping a "\\ " (a space that counts)
+    at its end: "x\\ " stays "x\\ ", not the broken "x\\"."""
+    latex = latex.strip()
+    ending = len(latex) - len(latex.rstrip("\\"))
+    return latex + " " if ending % 2 else latex
 
 
 def split_cells(body: str) -> list[list[str]]:
@@ -149,25 +206,50 @@ def row_of_pieces(latex: str, style: Style) -> Piece | None:
     if not parts:
         return None
     pieces = []
-    for number, (kind, text) in enumerate(parts):
+    for number, (kind, text, brackets) in enumerate(parts):
         if kind == "grid":
-            piece = grid_piece(text, style)
+            piece = grid_piece(text, style, brackets)
+        elif kind == "box":
+            piece = box_piece(text, style)
         else:
             # {} keeps the space around an = or + that ends or starts a piece:
             # "A =" alone would lose the space after the =.
             before = "{}" if number > 0 else ""
             after = "{}" if number < len(parts) - 1 else ""
-            piece = plain_piece(before + text.strip() + after, style, style.display)
+            piece = plain_piece(before + trimmed(text) + after, style, style.display)
         if piece is None:
             return None
         pieces.append(piece)
     return side_by_side(pieces)
 
 
+BOX_PAD = 0.3        # em between a box's line and what is inside it
+BOX_LINE = 0.05      # em: how thick its line is
+
+
+def box_piece(latex: str, style: Style) -> Piece | None:
+    """What \\boxed{..} holds, with a box drawn round it, on the same baseline."""
+    empty = Piece(Image.new("RGBA", (0, 0)), 0, 0)
+    inside = plain_piece(latex, style, style.display) if latex.strip() else empty
+    if inside is None:
+        return None
+    pad, line = style.px(BOX_PAD), style.px(BOX_LINE)
+    ascent = max(inside.ascent, style.px(STRUT[0])) + pad + line
+    descent = max(inside.descent, style.px(STRUT[1])) + pad + line
+    width = inside.image.width + 2 * (pad + line)
+    canvas = Image.new("RGBA", (width, ascent + descent), (0, 0, 0, 0))
+    canvas.alpha_composite(inside.image, (pad + line, ascent - inside.ascent))
+    ImageDraw.Draw(canvas).rectangle((0, 0, width - 1, ascent + descent - 1), outline=style.color, width=line)
+    gap = style.px(0.15)                                   # a little room each side of the box
+    spaced = Image.new("RGBA", (width + 2 * gap, canvas.height), (0, 0, 0, 0))
+    spaced.alpha_composite(canvas, (gap, 0))
+    return Piece(spaced, ascent, descent)
+
+
 def plain_piece(latex: str, style: Style, display: bool) -> Piece | None:
     if not latex.strip("{} "):                              # an empty cell
         return Piece(Image.new("RGBA", (0, 0)), 0, 0)
-    if has_grid(latex):                                     # a grid inside a cell
+    if has_grid(latex) and laid_out_here(split_top(latex)):   # a grid inside a cell
         return row_of_pieces(latex, Style(style.size, style.color, style.dpi, display,
                                           style.em, style.draw_plain))
     drawn = style.draw_plain(latex, style.size, style.color, style.dpi, display)
@@ -212,7 +294,7 @@ def column_align(kind: str, columns: str, count: int) -> list[str]:
     return ["c"] * count
 
 
-def grid_piece(grid: str, style: Style) -> Piece | None:
+def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None) -> Piece | None:
     found = grid_parts(grid)
     if found is None:
         return None
@@ -258,7 +340,7 @@ def grid_piece(grid: str, style: Style) -> Piece | None:
             x += widths[i]
         y = baseline + descents[r] + row_gap
 
-    return with_brackets(table, BRACKETS[kind], style)
+    return with_brackets(table, brackets or BRACKETS[kind], style)
 
 
 def column_gap(kind: str, i: int, style: Style) -> int:

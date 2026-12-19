@@ -21,6 +21,7 @@ gets drawn. Like formulas, drawings are kept in the cache folder (formula.CACHE)
 """
 import ast
 import io
+import logging
 import math
 import re
 import warnings
@@ -32,6 +33,7 @@ from PIL import Image, PngImagePlugin
 
 from markdown_notes.markup import formula
 from markdown_notes.markup.khmer import FONT_FAMILY as KHMER_FONT
+from markdown_notes.markup.khmer import has_khmer
 
 # ---------------------------------------------------------------- formulas for curves
 
@@ -671,7 +673,7 @@ FONT_FILES = ["SourceSans3-Regular.ttf", "SourceSans3-It.ttf", "SourceSans3-Bold
               "KantumruyPro-Regular.ttf", "KantumruyPro-Bold.ttf"]       # (for Khmer words)
 TEXT_SIZE = 9.0                                            # points
 WIDTH = 5.0                                                # inches: a graph's width
-DRAWING_VERSION = 4       # change it when drawings change: old ones in the cache are then not used
+DRAWING_VERSION = 5       # change it when drawings change: old ones in the cache are then not used
 TALLEST = 2.6                                              # inches: a drawing narrows to stay below it
 
 
@@ -747,16 +749,84 @@ class Colours:
         return {"INK": self.ink, "PAPER": self.paper}.get(chosen, chosen)
 
 
+DOLLAR = re.compile(r"(?<!\\)\$")
+SHARP = 300                     # dpi of a formula put into a drawing (an SVG drawing can grow)
+
+
+def as_latex(text: str) -> str:
+    """Words with $formulas$ in them as one formula: "ចម្ងាយ $d$" -> "\\text{ចម្ងាយ }d"."""
+    pieces = DOLLAR.split(text)
+    out = []
+    for number, piece in enumerate(pieces):
+        if number % 2:
+            out.append("{" + piece + "}")
+        elif piece:
+            out.append(r"\text{" + piece.replace("{", r"\{").replace("}", r"\}") + "}")
+    return "".join(out)
+
+
+def khmer_with_maths(figure) -> None:  # type: ignore[no-untyped-def]
+    """matplotlib draws words with a $formula$ in them all as a formula, and its formulas
+    have no Khmer letters. So each such label is drawn as one of our formulas (which
+    write Khmer words themselves, see formula.khmer_ink) and put where the label was."""
+    from matplotlib.colors import to_hex
+    from matplotlib.offsetbox import AnnotationBbox, OffsetImage
+    from matplotlib.text import Text
+    labels = [text for text in figure.findobj(Text) if text.get_visible() and text.get_rotation() == 0
+              and DOLLAR.search(text.get_text()) and has_khmer(text.get_text())]
+    if not labels:
+        return
+    texts = [(label, label.get_text()) for label in labels]
+    for label, _ in texts:
+        label.set_text("")                                # (mathtext would draw Khmer as boxes)
+    figure.canvas.draw()                                  # so each label knows its place
+    for label, text in texts:
+        colour = to_hex(label.get_color())
+        drawn = formula.draw(as_latex(text), label.get_fontsize(), colour, dpi=SHARP)
+        if drawn is None:
+            label.set_text(text)
+            continue
+        across = {"left": 0.0, "center": 0.5, "right": 1.0}[label.get_horizontalalignment()]
+        up = {"bottom": 0.0, "baseline": drawn.depth / drawn.height, "center": 0.5,
+              "center_baseline": 0.5, "top": 1.0}[label.get_verticalalignment()]
+        # Its anchor point, in the drawing's own numbers: they stay right when the picture
+        # is cut to size as it is saved (a place in the figure would move).
+        axes = label.axes or figure.axes[0]
+        where = axes.transData.inverted().transform(label._get_xy_display())
+        picture = OffsetImage(numpy_picture(drawn.png), zoom=72 / SHARP)
+        axes.add_artist(AnnotationBbox(picture, tuple(where), xycoords="data", frameon=False, pad=0,
+                                       box_alignment=(across, up), annotation_clip=False,
+                                       zorder=label.get_zorder()))
+
+
+def numpy_picture(png: bytes):  # type: ignore[no-untyped-def]
+    import numpy
+    with Image.open(io.BytesIO(png)) as picture:
+        return numpy.asarray(picture.convert("RGBA"))
+
+
 def render(panels: list[Panel], dpi: int, colours: Colours, kind: str) -> bytes:
-    from matplotlib import rc_context
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-    from matplotlib.figure import Figure
 
     # Letters the first font hasn't got come from the next: Khmer from Kantumruy Pro
     # (matplotlib shapes it, with its libraqm), ∝, ≈ ... from DejaVu.
     settings = {"font.family": [text_font(), KHMER_FONT, "DejaVu Sans"],
                 "font.size": TEXT_SIZE, "mathtext.fontset": "cm", "text.color": colours.ink,
                 "svg.fonttype": "path", "svg.hashsalt": "plot"}
+    # A label with Khmer and a $formula$ is measured before khmer_with_maths draws it
+    # again: matplotlib would log that its formula fonts have no Khmer letters.
+    quiet = logging.getLogger("matplotlib.mathtext")
+    level = quiet.level
+    quiet.setLevel(logging.ERROR)
+    try:
+        return figure_bytes(panels, dpi, colours, kind, settings)
+    finally:
+        quiet.setLevel(level)
+
+
+def figure_bytes(panels: list[Panel], dpi: int, colours: Colours, kind: str, settings: dict) -> bytes:
+    from matplotlib import rc_context
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
     with rc_context(settings), warnings.catch_warnings():
         warnings.simplefilter("ignore")
         width = WIDTH if len(panels) == 1 else min(6.5, 2.4 * len(panels))
@@ -768,6 +838,7 @@ def render(panels: list[Panel], dpi: int, colours: Colours, kind: str) -> bytes:
         FigureCanvasAgg(figure)
         for axes, panel in zip(figure.subplots(1, len(panels), squeeze=False)[0], panels, strict=True):
             Painter(axes, panel, colours).paint()
+        khmer_with_maths(figure)
         output = io.BytesIO()
         figure.savefig(output, format=kind, dpi=dpi, bbox_inches="tight", pad_inches=0.05, transparent=True)
     return output.getvalue()

@@ -11,12 +11,18 @@ to it: the ្ sign and the consonant it puts under it ("subscript"), vowel sign
 other signs. A break never goes between those, or the letters would fall apart.
 """
 import re
+from pathlib import Path
 
 KHMER = re.compile(r"[\u1780-\u17ff\u19e0-\u19ff]")    # Khmer letters, and Khmer symbols
 COENG = "\u17d2"                                        # ្ : the next consonant goes under
 KILLER = "\u17cb"                                       # ់ : the consonant ends a syllable
 ZERO_WIDTH_SPACE = "\u200b"
 FONT_FAMILY = "Kantumruy Pro"                           # our font for Khmer (assets/fonts)
+FONT_FOLDER = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+
+
+def font_file(bold: bool = False) -> Path:
+    return FONT_FOLDER / ("KantumruyPro-Bold.ttf" if bold else "KantumruyPro-Regular.ttf")
 
 
 def has_khmer(text: str) -> bool:

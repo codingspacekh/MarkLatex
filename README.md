@@ -145,7 +145,13 @@ its own. A formula in `\begin{equation} ... \end{equation}` gets a number at the
 side, (1), (2), ... like in LaTeX. `\begin{equation*}` or `\nonumber` gives it none, and
 `\tag{A}` gives it its own. Words in a formula can be `\textbf{bold}` or `\textit{italic}`.
 An arc over letters, `\arc{AB}` (or `\overset{\frown}{AB}`), is as wide as they are. A
-formula can be in the title of a box: `> [!IMPORTANT] Pythagoras: $a^2 + b^2 = c^2$`.
+formula can be in the title of a box: `> [!IMPORTANT] Pythagoras: $a^2 + b^2 = c^2$`,
+and in bold words: `**so $x = 2$**`.
+
+`\boxed{x = 2}` draws a box round an answer; `\fbox{The answer: $x = 2$}` holds words,
+with maths between $ signs (on lines of its own, in `$$`). The short ways LaTeX allows work too: `\frac12`, `\sqrt3`,
+`x^\frac12`. `\big(`, `\Big(`, `\bigg(` and `\Bigg(` make a pair of brackets bigger, and
+`\left[ ... \right.` puts your own bracket in front of rows (below), or none.
 
 Rows and columns work too: matrices (`matrix`, `pmatrix`, `bmatrix`, `Bmatrix`,
 `vmatrix` for a determinant, `Vmatrix`), systems of equations (`cases`), lines lined
@@ -240,8 +246,13 @@ this themselves; the PDF needs the `uharfbuzz` library (installed with the app).
 
 Khmer writes no spaces between words, so a line may break between two syllables
 (never inside one). To break only between words, put a zero-width space between them
-(U+200B): a line breaks there. A Khmer word inside a formula, like `$I_{\text{ចូល}}$`,
-can't be drawn yet: write it outside the formula.
+(U+200B): a line breaks there.
+
+Khmer words can be inside a formula too, like `$I_{\text{ចូល}}$` or
+`$x = 2 \text{ ឬ } x = 3$`. matplotlib's formulas have no Khmer letters, so the app keeps
+an empty space as wide as each word, and writes the word there itself (see `khmer_ink`
+in markup/formula.py).
+Words in a drawing can mix the two as well: `text: (2, 4) "ចំណុច $M(2, 4)$"`.
 
 ## Web page and PDF
 

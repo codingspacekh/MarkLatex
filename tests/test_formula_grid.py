@@ -4,21 +4,37 @@ import unittest
 from PIL import Image
 
 from markdown_notes.markup.formula import draw
-from markdown_notes.markup.formula_grid import column_align, grid_parts, split_cells, split_top
+from markdown_notes.markup.formula_grid import column_align, grid_parts, split_cells, split_top, trimmed
 
 
 class CuttingTest(unittest.TestCase):
 
     def test_text_and_grids(self):
         self.assertEqual(split_top(r"A = \begin{pmatrix} 1 \end{pmatrix} + B"),
-                         [("text", "A = "), ("grid", r"\begin{pmatrix} 1 \end{pmatrix}"), ("text", " + B")])
+                         [("text", "A = ", None), ("grid", r"\begin{pmatrix} 1 \end{pmatrix}", None),
+                          ("text", " + B", None)])
 
     def test_a_grid_inside_a_grid_stays_inside(self):
         grid = r"\begin{pmatrix} \begin{vmatrix} a \end{vmatrix} \end{pmatrix}"
-        self.assertEqual(split_top(grid), [("grid", grid)])
+        self.assertEqual(split_top(grid), [("grid", grid, None)])
+
+    def test_brackets_chosen_with_left_and_right(self):
+        grid = r"\begin{array}{l} a \\ b \end{array}"
+        self.assertEqual(split_top(r"x \left[ " + grid + r" \right."),
+                         [("text", "x ", None), ("grid", grid, ("[", ""))])
+        self.assertEqual(split_top(r"\left\{ " + grid + r" \right\}")[0][2], ("{", "}"))
+
+    def test_boxes(self):
+        self.assertEqual(split_top(r"y = \boxed{x + 1}"), [("text", "y = ", None), ("box", "x + 1", None)])
+        self.assertEqual(split_top(r"\fbox{So $x = 2$}"), [("box", r"\text{So } x = 2", None)])
 
     def test_a_grid_never_closed(self):
         self.assertEqual(split_top(r"\begin{pmatrix} 1"), [])
+
+    def test_a_space_before_a_grid_stays(self):
+        self.assertEqual(trimmed("x\\ "), "x\\ ")                   # x\ : x and a space
+        self.assertEqual(trimmed(" x\\\\ "), "x\\\\")                # x\\ : the end of a row
+        self.assertIsNotNone(draw(r"x\ \begin{cases} 1 \\ 2 \end{cases}", 15, "#000000"))
 
     def test_rows_and_cells(self):
         self.assertEqual(split_cells(r" 1 & 2 \\ 3 & 4 "), [["1", "2"], ["3", "4"]])
@@ -75,6 +91,22 @@ class DrawingTest(unittest.TestCase):
         inked = [pixel for pixel in pixels if pixel[3] == 255]
         self.assertTrue(inked)
         self.assertTrue(all(pixel[:3] == (255, 0, 0) for pixel in inked))
+
+    def test_a_box_round_an_answer(self):
+        drawn = draw(r"y = \boxed{x + 1}", 30, "#000000")
+        image = Image.open(io.BytesIO(drawn.png)).getchannel("A")
+        right = max(x for x in range(image.width) if any(image.getpixel((x, y)) for y in range(image.height)))
+        column = [image.getpixel((right, y)) > 128 for y in range(image.height)]
+        self.assertGreater(sum(column), 0.8 * image.height)           # its right side: one tall line
+        self.assertIsNotNone(draw(r"\fbox{So $x = 2$}", 15, "#000000"))
+        self.assertIsNotNone(draw(r"\boxed{\begin{cases} a \\ b \end{cases}}", 15, "#000000"))
+
+    def test_brackets_chosen_by_hand(self):
+        rows = r"\begin{array}{l} z = 1 \\ z = 2 \end{array}"
+        square, plain = draw(r"\left[" + rows + r"\right.", 20, "#000000"), draw(rows, 20, "#000000")
+        self.assertGreater(square.width, plain.width)                 # a [ in front
+        aligned = r"\begin{aligned} a &= 1 \\ b &= 2 \end{aligned}"
+        self.assertIsNotNone(draw(r"\left\{" + aligned + r"\right.", 15, "#000000"))
 
     def test_what_cannot_be_drawn(self):
         self.assertIsNone(draw(r"\begin{pmatrix} 1", 15, "#000000"))                 # never closed

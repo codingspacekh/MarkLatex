@@ -45,6 +45,21 @@ class FormulaTest(unittest.TestCase):
                 plot.value(unsafe)
 
 
+class KhmerWithMathsTest(unittest.TestCase):
+    """Khmer words with a $formula$: matplotlib's formulas have no Khmer letters."""
+
+    def test_as_one_formula(self):
+        self.assertEqual(plot.as_latex("ចម្ងាយ $d$ m"), r"\text{ចម្ងាយ }{d}\text{ m}")
+
+    def test_drawn_as_our_formula(self):
+        source = 'axes: x "$t$ (វិនាទី)", y "v"\npoint: (1, 1)\ntext: (1, 1) "ចំណុច $M$" right'
+        with self.assertNoLogs("matplotlib.mathtext", level="WARNING"):
+            drawn = plot.draw(source)
+        self.assertIsNotNone(drawn)
+        self.assertNotEqual(drawn.data, plot.draw(source.replace("ចំណុច ", "")).data)
+        self.assertIn(b"<image", plot.draw(source, kind="svg").data)     # the label, as a picture
+
+
 class ReadTest(unittest.TestCase):
 
     def test_lines_become_items(self):

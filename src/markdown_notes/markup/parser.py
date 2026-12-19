@@ -379,13 +379,19 @@ def parse_inline(text: str) -> list[Span]:
         elif match["badge"]:
             spans.append(Span("badge", match["badge_text"], match["badge_color"].lower()))
         elif match["bold"]:
-            spans.append(Span("bold", match["bold_text"]))
+            spans += styled("bold", match["bold_text"])
         else:
-            spans.append(Span("italic", match["italic_text"]))
+            spans += styled("italic", match["italic_text"])
         position = match.end()
     if position < len(text):
         spans.append(Span("text", text[position:]))
     return spans
+
+
+def styled(kind: str, text: str) -> list[Span]:
+    """Bold or italic words, which may hold a formula or a link: **so $x = 2$**. Their
+    words are bold (or italic); a formula stays a formula."""
+    return [Span(kind, span.text) if span.kind == "text" else span for span in parse_inline(text)]
 
 
 def image_sources(text: str) -> list[str]:

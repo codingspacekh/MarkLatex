@@ -121,6 +121,11 @@ class MathTest(unittest.TestCase):
     def test_no_bold_or_italic_inside_a_formula(self):
         self.assertEqual(self.spans("$a*b*c$"), [("math", "a*b*c")])
 
+    def test_a_formula_inside_bold_words(self):
+        self.assertEqual(self.spans("**so $x = 2$ here**"),
+                         [("bold", "so "), ("math", "x = 2"), ("bold", " here")])
+        self.assertEqual(self.spans("*see $y$*"), [("italic", "see "), ("math", "y")])
+
     def test_a_formula_on_its_own_lines(self):
         self.assertEqual([(b.kind, b.text) for b in parse("$$\nx = 1\ny = 2\n$$")],
                          [("math", "x = 1\ny = 2")])
