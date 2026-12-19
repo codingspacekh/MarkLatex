@@ -1,4 +1,5 @@
 """```plot blocks: graphs and drawings written as lines of words."""
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -140,6 +141,138 @@ legend: top right"""
         drawn = plot.draw(everything)
         self.assertIsNotNone(drawn)
         self.assertEqual(drawn.problems, [])
+
+
+class NamedPointTest(unittest.TestCase):
+    """A = (0, 0), then A anywhere a point goes; and points worked out from others."""
+
+    def names(self, source: str) -> dict:  # type: ignore[type-arg]
+        names: dict = {}  # type: ignore[type-arg]
+        for line in source.strip().split("\n"):
+            found = plot.DEFINITION.match(line)
+            plot.define(found[1], found[2], names)
+        return names
+
+    def near(self, a, b) -> None:  # type: ignore[no-untyped-def]
+        self.assertAlmostEqual(a[0], b[0], places=6)
+        self.assertAlmostEqual(a[1], b[1], places=6)
+
+    def test_names_go_where_points_go(self):
+        source = 'A = (0, 0)\nB = (4, 0)\nC = (1, 3)\npolygon: A B C\nangle: A from B to C, "x"'
+        panels, problems = plot.read(source)
+        self.assertEqual(problems, [])
+        self.assertEqual(panels[0].items[0].points, [(0, 0), (4, 0), (1, 3)])
+        self.assertEqual(panels[0].items[1].points, [(0, 0), (4, 0), (1, 3)])
+
+    def test_a_name_in_quotes_is_words(self):
+        panels, _ = plot.read('A = (1, 2)\ntext: A "A is here"')
+        self.assertEqual(panels[0].items[0].text, "A is here")
+
+    def test_constructions(self):
+        names = self.names("""A = (0, 0)
+B = (4, 0)
+C = (0, 4)
+M = midpoint A B
+F = foot of C on A B
+X = meet A (4, 4), B C
+T = on A B at 1/4
+P = 2 from A at 90°
+Q = 2 from A at 90
+R = 3 from A towards B
+G = centroid of A B C
+O = centre of A B C
+I = incentre of (0, 0) (6, 0) (0, 8)
+S, U = tangents from (2, 0) to circle A radius 1
+W = tangent from (2, 0) to circle A through (0, 1)
+V = A + (1, 2)""")
+        self.near(names["M"], (2, 0))
+        self.near(names["F"], (0, 0))
+        self.near(names["X"], (2, 2))
+        self.near(names["T"], (1, 0))
+        self.near(names["P"], (0, 2))
+        self.near(names["Q"], (0, 2))                       # an angle alone is in degrees too
+        self.near(names["R"], (3, 0))
+        self.near(names["G"], (4 / 3, 4 / 3))
+        self.near(names["O"], (2, 2))
+        self.near(names["I"], (2, 2))
+        self.near(names["S"], (0.5, 3 ** 0.5 / 2))         # the one anticlockwise first
+        self.near(names["U"], (0.5, -(3 ** 0.5) / 2))
+        self.near(names["V"], (1, 2))
+        self.near(names["W"], names["S"])
+        with self.assertRaises(plot.PlotError):
+            self.names("A = (0, 0)\nB = (1, 0)\nX = meet A B, (0, 1) (1, 1)")    # parallel
+
+    def test_problems_name_the_unknown_point(self):
+        _, problems = plot.read("A = (0, 0)\nline: A Z\nM = halfway A A")
+        self.assertIn("'Z'", problems[0])
+        self.assertIn("can't work out a point", problems[1])
+
+    def test_degrees_in_formulas(self):
+        self.assertAlmostEqual(plot.value("cos(60°)"), 0.5)
+        self.assertAlmostEqual(plot.value("90°"), math.pi / 2)
+
+
+class GeometryDrawingTest(unittest.TestCase):
+
+    def test_every_new_kind_draws(self):
+        source = """A = (0, 0)
+B = (6, 0)
+C = (2, 4)
+O = centre of A B C
+polygon: A B C, sides "6" "" "c", red
+circle: through A B C, blue
+circle: inside A B C, dashed
+circle: O through A, dotted
+label: A, B below right, C "C(2, 4)" above, O
+length: A C "5", blue
+right angle: (2, 0) from B to C
+ticks: A C, B C, 2
+angle: C from A to B, double, "θ"
+arc: O from A to B, "arc AB"
+arc: A radius 2, from 0° to 60°
+sector: B radius 1.5, from 90 to 180, fill pale red"""
+        panels, problems = plot.read(source)
+        self.assertEqual(problems, [])
+        self.assertIsNotNone(plot.draw(source))
+
+    def test_arcs_go_anticlockwise_and_in_degrees(self):
+        item = plot.read_line("arc: (0, 0) radius 2, from 0° to 90°")
+        self.assertEqual(plot.arc_of(item)[1:], (2, 0, 90))
+        item = plot.read_line("arc: (0, 0) from (0, 1) to (1, 0)")      # 90° round to 360°
+        self.assertEqual(plot.arc_of(item)[2:], (90, 360))
+        self.assertEqual(plot.read("sector: (0, 0) radius 2")[1][0][:6], "line 1")
+
+    def test_circles(self):
+        through = plot.read_line("circle: through (0, 0) (4, 0) (0, 4)")
+        self.assertEqual(plot.circle_of(through), ((2.0, 2.0), 8 ** 0.5))
+        centre, size = plot.circle_of(plot.read_line("circle: inside (0, 0) (6, 0) (0, 8)"))
+        self.assertAlmostEqual(size, 2)
+        self.assertEqual(plot.read("circle: through (0, 0) (1, 1) (2, 2)")[1][0][:6], "line 1")
+
+    def test_labels_and_sides(self):
+        item = plot.read_line('label: (0, 0) "A", (1, 1) "B" left above')
+        self.assertEqual(item.labels, [("A", ""), ("B", "above left")])
+        with self.assertRaises(plot.PlotError):
+            plot.read_line('label: (0, 0) "A" upward')
+
+    def test_written_order_is_drawn_order(self):
+        from matplotlib.figure import Figure
+        panels, _ = plot.read("line: (0, 0) (1, 1), grey\npolygon: (0, 0) (1, 0) (1, 1), fill pale red")
+        axes = Figure().subplots()
+        plot.Painter(axes, panels[0], plot.Colours(False, "#ffffff")).paint()
+        self.assertLess(axes.lines[0].get_zorder(), axes.patches[0].get_zorder())   # the grid line under
+
+
+    def test_a_caption_goes_under_the_labels(self):
+        from matplotlib.figure import Figure
+        source = 'polygon: (0, 0) (4, 0) (0, 3)\nlength: (0, 0) (4, 0) "4" below\ncaption: "a triangle"'
+        panels, _ = plot.read(source)
+        axes = Figure().subplots()
+        plot.Painter(axes, panels[0], plot.Colours(False, "#ffffff")).paint()
+        renderer = axes.figure.canvas.get_renderer()
+        texts = {words.get_text(): words for words in axes.texts}
+        length, caption = texts["4"], texts["a triangle"]
+        self.assertLess(caption.get_window_extent(renderer).y1, length.get_window_extent(renderer).y0)
 
 
 class AngleTest(unittest.TestCase):

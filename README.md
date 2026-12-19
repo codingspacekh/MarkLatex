@@ -63,17 +63,59 @@ in brackets (x, y), then words that say how it looks:
 | `line:` `arrow:` (2 points) | a straight line; an arrow (`both ends` for ↔) |
 | `path:` `wire:` `polygon:` (many points) | lines joined up (`smooth` to curve them); a closed shape |
 | `fill:` | a filled shape, or `fill: under y = ...` (the area under a curve) |
-| `rect: (corner) (corner)` `circle: (centre) radius r` | a box; a circle |
+| `rect: (corner) (corner)` `circle: (centre) radius r` | a box; a circle (also `circle: O through A`, `circle: through A B C`, `circle: inside A B C`) |
+| `arc:` `sector:` | part of a circle, or a slice: `O radius 5, from 0° to 60°`, or `O from A to B` (anticlockwise) |
 | `point:` `points:` | dots; `(x, y ± e)` and `error bars` for a results graph |
 | `text: (point) "words"` `caption: "words"` | words anywhere; words under the drawing |
-| `angle: (vertex) from (a) to (b)` | the arc that marks an angle |
+| `angle: (vertex) from (a) to (b)` | the arc that marks an angle (`double` for two arcs) |
+| `right angle: (vertex) from (a) to (b)` | the little square of a right angle |
+| `ticks: A B, C D, 2` | marks across sides of equal length (2 marks each) |
+| `label: A, B below, C "C(2, 4)"` | the names of points: out from the middle, or on the side you say |
+| `length: A B "6"` | words beside the side AB, on its outer side |
 | `arrows:` `marks:` `grid:` `ring:` | a row of arrows (a field), marks, a grid of × or •, a ring of them |
 | `resistor:` `cell:` | circuit symbols between two points (join them with `wire:`) |
 | `legend: right` `panels:` `panel: "title"` | the names of the curves; drawings side by side |
 
 The words after the points: a colour (`orange`, `blue`, `green`, `red`, `grey`,
 `pale blue` ...), `dashed`, `dotted`, `thick`, `bold`, `italic`, `label "..."` with
-`left`, `right`, `above` or `below`. In dark mode the colours change with the preview.
+`left`, `right`, `above`, `below` or two of them (`above left`). A polygon can name
+its sides in order: `polygon: A B C, sides "3" "4" "5"`. In dark mode the colours
+change with the preview. Things are drawn in the order they are written, so a shape
+written after the grid lines covers them.
+
+### Named points
+
+For a geometry drawing, name the points first and then draw with the names. A
+name is a capital letter, maybe with more after it: `A`, `T₁`, `A'`. A point can
+also be worked out from points named before it:
+
+    ```plot
+    A = (0, 0)
+    B = (6, 0)
+    C = (2, 4)
+    H = foot of C on A B
+    M = midpoint B C
+    polygon: A B C
+    line: C H, dashed
+    right angle: H from B to C
+    ticks: B M, M C
+    label: A, B, C, H below, M
+    length: A B "6"
+    ```
+
+| Write | For the point |
+|:------|:--------------|
+| `midpoint A B` | halfway between A and B |
+| `on A B at 1/3` | a third of the way from A to B |
+| `6 from A towards B` | 6 along the line from A to B |
+| `5 from O at 40°` | 5 from O, at 40° (anticlockwise from the right) |
+| `foot of C on A B` | where the perpendicular from C meets the line AB |
+| `meet A B, C D` | where the lines AB and CD cross |
+| `centre of A B C` `incentre of A B C` `centroid of A B C` | the centre of the circle through them; of the circle inside; the middle |
+| `tangent from P to circle O radius 5` | where a tangent from P touches the circle (`tangents`, and two names, for both: `S, T = ...`) |
+| `A + (2, 3)` | A moved 2 right and 3 up |
+
+Numbers can be in degrees anywhere: `cos(60°)`, `(0, 5 tan(72°))`.
 A line that can't be drawn is named under the drawing (`plot: line 3: ...`), and the
 rest is still drawn. A `#` line is a comment.
 
