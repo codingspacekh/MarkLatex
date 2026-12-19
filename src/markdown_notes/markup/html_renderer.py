@@ -5,10 +5,10 @@ Try it from the project folder:   python -m markdown_notes.markup.html_renderer
 from html import escape
 from urllib.parse import quote
 
-from markdown_notes.markup.parser import parse, parse_inline
+from markdown_notes.markup.parser import Block, parse, parse_inline
 
 
-def inline_html(text):
+def inline_html(text: str) -> str:
     parts = []
     for span in parse_inline(text):
         words = escape(span.text, quote=False)            # so "<" shows as "<", not a tag
@@ -32,7 +32,7 @@ def inline_html(text):
     return "".join(parts)
 
 
-def block_html(block):
+def block_html(block: Block) -> str:
     if block.kind == "heading":
         return f"<h{block.level}>{inline_html(block.text)}</h{block.level}>"
     if block.kind == "rule":
@@ -48,7 +48,7 @@ def block_html(block):
     return f"<p>{inline_html(block.text)}</p>"
 
 
-def to_html(text):
+def to_html(text: str) -> str:
     """The HTML for a whole note (just the body, not a full page)."""
     return "\n".join(block_html(block) for block in parse(text))
 

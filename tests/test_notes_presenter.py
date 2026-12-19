@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -183,6 +184,14 @@ class SettingsTest(unittest.TestCase):
             path.write_text('{"font_size": 200, "appearance": "Purple"}')
             settings = Settings.load(path)
             self.assertEqual((settings.font_size, settings.appearance), (28, "Dark"))
+
+    def test_the_file_has_only_settings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            settings = Settings.load(Path(folder) / "settings.json")
+            settings.save()
+            saved = json.loads(settings.path.read_text(encoding="utf-8"))
+            self.assertNotIn("path", saved)
+            self.assertEqual(set(saved), set(Settings.saved_fields()))
 
     def test_settings_without_a_file_only_live_in_memory(self):
         Settings().save()                                    # no file: nothing to do, no crash

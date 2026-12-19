@@ -1,5 +1,6 @@
 import re
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from html import escape, unescape
 from pathlib import Path
 
@@ -16,15 +17,16 @@ class Exporter(ABC):
     extension = ""        # like ".html"
 
     @abstractmethod
-    def export(self, title, text, notes_folder, path):
+    def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
         """Turn the note's Markdown text into a file at path."""
 
     @staticmethod
-    def fix_image_paths(html, notes_folder, change):
+    def fix_image_paths(html: str, notes_folder: str | Path,
+                        change: Callable[[Path], str | None]) -> str:
         """A note says src="images/cat.png". That only works next to the notes folder,
         so change(full_path) decides what to write instead. If it gives back None,
         the picture is left out and its alt text is shown in [brackets]."""
-        def replace(match):
+        def replace(match: re.Match[str]) -> str:
             alt, src = match[1], match[2]
             if is_web_address(src):
                 return match[0]                          # a web address: leave it alone

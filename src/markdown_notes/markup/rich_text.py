@@ -18,11 +18,11 @@ NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not
 @dataclass(frozen=True)
 class Run:
     text: str
-    tags: tuple
+    tags: tuple[str, ...]
     target: str = ""            # for links and images: where it points
 
 
-def inline_runs(text, base):
+def inline_runs(text: str, base: str) -> list[Run]:
     """Runs for one block's words. base is the block's own tag, like "p" or "li"."""
     runs = []
     for span in parse_inline(text.replace("\n", " ")):   # one paragraph = one long line
@@ -39,7 +39,7 @@ def inline_runs(text, base):
     return runs
 
 
-def to_runs(text):
+def to_runs(text: str) -> list[Run]:
     runs = []
     for block in parse(text):
         if block.kind == "heading":
@@ -63,7 +63,7 @@ def to_runs(text):
     return runs
 
 
-def backlink_runs(names):
+def backlink_runs(names: list[str]) -> list[Run]:
     """The "Linked from" line at the bottom of the preview."""
     if not names:
         return []

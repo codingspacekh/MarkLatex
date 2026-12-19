@@ -31,13 +31,13 @@ class NoteInfo:
 
 
 class NoteStore:
-    def __init__(self, folder):
+    def __init__(self, folder: str | Path) -> None:
         # path -> (stamp, text). The sidebar, search and backlinks read every note, often:
         # this way a file is only read again after it changes, by this app or another one.
-        self._texts = {}
+        self._texts: dict[Path, tuple[tuple[int, int, int], str]] = {}
         self.use_folder(folder)
 
-    def use_folder(self, folder):
+    def use_folder(self, folder: str | Path) -> None:
         """Work with a different folder (it is made if it doesn't exist).
         If it can't be made, OSError is raised and the store keeps its old folder."""
         folder = Path(folder)
@@ -45,19 +45,19 @@ class NoteStore:
         self.folder = folder
         self._texts.clear()
 
-    def path_for(self, name):
+    def path_for(self, name: str) -> Path:
         return self.folder / f"{name}{EXTENSION}"
 
-    def list_notes(self):
+    def list_notes(self) -> list[NoteInfo]:
         """Every .md file in the folder, sorted by name (A and a together)."""
         notes = [NoteInfo(path.stem, datetime.fromtimestamp(path.stat().st_mtime))
                  for path in self.folder.glob(f"*{EXTENSION}") if path.is_file()]
         return sorted(notes, key=lambda note: note.name.casefold())
 
-    def exists(self, name):
+    def exists(self, name: str) -> bool:
         return self.path_for(name).is_file()
 
-    def find_name(self, name):
+    def find_name(self, name: str) -> str | None:
         """The real name of a note, ignoring upper/lower case, or None.
         [[science homework]] should still find "Science homework"."""
         for note in self.list_notes():
@@ -65,13 +65,13 @@ class NoteStore:
                 return note.name
         return None
 
-    def is_taken(self, name, ignore=None):
+    def is_taken(self, name: str, ignore: str | None = None) -> bool:
         """True if another note has this name. "apple" and "Apple" count as the same,
         because Windows and macOS treat them as the same file."""
         return any(note.name.casefold() == name.casefold() and note.name != ignore
                    for note in self.list_notes())
 
-    def read(self, name):
+    def read(self, name: str) -> str:
         """The note's text. Anything that goes wrong becomes a NoteError, so one bad
         file can't stop the sidebar, search or backlinks from reading all the others."""
         path = self.path_for(name)
@@ -92,7 +92,7 @@ class NoteStore:
         except OSError as error:                      # no permission, a folder called x.md ...
             raise NoteError(f'Couldn\'t read "{name}": {error.strerror}') from None
 
-    def write(self, name, text):
+    def write(self, name: str, text: str) -> None:
         """Save safely: write a temporary file first, then swap it in.
 
         If the computer crashes halfway, the old note is still there in one piece.
@@ -107,14 +107,14 @@ class NoteStore:
             raise
         self._texts[path] = (file_stamp(path), text)
 
-    def create(self, name, text=""):
+    def create(self, name: str, text: str = "") -> str:
         name = check_name(name)
         if self.is_taken(name):
             raise NoteError(f'There is already a note called "{name}".')
         self.write(name, text)
         return name
 
-    def rename(self, old, new):
+    def rename(self, old: str, new: str) -> str:
         new = check_name(new)
         if new == old:
             return new
@@ -127,14 +127,14 @@ class NoteStore:
         self._texts.pop(self.path_for(old), None)
         return new
 
-    def delete(self, name):
+    def delete(self, name: str) -> None:
         self._texts.pop(self.path_for(name), None)
         try:
             self.path_for(name).unlink()
         except FileNotFoundError:
             raise NoteError(f'There is no note called "{name}".') from None
 
-    def add_image(self, source):
+    def add_image(self, source: str | Path) -> str:
         """Copy a picture into the images folder. Returns the path to write in the
         note, like "images/cat.png". A path inside the notes folder keeps working
         if you move the whole folder to another computer."""
@@ -151,7 +151,7 @@ class NoteStore:
         shutil.copyfile(source, target)
         return f"{IMAGES}/{target.name}"
 
-    def unique_name(self, base="Untitled"):
+    def unique_name(self, base: str = "Untitled") -> str:
         """Untitled, Untitled 2, Untitled 3, ... whichever is free first."""
         name, number = base, 1
         while self.is_taken(name):
@@ -160,14 +160,14 @@ class NoteStore:
         return name
 
 
-def file_stamp(path):
+def file_stamp(path: Path) -> tuple[int, int, int]:
     """Changes whenever the file does. ctime also changes when only its permissions do
     (on Windows it is the time the file was made, so there mtime and size do the work)."""
     stat = path.stat()
     return stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size
 
 
-def check_name(name):
+def check_name(name: str) -> str:
     """Tidy a note name, or raise NoteError if it can't be a file name."""
     name = " ".join(name.split())                     # trim and squash spaces
     if not name:

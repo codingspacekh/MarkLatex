@@ -4,6 +4,7 @@ The Workspace uses the Observer pattern: anything can subscribe() to it, and it 
 every subscriber when something happens ("opened", "changed", "closed", ...). The
 workspace doesn't know who is listening, so it never needs to import a view.
 """
+from collections.abc import Callable
 from dataclasses import dataclass
 
 
@@ -15,39 +16,45 @@ class Document:
     saved_text: str            # what is in the file
 
     @property
-    def dirty(self):
+    def dirty(self) -> bool:
         """True when there are changes that are not saved yet."""
         return self.text != self.saved_text
 
 
+# listener(event, document): event is "opened", "activated", "changed", "saved",
+# "renamed" or "closed". document is None when "activated" leaves no tab open.
+Listener = Callable[[str, Document | None], None]
+
+
 class Workspace:
-    def __init__(self):
-        self.documents = []    # in tab order
-        self.active = None     # the Document on screen, or None
-        self._listeners = []
+    def __init__(self) -> None:
+        self.documents: list[Document] = []           # in tab order
+        self.active: Document | None = None           # the Document on screen
+        self._listeners: list[Listener] = []
 
     # ---------- the Observer part ----------
-    def subscribe(self, listener):
+    def subscribe(self, listener: Listener) -> None:
         """listener(event, document) is called after every change."""
         self._listeners.append(listener)
 
-    def _emit(self, event, document):
+    def _emit(self, event: str, document: Document | None) -> None:
         for listener in self._listeners:
             listener(event, document)
 
     # ---------- asking ----------
-    def find(self, name):
+    def find(self, name: str | None) -> Document | None:
         for document in self.documents:
             if document.name == name:
                 return document
         return None
 
-    def dirty_documents(self):
+    def dirty_documents(self) -> list[Document]:
         return [document for document in self.documents if document.dirty]
 
     # ---------- changing ----------
-    def open(self, name, text):
-        """Open a note in a new tab, or just switch to it if it's already open."""
+    def open(self, name: str, text: str) -> None:
+        """Open a note in a new tab, or just switch to it if it's already open
+        (then text is not used: the tab may have changes that aren't saved yet)."""
         document = self.find(name)
         if document is None:
             document = Document(name, text, text)
@@ -55,29 +62,31 @@ class Workspace:
             self._emit("opened", document)
         self.activate(name)
 
-    def activate(self, name):
+    def activate(self, name: str | None) -> None:
         self.active = self.find(name)
         self._emit("activated", self.active)
 
-    def edit(self, text):
+    def edit(self, text: str) -> None:
         """The user typed in the editor."""
         if self.active is None or text == self.active.text:
             return
         self.active.text = text
         self._emit("changed", self.active)
 
-    def mark_saved(self, name):
+    def mark_saved(self, name: str) -> None:
         document = self.find(name)
+        if document is None:
+            return                          # closed in the meantime
         document.saved_text = document.text
         self._emit("saved", document)
 
-    def rename(self, old, new):
+    def rename(self, old: str, new: str) -> None:
         document = self.find(old)
         if document:
             document.name = new
             self._emit("renamed", document)
 
-    def close(self, name):
+    def close(self, name: str) -> None:
         document = self.find(name)
         if document is None:
             return
@@ -89,6 +98,6 @@ class Workspace:
             neighbour = self.documents[min(index, len(self.documents) - 1)] if self.documents else None
             self.activate(neighbour.name if neighbour else None)
 
-    def close_all(self):
+    def close_all(self) -> None:
         for document in list(self.documents):
             self.close(document.name)

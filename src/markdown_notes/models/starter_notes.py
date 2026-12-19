@@ -1,4 +1,5 @@
 """A few notes to start with, so the app isn't empty the first time it opens."""
+from markdown_notes.models.note_store import NoteStore
 
 STARTER_NOTES = {
     "Welcome": """# Welcome to Markdown Notes
@@ -53,7 +54,7 @@ See also [[Welcome]].
 }
 
 
-def create_starter_notes(store):
+def create_starter_notes(store: NoteStore) -> int:
     """Only when the folder has no notes at all."""
     if store.list_notes():
         return 0

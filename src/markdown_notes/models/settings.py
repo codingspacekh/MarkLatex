@@ -14,14 +14,17 @@ class Settings:
     show_preview: bool = True
     appearance: str = "Dark"           # one of APPEARANCES
     font_size: int = 15
-    pinned: list = field(default_factory=list)      # names of pinned notes
-
-    # Where load() found the file. It has no type annotation, so it is not a dataclass
-    # field: asdict() leaves it out and it is never written into the file itself.
-    path = None
+    pinned: list[str] = field(default_factory=list)     # names of pinned notes
+    # Where load() found the file. It isn't a setting, so it is never written into it.
+    path: Path | None = field(default=None, repr=False, compare=False)
 
     @classmethod
-    def load(cls, path):
+    def saved_fields(cls) -> list[str]:
+        """The names of the settings that go into the file: every field but path."""
+        return [setting.name for setting in fields(cls) if setting.name != "path"]
+
+    @classmethod
+    def load(cls, path: str | Path) -> "Settings":
         """Read the file. A missing or broken file just gives the defaults, and so
         does any value of the wrong kind (like "font_size": "big")."""
         settings = cls()
@@ -32,17 +35,17 @@ class Settings:
             return settings
         if not isinstance(data, dict):
             return settings
-        for setting in fields(cls):                 # unknown keys (older or newer versions) are ignored
-            default = getattr(settings, setting.name)
-            value = data.get(setting.name)
+        for name in cls.saved_fields():             # unknown keys (older or newer versions) are ignored
+            default = getattr(settings, name)
+            value = data.get(name)
             if isinstance(value, type(default)):
-                setattr(settings, setting.name, value)
+                setattr(settings, name, value)
         if settings.appearance not in APPEARANCES:
             settings.appearance = cls.appearance
         settings.font_size = clamp_font_size(settings.font_size)
         return settings
 
-    def save(self):
+    def save(self) -> bool:
         """Write the file. Returns False if that wasn't possible.
 
         A setting that can't be saved still works until the app closes, so a read-only
@@ -51,12 +54,14 @@ class Settings:
             return False
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
+            data = {name: value for name, value in asdict(self).items()
+                    if name in self.saved_fields()}
+            self.path.write_text(json.dumps(data, indent=2), encoding="utf-8")
         except OSError:
             return False
         return True
 
 
-def clamp_font_size(size):
+def clamp_font_size(size: float) -> int:
     """A whole number from MIN_FONT_SIZE to MAX_FONT_SIZE (a slider gives 19.6)."""
     return max(MIN_FONT_SIZE, min(int(size), MAX_FONT_SIZE))

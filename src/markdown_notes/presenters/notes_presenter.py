@@ -86,15 +86,15 @@ class NotesPresenter:
             self.create_and_open(name)
 
     def open(self, name):
-        if self.workspace.find(name) is None:
-            try:
-                text = self.store.read(name)
-            except NoteError as error:
-                self.sidebar.show_error(str(error))
-                self.refresh()                 # the file may have been deleted outside the app
-                return
-        else:
-            text = None                        # already open: keep what is in the tab
+        if self.workspace.find(name) is not None:
+            self.workspace.activate(name)      # already open: keep what is in the tab
+            return
+        try:
+            text = self.store.read(name)
+        except NoteError as error:
+            self.sidebar.show_error(str(error))
+            self.refresh()                     # the file may have been deleted outside the app
+            return
         self.workspace.open(name, text)
 
     # ---------- the sidebar buttons ----------

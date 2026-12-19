@@ -38,7 +38,7 @@ class Block:
     kind: str                   # heading, paragraph, list, numbered, quote, code, rule
     text: str = ""              # the words (for code: the code itself)
     level: int = 0              # 1 to 6, for headings
-    items: list = field(default_factory=list)       # for list and numbered
+    items: list[str] = field(default_factory=list)  # for list and numbered
 
 
 @dataclass
@@ -48,18 +48,18 @@ class Span:
     target: str = ""            # where a link goes, or the image file
 
 
-def is_web_address(address):
+def is_web_address(address: str) -> bool:
     """True for "https://example.com/cat.png", False for "images/cat.png"."""
     return "://" in address
 
 
-def starts_block(line):
+def starts_block(line: str) -> bool:
     """True if this line starts something new, so a paragraph must stop."""
     return bool(line.startswith((FENCE, ">")) or HEADING.match(line) or RULE.match(line)
                 or BULLET.match(line) or NUMBERED.match(line))
 
 
-def parse(text):
+def parse(text: str) -> list[Block]:
     """Split Markdown text into blocks."""
     lines = text.replace("\r\n", "\n").split("\n")
     blocks = []
@@ -105,7 +105,7 @@ def parse(text):
     return blocks
 
 
-def parse_inline(text):
+def parse_inline(text: str) -> list[Span]:
     """Split one block's words into spans: plain text, bold, italic, code, links ..."""
     spans = []
     position = 0

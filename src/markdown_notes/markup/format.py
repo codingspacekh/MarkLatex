@@ -6,6 +6,7 @@ afterwards. It doesn't touch any widget, so the same command could work in a
 different editor, and every one of them can be tested with plain strings.
 """
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 
@@ -19,10 +20,10 @@ class Change:
     start: int            # replace text[start:end] ...
     end: int
     new_text: str         # ... with this
-    select: tuple         # then select (from, to) in the new text
+    select: tuple[int, int]     # then select (from, to) in the new text
 
 
-def toggle_wrap(text, start, end, mark):
+def toggle_wrap(text: str, start: int, end: int, mark: str) -> Change:
     """**bold**, *italic* and `code`: add the marks, or take them off again."""
     size = len(mark)
     selected = text[start:end]
@@ -39,7 +40,7 @@ def toggle_wrap(text, start, end, mark):
     return Change(start, end, mark + selected + mark, (start + size, end + size))
 
 
-def line_range(text, start, end):
+def line_range(text: str, start: int, end: int) -> tuple[int, int]:
     """Stretch a selection out to whole lines."""
     first = text.rfind("\n", 0, start) + 1             # rfind gives -1 when there is none
     last = text.find("\n", end)
@@ -48,7 +49,7 @@ def line_range(text, start, end):
     return first, len(text) if last == -1 else last
 
 
-def toggle_prefix(text, start, end, prefix):
+def toggle_prefix(text: str, start: int, end: int, prefix: str) -> Change:
     """"- " for a list, "> " for a quote: on every selected line, or off again."""
     first, last = line_range(text, start, end)
     lines = text[first:last].split("\n")
@@ -60,7 +61,7 @@ def toggle_prefix(text, start, end, prefix):
     return Change(first, last, new_text, (first, first + len(new_text)))
 
 
-def cycle_heading(text, start, end):
+def cycle_heading(text: str, start: int, end: int) -> Change:
     """No heading -> # -> ## -> ### -> no heading again."""
     first, last = line_range(text, start, start)        # just the line with the cursor
     line = text[first:last]
@@ -73,7 +74,7 @@ def cycle_heading(text, start, end):
     return Change(first, last, new_line, (cursor, cursor))
 
 
-def insert_link(text, start, end, url="https://"):
+def insert_link(text: str, start: int, end: int, url: str = "https://") -> Change:
     """[selected words](https://) with the address selected, ready to type over."""
     words = text[start:end] or "link text"
     new_text = f"[{words}]({url})"
@@ -83,7 +84,7 @@ def insert_link(text, start, end, url="https://"):
     return Change(start, end, new_text, (url_start, url_start + len(url)))
 
 
-def insert_image(text, start, end, alt, src):
+def insert_image(text: str, start: int, end: int, alt: str, src: str) -> Change:
     """![alt](src) on a line of its own, where the cursor is."""
     before = "" if start == 0 or text[start - 1] == "\n" else "\n"
     alt = alt.replace("[", "").replace("]", "")          # a ] would end the alt text early
@@ -92,7 +93,8 @@ def insert_image(text, start, end, alt, src):
     return Change(start, end, new_text, (cursor, cursor))
 
 
-COMMANDS = {
+# Every command takes (text, start, end) and gives back a Change.
+COMMANDS: dict[str, Callable[[str, int, int], Change]] = {
     "bold": partial(toggle_wrap, mark="**"),
     "italic": partial(toggle_wrap, mark="*"),
     "code": partial(toggle_wrap, mark="`"),

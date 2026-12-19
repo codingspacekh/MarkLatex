@@ -1,5 +1,6 @@
 """Searching every note for some words, or for a pattern (a regular expression)."""
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 MAX_RESULTS = 200
@@ -19,7 +20,7 @@ class Match:
     end: int
 
 
-def make_pattern(query, use_regex=False):
+def make_pattern(query: str, use_regex: bool = False) -> re.Pattern[str]:
     """Plain words or a regex, always ignoring upper/lower case."""
     if not use_regex:
         query = re.escape(query)              # "a.b" means a dot, not "any letter"
@@ -29,12 +30,12 @@ def make_pattern(query, use_regex=False):
         raise SearchError(f"That pattern has a mistake: {error}") from None
 
 
-def search(notes, query, use_regex=False):
+def search(notes: Iterable[tuple[str, str]], query: str, use_regex: bool = False) -> list[Match]:
     """notes is a list of (name, text). Returns a list of Match, at most MAX_RESULTS."""
     if not query.strip():
         return []
     pattern = make_pattern(query, use_regex)
-    results = []
+    results: list[Match] = []
     for name, text in notes:
         for number, line in enumerate(text.split("\n"), start=1):
             for found in pattern.finditer(line):
@@ -46,7 +47,7 @@ def search(notes, query, use_regex=False):
     return results
 
 
-def snippet(match, width=SNIPPET):
+def snippet(match: Match, width: int = SNIPPET) -> str:
     """A short piece of the line that always includes the match, with … where it was cut.
 
         "a long line where the word needle is far along"  ->  "…the word needle is far along"

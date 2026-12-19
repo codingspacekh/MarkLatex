@@ -34,13 +34,13 @@ class HtmlExporter(Exporter):
     label = "Web page"
     extension = ".html"
 
-    def export(self, title, text, notes_folder, path):
+    def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
         body = self.fix_image_paths(to_html(text), notes_folder, self.embed)
         page = PAGE.format(title=escape(title), body=body)
         Path(path).write_text(page, encoding="utf-8")
 
     @staticmethod
-    def embed(image_path):
+    def embed(image_path: Path) -> str | None:
         """Put the picture inside the page itself (a "data URL"), so the one .html
         file works anywhere, even without the images folder."""
         try:

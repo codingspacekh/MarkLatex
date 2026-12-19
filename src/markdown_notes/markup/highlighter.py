@@ -24,7 +24,7 @@ RULES = [
 ]
 
 
-def find_spans(text):
+def find_spans(text: str) -> list[tuple[str, int, int]]:
     """Every (tag, start, end) in the text, in the order of RULES."""
     spans = []
     for tag, pattern in RULES:

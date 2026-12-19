@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from markdown_notes.models.note_store import NoteStore
+
 FOLDER = ".history"
 KEEP = 5
 GAP = timedelta(minutes=5)
@@ -22,18 +24,18 @@ class Version:
     path: Path
 
     @property
-    def label(self):
+    def label(self) -> str:
         return f"{self.saved_at:%d %b %Y, %H:%M}"
 
 
 class VersionHistory:
-    def __init__(self, store):
+    def __init__(self, store: NoteStore) -> None:
         self.store = store                 # follows the store when it changes folder
 
-    def folder_for(self, name):
+    def folder_for(self, name: str) -> Path:
         return self.store.folder / FOLDER / name
 
-    def versions(self, name):
+    def versions(self, name: str) -> list[Version]:
         """Newest first."""
         found = []
         for path in self.folder_for(name).glob("*.md"):
@@ -43,7 +45,7 @@ class VersionHistory:
                 continue                    # not one of ours
         return sorted(found, key=lambda version: version.saved_at, reverse=True)
 
-    def keep(self, name, text, now=None):
+    def keep(self, name: str, text: str, now: datetime | None = None) -> bool:
         """Keep text as a version of the note. Returns True if it was kept."""
         if not text.strip():
             return False                    # nothing worth keeping
@@ -59,10 +61,10 @@ class VersionHistory:
             old.path.unlink()
         return True
 
-    def read(self, version):
+    def read(self, version: Version) -> str:
         return version.path.read_text(encoding="utf-8")
 
-    def rename(self, old, new):
+    def rename(self, old: str, new: str) -> None:
         source, target = self.folder_for(old), self.folder_for(new)
         if not source.is_dir():
             return
@@ -72,5 +74,5 @@ class VersionHistory:
             shutil.rmtree(target)
         source.rename(target)
 
-    def delete(self, name):
+    def delete(self, name: str) -> None:
         shutil.rmtree(self.folder_for(name), ignore_errors=True)
