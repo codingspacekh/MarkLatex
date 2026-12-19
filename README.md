@@ -336,7 +336,9 @@ lines are tall, and a badge as tall as its line would look like a block.
 
 A note with Khmer in it is written in **Kantumruy Pro** (it comes with the app, in
 assets/fonts), in the preview, the web page, the PDF and the drawings: its Khmer and
-its Latin letters, so they match. Other notes keep their fonts.
+its Latin letters, so they match. Other notes keep their fonts. In the editor, the
+Khmer words are in Kantumruy Pro too, at the text's size, while the rest stays in the
+typewriter font so the Markdown lines up.
 
 Khmer letters change shape and place with the letters around them: ្ puts the next
 consonant under, and េ goes before its consonant. The preview and the web page do

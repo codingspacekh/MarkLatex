@@ -1,11 +1,15 @@
+import re
 import tkinter as tk
 
 import customtkinter as ctk
 
 from markdown_notes.markup import completion
+from markdown_notes.markup.khmer import FONT_FAMILY as KHMER_FONT
+from markdown_notes.views.fonts import add_app_fonts
 from markdown_notes.views.theme import MONO, MUTED, SELECTED, SYNTAX, TEXT
 
 EMPTY_MESSAGE = "Open a note from the list, or press + New."
+KHMER_RUN = re.compile(r"[\u1780-\u17ff\u19e0-\u19ff\u200b]+")   # Khmer letters and symbols
 LIST_KEYS = {"Up", "Down", "Return", "Tab", "Escape", "Shift_L", "Shift_R", "Control_L", "Control_R",
              "Meta_L", "Meta_R", "Alt_L", "Alt_R", "Left", "Right", "Home", "End", "Prior", "Next"}
 
@@ -47,6 +51,7 @@ class Editor(ctk.CTkFrame):
                              ("<Control-space>", lambda e: self.open_list(forced=True)),
                              ("<Button-1>", self.close_list), ("<FocusOut>", self.close_list)):
             self.textbox.bind(key, handler)
+        self.set_font_size(15)
         self.apply_colors()
         self.clear()
 
@@ -230,7 +235,12 @@ class Editor(ctk.CTkFrame):
         self.draw_numbers_soon()
 
     def set_font_size(self, size):
+        """The text's size. Khmer gets Kantumruy Pro at the same size: a typewriter font
+        has no Khmer letters, so the system would pick one of its own. (CTkTextbox
+        doesn't allow a font in a tag, so the tag is set on its tkinter Text.)"""
         self.textbox.configure(font=ctk.CTkFont(family=MONO, size=size))
+        if add_app_fonts():
+            self.inner.tag_configure("khmer", font=(KHMER_FONT, size))
         self.draw_numbers_soon()
 
     def show_highlights(self, spans):
@@ -239,6 +249,9 @@ class Editor(ctk.CTkFrame):
             self.textbox.tag_remove(tag, "1.0", "end")
         for tag, start, end in spans:
             self.textbox.tag_add(tag, f"1.0 + {start} chars", f"1.0 + {end} chars")
+        self.inner.tag_remove("khmer", "1.0", "end")
+        for run in KHMER_RUN.finditer(self.get_text()):
+            self.inner.tag_add("khmer", f"1.0 + {run.start()} chars", f"1.0 + {run.end()} chars")
 
     def show_match(self, line_number, start, end):
         """Select a search result and scroll to it."""
