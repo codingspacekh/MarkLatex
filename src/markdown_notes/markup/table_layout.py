@@ -1,0 +1,159 @@
+"""Lays a table out for the preview, as lines of text with tabs between the cells.
+
+    | Name   | Notes                         |        \tName\tNotes\t
+    |--------|-------------------------------|  ->    \tDara\tCame early, asked\t
+    | Dara   | Came early, asked good things |        \t\tgood things\t
+
+The preview puts a tab stop where each column starts, so the cells line up. When the
+table is wider than the preview, the columns get narrower and long cells take more than
+one line, like on a web page. A word too long for its column is cut into pieces.
+
+It only needs measure(text) -> pixels, so it is plain Python and can be tested
+without a window (the tests say every letter is 10 pixels wide).
+"""
+import re
+from collections.abc import Callable
+
+from markdown_notes.markup.rich_text import Run, Table
+
+Measure = Callable[[str], int]
+GAP = 24                        # pixels between two columns
+PAD = 10                        # pixels before the first column and after the last
+WORD = re.compile(r"\S+\s*|\s+")  # a word with the spaces after it
+
+
+def lay_out(table: Table, room: int | None, measure: Measure) -> tuple[list[Run], list[int | str]]:
+    """The table's runs (lines, tabs between the cells) and its tab stops.
+    room is how many pixels wide it may be; None means as wide as it likes."""
+    natural = [max(cell_width(row[column], measure) for row in table.rows)
+               for column in range(len(table.align))]
+    least = [max(longest_word(row[column], measure) for row in table.rows)
+             for column in range(len(table.align))]
+    space = None if room is None else room - 2 * PAD - GAP * (len(natural) - 1)
+    widths = column_widths(natural, least, space)
+    runs = []
+    for number, row in enumerate(table.rows):
+        base = "th" if number == 0 else "td"             # the header row, or a row of the body
+        shade = ("stripe",) if number and number % 2 == 0 else ()  # every 2nd row of the body
+        cells = [wrap(cell, width, measure) for cell, width in zip(row, widths, strict=True)]
+        height = max(1, *(len(lines) for lines in cells))
+        for line in range(height):
+            # Space above a row's first line and below its last, so the shading has some room.
+            edge = (("row_top",) if line == 0 else ()) + (("row_bottom",) if line == height - 1 else ())
+            tags = (base,) + shade + edge
+            for lines in cells:
+                runs.append(Run("\t", tags))
+                if line < len(lines):
+                    runs += [Run(run.text, run.tags + shade + edge, run.target) for run in lines[line]]
+            runs.append(Run("\t", tags))               # up to the right side, so the shading is even
+            runs.append(Run("\n", ("td",) + edge))     # td, not th: th is shaded, and this mustn't be
+    return runs, tab_stops(widths, table.align)
+
+
+def column_widths(natural: list[int], least: list[int], space: int | None) -> list[int]:
+    """How wide each column is.
+
+    natural: wide enough for every cell on one line.  least: for its longest word.
+    If the natural widths don't fit, every column gets its least width, and the
+    space left over is shared out by how much more each one wanted. If even the least
+    widths don't fit, they all shrink (and long words are cut, see wrap)."""
+    if space is None or sum(natural) <= space:
+        return natural
+    least = fair_least(least, space)
+    if sum(least) >= space:
+        return [max(1, width * space // sum(least)) for width in least]
+    extra = space - sum(least)
+    wanted = [n - m for n, m in zip(natural, least, strict=True)]
+    return [m + extra * w // sum(wanted) for m, w in zip(least, wanted, strict=True)]
+
+
+def fair_least(least: list[int], space: int) -> list[int]:
+    """One very long word (like a web address) mustn't squeeze the other columns
+    until their words break. Columns that need no more than an even share keep what
+    they need; the rest of the space is shared by the columns with long words."""
+    share = space // len(least)
+    small = [width for width in least if width <= share]
+    if len(small) == len(least):
+        return least
+    rest = (space - sum(small)) // (len(least) - len(small))
+    return [width if width <= share else min(width, rest) for width in least]
+
+
+def tab_stops(widths: list[int], align: list[str]) -> list[int | str]:
+    """Where each column's tab stop goes, for tkinter's "tabs" option.
+
+    A column that lines up left has its stop at its left side, "right" at its right
+    side and "center" in the middle. The last stop is the table's right side.
+
+        tab_stops([40, 50], ["", "right"])  ->  [10, "left", 124, "right", 134, "left"]"""
+    stops: list[int | str] = []
+    x = PAD
+    for width, side in zip(widths, align, strict=True):
+        if side == "right":
+            stops += [x + width, "right"]
+        elif side == "center":
+            stops += [x + width // 2, "center"]
+        else:
+            stops += [x, "left"]
+        x += width + GAP
+    return stops + [x - GAP + PAD, "left"]
+
+
+def words(cell: list[Run]) -> list[Run]:
+    """The cell's runs cut into words, each keeping its run's tags."""
+    return [Run(word, run.tags, run.target) for run in cell for word in WORD.findall(run.text)]
+
+
+def cell_width(cell: list[Run], measure: Measure) -> int:
+    return measure("".join(run.text for run in cell).strip())
+
+
+def longest_word(cell: list[Run], measure: Measure) -> int:
+    return max([measure(word.text.strip()) for word in words(cell)], default=0)
+
+
+def wrap(cell: list[Run], width: int, measure: Measure) -> list[list[Run]]:
+    """The cell's runs as lines no wider than width. The spaces at the end of a
+    line don't count, because nobody sees them."""
+    lines: list[list[Run]] = [[]]
+    used = 0
+    for word in words(cell):
+        if not lines[-1] and not word.text.strip():
+            continue                                     # no spaces at the start of a line
+        if lines[-1] and used + measure(word.text.rstrip()) > width:
+            lines.append([])                             # it doesn't fit: a new line
+            used = 0
+            word = Run(word.text.lstrip(), word.tags, word.target)
+        for piece in cut(word, width, measure):          # usually just the word itself
+            if lines[-1] and used + measure(piece.text.rstrip()) > width:
+                lines.append([])
+                used = 0
+            lines[-1].append(piece)
+            used += measure(piece.text)
+    return [join_up(line) for line in lines if line]
+
+
+def cut(word: Run, width: int, measure: Measure) -> list[Run]:
+    """A word wider than width, cut into pieces that fit. Most words come back whole."""
+    if measure(word.text.rstrip()) <= width:
+        return [word]
+    pieces = [""]
+    for letter in word.text:
+        if pieces[-1] and measure(pieces[-1] + letter) > width:
+            pieces.append("")
+        pieces[-1] += letter
+    return [Run(piece, word.tags, word.target) for piece in pieces]
+
+
+def join_up(line: list[Run]) -> list[Run]:
+    """Words next to each other with the same tags become one run again, so the
+    preview has fewer pieces to insert."""
+    runs: list[Run] = []
+    for word in line:
+        if runs and (runs[-1].tags, runs[-1].target) == (word.tags, word.target):
+            runs[-1] = Run(runs[-1].text + word.text, word.tags, word.target)
+        else:
+            runs.append(word)
+    if runs:                                             # no spaces at the end
+        runs[-1] = Run(runs[-1].text.rstrip(), runs[-1].tags, runs[-1].target)
+    return runs

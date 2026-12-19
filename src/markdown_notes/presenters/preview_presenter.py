@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 from markdown_notes.markup.parser import is_web_address
-from markdown_notes.markup.rich_text import NOTE_LINK, backlink_runs, to_runs
+from markdown_notes.markup.rich_text import NOTE_LINK, Table, backlink_runs, to_runs
 from markdown_notes.models.note_index import NoteIndex, current_texts
 
 PREVIEW_DELAY = 300            # milliseconds: wait for a pause in typing
@@ -56,6 +56,8 @@ class PreviewPresenter:
     def with_full_path(self, run, folder):
         """A note says "images/cat.png". The view needs to know which folder that is in:
         the notes folder for a note, the file's own folder for a file."""
+        if isinstance(run, Table):                      # a table can have pictures too
+            return run.map_runs(lambda inside: self.with_full_path(inside, folder))
         if "image" in run.tags and not is_web_address(run.target):
             return replace(run, target=str(folder / run.target))
         return run

@@ -35,6 +35,7 @@ A diagram: a code block that starts with ```` ```mermaid ````.
 The preview, the web page (HTML) and the PDF all show tables. Only the web page draws
 diagrams: it loads the Mermaid library from the internet when you open it. Everywhere
 else a diagram shows as its text. The preview's font can be changed in Settings.
+A table wider than the preview wraps its long cells onto more lines, like a web page.
 
 ## Test
 
