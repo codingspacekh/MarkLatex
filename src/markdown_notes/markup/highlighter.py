@@ -8,7 +8,16 @@ import re
 from markdown_notes.markup.front_matter import FRONT_MATTER
 from markdown_notes.markup.khmer import KHMER_RUN
 from markdown_notes.markup.numbering import MARKER
-from markdown_notes.markup.parser import MATH, PAGE_BREAK, PAREN_MATH, TAG, WIKILINK
+from markdown_notes.markup.parser import (
+    BADGE,
+    FENCED_CODE,
+    FONT_SPAN,
+    MATH,
+    PAGE_BREAK,
+    PAREN_MATH,
+    TAG,
+    WIKILINK,
+)
 
 M = re.MULTILINE
 
@@ -19,6 +28,8 @@ RULES = [
     ("italic", re.compile(r"(?<![*\w])\*(?!\s)[^*\n]+?\*(?!\*)")),
     ("bold", re.compile(r"\*\*(?!\s)[^*\n]+?\*\*")),
     ("link", re.compile(r"!?\[[^\]\n]*\]\([^)\n]*\)")),          # links and ![pictures]
+    ("link", re.compile(BADGE)),                                    # [EASY]{.green}
+    ("link", re.compile(FONT_SPAN)),                                # [words]{font="Moul"}
     ("tag", re.compile(TAG)),                                       # #school
     ("wikilink", re.compile(WIKILINK)),                             # [[Another note]]
     ("math", re.compile(MATH)),                                     # $x^2$
@@ -31,7 +42,7 @@ RULES = [
     ("comment", re.compile(r"<!--.*?-->", re.DOTALL)),              # <!-- not shown -->
     ("comment", FRONT_MATTER),                                      # the settings at the top
     ("comment", re.compile(PAGE_BREAK.pattern, M)),                 # \newpage
-    ("codeblock", re.compile(r"^```.*?^```[ \t]*$", M | re.DOTALL)),  # last, so it wins
+    ("codeblock", re.compile(FENCED_CODE, M | re.DOTALL)),          # last, so it wins
     ("khmer", KHMER_RUN),                                           # in Kantumruy Pro (only a font)
 ]
 

@@ -28,8 +28,10 @@ TAG_COMMAND = re.compile(r"\\tag\*?\{([^{}]*)\}")        # \tag{A}: the equation
 LABEL_COMMAND = re.compile(r"\\label\{[^{}]*\}")
 NONUMBER_COMMAND = re.compile(r"\\(?:nonumber|notag)\b")
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+# A ``` code block, its fences moved in by up to 3 spaces (is_fence). The highlighter uses it too.
+FENCED_CODE = r"^ {0,3}```.*?^ {0,3}```[ \t]*$"
 # A ``` code block, or `code` in a sentence: a comment written there is shown.
-CODE = re.compile(r"(^```.*?^```[ \t]*$|`[^`\n]+`)", re.MULTILINE | re.DOTALL)
+CODE = re.compile(rf"({FENCED_CODE}|`[^`\n]+`)", re.MULTILINE | re.DOTALL)
 # > [!TIP] starts an alert, a coloured box, like on GitHub. A title of your own may follow.
 ALERT = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|QUOTE|EXAMPLE)\][ \t]*(.*)$", re.IGNORECASE)
 # ## Lesson {.band}: a heading's classes, after a space at its end (Pandoc writes them so).
@@ -51,6 +53,9 @@ WIKILINK = r"\[\[(?P<wiki_name>[^\[\]\n]+)\]\]"
 # GitHub: no space just inside the $ signs, and no digit straight after the closing $.
 MATH = r"(?<![\\$])\$(?P<math_text>[^\s$](?:[^$\n]*?[^\s\\$])?)\$(?![\d$])"
 PAREN_MATH = r"\\\((?P<paren_text>[^\n]+?)\\\)"          # \(x^2\), the LaTeX way to write $x^2$
+BADGE = r"\[(?P<badge_text>[^\]\n]+)\]\{\.(?P<badge_color>[\w-]+)\}"   # [EASY]{.green}
+FONT_SPAN = (r'\[(?P<font_text>[^\]\n]+)\]\{\s*font\s*=\s*'          # [សាលារៀន]{font="Moul"}: words
+             r'(?:"(?P<font_quoted>[^"\n]+)"|(?P<font_bare>[^}\s]+))\s*\}')   # in a font of their own
 
 # A line that ends with \ (or two spaces) breaks there: the next one starts a new line in
 # the same paragraph. The parser marks the place with this (Unicode's "line separator").
@@ -64,9 +69,8 @@ INLINE = re.compile(
     rf"|(?P<paren>{PAREN_MATH})"
     rf"|(?P<wikilink>{WIKILINK})"
     r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
-    r'|(?P<font>\[(?P<font_text>[^\]\n]+)\]\{\s*font\s*=\s*(?:"(?P<font_quoted>[^"\n]+)"|(?P<font_bare>[^}\s]+))\s*\})'
-    #                                                    [សាលារៀន]{font="Moul"}: words in a font of their own
-    r"|(?P<badge>\[(?P<badge_text>[^\]\n]+)\]\{\.(?P<badge_color>[\w-]+)\})"   # [EASY]{.green}
+    rf"|(?P<font>{FONT_SPAN})"
+    rf"|(?P<badge>{BADGE})"
     r"|(?P<link>\[(?P<label>[^\]]+)\]\((?P<href>[^)\s]+)\))"
     r"|(?P<bold>\*\*(?P<bold_text>[^*]+?)\*\*)"
     r"|(?P<italic>(?<![*\w])\*(?P<italic_text>[^*\s][^*]*?)\*(?!\*))"

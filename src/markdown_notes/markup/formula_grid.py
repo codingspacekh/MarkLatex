@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageDraw
 
-from markdown_notes.markup.formula import Formula, png_size
+from markdown_notes.markup.formula_base import Formula, group_end, png_size
 
 BEGIN = re.compile(r"\\begin\{([a-zA-Z*]+)\}")
 TOKEN = re.compile(r"\\begin\{[a-zA-Z*]+\}|\\end\{[a-zA-Z*]+\}|\\\\(?:\[[^\]]*\])?|\\[a-zA-Z]+|\\.|[{}&]")
@@ -105,7 +105,6 @@ def split_top(latex: str) -> list[tuple[str, str, tuple[str, str] | None]]:
     """The formula as ("text", latex), ("grid", "\\begin{..}..\\end{..}") and ("box", what
     is inside \\boxed{..}) parts, each with the brackets chosen for a grid by \\left and
     \\right (or None). A grid inside a grid stays inside: its cell draws it."""
-    from markdown_notes.markup.formula import group_end
     parts: list[tuple[str, str, tuple[str, str] | None]] = []
     depth, braces, start, opened, at = 0, 0, 0, 0, 0
     while (match := TOKEN.search(latex, at)) is not None:

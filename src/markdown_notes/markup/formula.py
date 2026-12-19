@@ -28,6 +28,10 @@ from typing import Any
 
 from PIL import Image, PngImagePlugin
 
+from markdown_notes.assets import KHMER as KHMER_FONT
+from markdown_notes.assets import font_file
+from markdown_notes.markup import formula_grid
+from markdown_notes.markup.formula_base import Formula, group_end
 from markdown_notes.markup.khmer import KHMER, KHMER_PHRASE
 
 # LaTeX that mathtext doesn't know, and what it does know that means the same.
@@ -99,12 +103,6 @@ TEXT_STYLES = {"textbf": "mathbf", "textit": "mathit", "emph": "mathit", "textrm
 TEXT_COMMAND = re.compile(r"\\(" + "|".join(TEXT_STYLES) + r")\{([^{}]*)\}")
 
 
-@dataclass(frozen=True)
-class Formula:
-    png: bytes                  # the picture
-    width: int                  # in pixels
-    height: int
-    depth: int                  # how far it goes below the line the text sits on (like the 1 in x₁)
 
 
 def with_arcs(latex: str, wide: bool) -> str:
@@ -127,18 +125,6 @@ def with_arcs(latex: str, wide: bool) -> str:
     return latex
 
 
-def group_end(latex: str, start: int, opening: str = "{", closing: str = "}") -> int:
-    """Where the group that opens at start ends (just after its closing bracket)."""
-    depth, at = 0, start
-    while at < len(latex):
-        if latex[at] == "\\":
-            at += 2
-            continue
-        depth += {opening: 1, closing: -1}.get(latex[at], 0)
-        at += 1
-        if depth == 0:
-            return at
-    return len(latex)
 
 
 def with_braces(latex: str) -> str:
@@ -360,7 +346,6 @@ def draw(latex: str, size: float, color: str, dpi: int = 72, display: bool = Fal
     """The formula as a PNG picture. size is in points; at dpi=72 a point is a pixel,
     so size 15 matches a 15 pixel font. None if it can't be drawn."""
     if r"\begin{" in latex or r"\boxed" in latex or r"\fbox" in latex:   # a matrix, a system, a box ...
-        from markdown_notes.markup import formula_grid
         return formula_grid.draw(latex, size, color, dpi, display, draw)
     found = ink(latex, size, dpi, display)
     if found is None:
@@ -550,8 +535,6 @@ def khmer_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-unty
         from matplotlib.ft2font import FT2Font
     except ImportError:
         return None
-    from markdown_notes.assets import KHMER as KHMER_FONT
-    from markdown_notes.assets import font_file
     size = prop.get_size_in_points()
     em = quad(prop, dpi)
     words: list[KhmerWords] = []
@@ -710,6 +693,3 @@ def save_ink(found: Ink, file: Path) -> None:
 DARKER = [round(255 * (ink / 255) ** 0.55) for ink in range(256)]
 
 
-def png_size(png: bytes) -> tuple[int, int]:
-    """A PNG file says how big it is in bytes 16 to 24."""
-    return int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
