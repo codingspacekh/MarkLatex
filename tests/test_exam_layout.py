@@ -85,6 +85,8 @@ class DrawingOptionsTest(unittest.TestCase):
         items = plot.read("place: right 55%\naxes:")[0][0].items
         self.assertEqual(items[0].words, ["right"])
         self.assertIn('style="width: 50%"', to_html("```plot\nplace: right 50%\naxes:\n```"))
+        small = "place: right 50%\naxes: x, y, equal\ncircle: (0, 0) radius 1"
+        self.assertTrue(plot.beside_source(small, 8).endswith("\nwidth: 10.8"))   # drawn that wide
 
     def test_font(self):
         self.assertEqual(plot.read("font: 12\naxes:")[0][0].items[0].numbers, [12])
