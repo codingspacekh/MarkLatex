@@ -22,6 +22,13 @@ class FormulaTest(unittest.TestCase):
         self.assertIsNone(draw(r"\frac{a}{", 15, "#000000"))   # broken LaTeX
         self.assertIsNone(draw("   ", 15, "#000000"))
 
+    def test_mod_binomials_and_big_brackets(self):
+        self.assertEqual(mathtext_latex(r"a \equiv b \pmod{p}", display=False),
+                         r"a \equiv b \ \ \ \ (\mathrm{mod}\ p)")
+        for latex in (r"x \bmod k", r"\dbinom{n}{k}", r"\tbinom{n}{k}", r"\Big( x \Big)",
+                      r"a \equiv b \pmod{p}"):
+            self.assertIsNotNone(draw(latex, 15, "#000000"), latex)
+
     def test_a_formula_over_lines(self):
         self.assertEqual(mathtext_latex("a\n  + b", display=False), "a + b")
         self.assertIsNotNone(draw("a\n+ b", 15, "#000000"))

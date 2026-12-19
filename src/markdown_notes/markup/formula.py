@@ -22,8 +22,13 @@ ALIASES = {
     r"\le": r"\leq", r"\ge": r"\geq", r"\tfrac": r"\frac", r"\lvert": "|", r"\rvert": "|",
     r"\lVert": r"\Vert", r"\rVert": r"\Vert", r"\implies": r"\Rightarrow", r"\iff": r"\Leftrightarrow",
     r"\land": r"\wedge", r"\lor": r"\vee", r"\quad": r"\ \ \ \ ", r"\qquad": r"\ \ \ \ \ \ \ \ ",
-    r"\textstyle": "",
+    r"\textstyle": "", r"\dbinom": r"\binom", r"\tbinom": r"\binom",
+    r"\bmod": r"\ \mathrm{mod}\ ", r"\mod": r"\quad\mathrm{mod}\ ",
+    # Bigger brackets: mathtext can't size them by hand, so they stay their own size.
+    r"\big": "", r"\Big": "", r"\bigg": "", r"\Bigg": "", r"\bigl": "", r"\bigr": "",
+    r"\Bigl": "", r"\Bigr": "", r"\biggl": "", r"\biggr": "", r"\Biggl": "", r"\Biggr": "",
 }
+PMOD = re.compile(r"\\pmod\{([^{}]*)\}")       # a \equiv b \pmod{n}  ->  a \equiv b (mod n)
 COMMAND = re.compile(r"\\[a-zA-Z]+")
 # Words in a formula: \textbf{To boldly go}. mathtext has the \math... kind instead, which
 # skips spaces, so they become "\ " (a space that stays).  No small caps: plain.
@@ -54,7 +59,8 @@ def mathtext_latex(latex: str, display: bool) -> str:
     def words(match: re.Match[str]) -> str:
         return "\\" + TEXT_STYLES[match[1]] + "{" + match[2].replace(" ", "\\ ") + "}"
     latex = re.sub(r"\s*\n\s*", " ", latex)     # a new line is a space, like in LaTeX; mathtext fails on it
-    return COMMAND.sub(swap, TEXT_COMMAND.sub(words, latex)).strip()
+    latex = PMOD.sub(r"\\quad(\\mathrm{mod}\\ \1)", TEXT_COMMAND.sub(words, latex))
+    return COMMAND.sub(swap, latex).strip()
 
 
 @lru_cache(maxsize=256)                 # typing re-draws the preview: don't draw it all again
