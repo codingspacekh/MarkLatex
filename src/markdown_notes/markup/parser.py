@@ -109,9 +109,14 @@ def is_web_address(address: str) -> bool:
     return "://" in address
 
 
+def is_fence(line: str) -> bool:
+    """True for ``` (or ```python): it may be moved in by up to 3 spaces, like Markdown's."""
+    return len(line) - len(line.lstrip(" ")) <= 3 and line.lstrip(" ").startswith(FENCE)
+
+
 def starts_block(line: str) -> bool:
     """True if this line starts something new, so a paragraph must stop."""
-    return bool(line.startswith((FENCE, ">", ":::"))
+    return bool(line.startswith((">", ":::")) or is_fence(line)
                 or line.strip().startswith(tuple(opening for opening, _ in MATH_FENCES))
                 or HEADING.match(line) or RULE.match(line) or PAGE_BREAK.match(line)
                 or BULLET.match(line) or interrupts(line))
@@ -358,12 +363,13 @@ def parse_blocks(text: str) -> list[Block]:
     i = 0
     while i < len(lines):
         line = lines[i]
-        if line.startswith(FENCE):                         # ``` code block ```
-            language = line[len(FENCE):].strip().split(" ")[0]   # ```python -> "python"
+        if is_fence(line):                                 # ``` code block ```
+            moved = len(line) - len(line.lstrip(" "))     # its lines lose as many spaces
+            language = line.lstrip(" ")[len(FENCE):].strip().split(" ")[0]   # ```python -> "python"
             i += 1
             code = []
-            while i < len(lines) and not lines[i].startswith(FENCE):
-                code.append(lines[i])
+            while i < len(lines) and not is_fence(lines[i]):
+                code.append(lines[i][min(moved, len(lines[i]) - len(lines[i].lstrip(" "))):])
                 i += 1
             if language == "variation":                   # a table of variations: drawn
                 blocks.append(Block("code", variation.to_plot("\n".join(code)), language="plot"))

@@ -80,6 +80,7 @@ in brackets (x, y), then words that say how it looks:
 | `legend: right` `panels:` `panel: "title"` | the names of the curves; drawings side by side |
 | `width: 8` `height: 5` | the drawing's size, in cm |
 | `font: 11` | the size of the drawing's words and numbers, in points (9 if it doesn't say) |
+| `align: left` | a drawing on its own line at the left (or `right`), not in the middle; in a list item it starts under the item's words |
 | `axes 3d: x, y, z` | axes in space, like a textbook's: y across, z up, x coming toward us (slanting down to the left). Points then have three numbers, `(2, 0, 1)`, and every shape works with them. `z "h"` names an axis, a number says how long they are |
 
 The words after the points: a colour (`orange`, `blue`, `green`, `red`, `grey`,
@@ -111,7 +112,8 @@ empty (`||, -, 0, +,`). It can leave out the first and last place (`+, 0, -, 0, 
 A function's row has one value at each x; the signs above it say where it rises, so
 each value goes high or low by itself. A row can say its arrows instead:
 `f(x): 3, ↘, 1, ↗, 4`. At two bars, `-\infty || +\infty` is a value on each side.
-`width:`, `font:` and `place: right` work as in a drawing.
+A line `frame` draws a line all round the table. `width:`, `font:`, `align: left` and
+`place: right` work as in a drawing.
 
 ### Named points
 
@@ -152,8 +154,8 @@ more points than names, the names go to the first points.
 
 A drawing with `place: right` goes at the right of the words that come after it, like
 a question with its figure beside it: put the ```` ```plot ```` block before the question.
-The words go beside it until they get past it; a heading, a table or a box starts under
-it. In a PDF with two columns, and in the preview, it stays on its own line. Beside
+The words and formulas go beside it until they get past it; a heading, a table or a box
+starts under it. In a PDF with two columns, and in the preview, it stays on its own line. Beside
 the words it is drawn 9.5 cm wide and shown about 7 cm wide, so its words stay easy to
 read (a `width:` of its own wins).
 A line that can't be drawn is named under the drawing (`plot: line 3: ...`), and the

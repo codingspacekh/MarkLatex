@@ -128,6 +128,15 @@ class ListOnTheLineTest(unittest.TestCase):
         self.assertAlmostEqual(first.x0, second.x0, delta=1)    # the parts line up
 
 
+class FenceTest(unittest.TestCase):
+
+    def test_moved_in_a_little(self):
+        block, = parse("  ```python\n  x = 1\n    y = 2\n  ```")
+        self.assertEqual((block.kind, block.language, block.text), ("code", "python", "x = 1\n  y = 2"))
+        parts, drawing = parse("V. ១. text\n\n    ```plot\n    axes:\n    ```")[0].nested[0]
+        self.assertEqual((parts.items, drawing.language), (["text"], "plot"))   # (1 space in from ១.)
+
+
 class VariationTest(unittest.TestCase):
 
     TABLE = "x: 1, 2, +\\infty\nf'(x): ||, -, 0, +,\nf(x): || +\\infty, 2.4, +\\infty"
@@ -155,6 +164,15 @@ class VariationTest(unittest.TestCase):
         self.assertEqual(sum(line.startswith("arrow:") for line in source.split("\n")), 2)
         signs = variation.to_plot("x: -\\infty, -1, 2, +\\infty\nf'(x): +, 0, -, 0, +")
         self.assertEqual(signs.count('"$0$"'), 2)
+
+    def test_frame_and_align(self):
+        source = variation.to_plot("x: 1, 2\nf(x): 1, ↗, 2\nframe\nalign: left")
+        self.assertIn("rect: (0, 0)", source)
+        self.assertEqual(plot.alignment(source), "left")
+        self.assertEqual(plot.read(source)[1], [])
+        self.assertEqual(plot.alignment("axes:"), "center")
+        self.assertIn('style="text-align: left"', to_html(f"```plot\n{source}\n```"))
+        self.assertIn("plot_left", to_runs(f"```plot\n{source}\n```")[0].tags)
 
     def test_problem(self):
         source = variation.to_plot("x: 1, 2\nf(x): 1, 2, 3, 4")
@@ -196,6 +214,13 @@ class PageTest(unittest.TestCase):
         picture = page.get_image_info()[0]["bbox"]
         self.assertLess(words.x1, picture[0])                      # at its left,
         self.assertLess(words.y0, picture[3])                      # not under it
+
+    def test_a_formula_beside_a_drawing(self):
+        note = ("```plot\nplace: right\naxes: x, y\ncurve: y = x for x from 0 to 3\n```\n\n"
+                "Words\n\n$$x^2 + 1$$")
+        page = LineBreakTest.export(self, note)
+        drawing, formula = sorted((info["bbox"] for info in page.get_image_info()), key=lambda box: box[0])
+        self.assertLess(formula[1], drawing[3])                     # beside it, not under it
 
     def test_a_formula_under_an_item_starts_under_its_words(self):
         page = LineBreakTest.export(self, "---\nformulas: left\n---\n1. Question\n\n   $$x^2 + 1$$")

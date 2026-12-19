@@ -87,6 +87,8 @@ def block_html(block: Block) -> str:
         image = f'<img alt="drawing" src="data:image/svg+xml;base64,{picture}">'
         wide = plot.share(block.text)                     # place: right 50%
         style = f' style="width: {wide:.0%}"' if side and wide != plot.SHARE else ""
+        if not side and (align := plot.alignment(block.text)) != "center":
+            style = f' style="text-align: {align}"'
         return f'<figure class="plot{place}"{style}>{image}</figure>'
     if block.kind == "code":
         code = escape(block.text, quote=False)

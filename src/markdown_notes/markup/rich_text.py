@@ -13,6 +13,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from markdown_notes.markup import plot
 from markdown_notes.markup.alerts import heading_look
 from markdown_notes.markup.numbering import list_marker
 from markdown_notes.markup.parser import Block, parse, parse_inline
@@ -180,7 +181,8 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             looks += ("centered",) * look.center + ("underlined",) * look.underline
             runs += [Run(run.text, run.tags + looks, run.target) for run in heading_runs(block.text, tag)]
         elif block.kind == "code" and block.language == "plot":   # a graph or drawing (markup/plot.py)
-            runs += [Run(block.text, ("plot",)), Run("\n", ("plot",))]
+            side = (f"plot_{plot.alignment(block.text)}",) * (plot.alignment(block.text) != "center")
+            runs += [Run(block.text, ("plot", *side)), Run("\n", ("plot", *side))]
         elif block.kind == "code":
             if block.language == "mermaid":              # the preview can't draw it, so say where
                 runs.append(Run(DIAGRAM_CAPTION, ("caption",)))

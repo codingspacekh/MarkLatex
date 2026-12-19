@@ -307,6 +307,11 @@ def read_part(item: Item, part: str) -> None:
         else:
             item.numbers.append(value(part))               # how long they are
         return
+    if item.kind == "align":                               # align: left (on its own line)
+        if part not in ("left", "center", "centre", "right"):
+            raise PlotError(f"a drawing is aligned left, center or right, not {part!r}")
+        item.words.append(part.replace("centre", "center"))
+        return
     if item.kind == "font":                                # font: 11 (points)
         item.numbers.append(value(part.removesuffix("pt")))
         return
@@ -438,6 +443,7 @@ KINDS = {
     "label": (1, 999), "length": (2, 2), "right angle": (3, 3), "ticks": (2, 999),
     "arc": (1, 3), "sector": (1, 3), "squares": (2, 2), "place": (0, 0),
     "ellipse": (1, 1), "width": (0, 0), "height": (0, 0), "font": (0, 0), "axes 3d": (0, 0),
+    "align": (0, 0),
 }
 
 
@@ -572,6 +578,16 @@ def placement(source: str) -> str:
     """ "right" or "left" if the block says place: right (beside the words), else ""."""
     found = PLACED.search(source)
     return found[1].lower() if found else ""
+
+
+ALIGNED = re.compile(r"^\s*align\s*:\s*(left|center|centre|right)\s*$", re.MULTILINE | re.IGNORECASE)
+
+
+def alignment(source: str) -> str:
+    """ "left", "right" or "center" (if it doesn't say): where a drawing on its own
+    line goes. Left starts it where the words start (in a list item, under its words)."""
+    found = ALIGNED.search(source)
+    return found[1].lower().replace("centre", "center") if found else "center"
 
 
 def share(source: str) -> float:

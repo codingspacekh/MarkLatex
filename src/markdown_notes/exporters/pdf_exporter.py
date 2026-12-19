@@ -201,9 +201,9 @@ def beside_side(block: Block, pdf: FPDF) -> str:
 
 
 def flows_beside(block: Block) -> bool:
-    """Words that can go beside a drawing: paragraphs and lists. A heading, table,
-    another drawing ... starts under it."""
-    return block.kind in ("paragraph", "list", "numbered") and not block.nested
+    """Words that can go beside a drawing: paragraphs, lists and formulas (a wide one
+    is made smaller to fit). A heading, table, another drawing ... starts under it."""
+    return block.kind in ("paragraph", "list", "numbered", "math") and not block.nested
 
 
 def sized(source: str, pdf: FPDF) -> float:
@@ -410,7 +410,8 @@ class FormulaWriter:
         pdf.ln(LINE * 0.3)
         if pdf.get_y() + height + keep > pdf.page_break_trigger and not at_page_top(pdf):
             next_area(pdf)                                 # a drawing is never cut in two
-        left = pdf.l_margin + self.indent + (pdf.epw - self.indent - width) / 2
+        space = pdf.epw - self.indent - width               # align: left, right, or the middle
+        left = pdf.l_margin + self.indent + {"left": 0, "right": space}.get(plot.alignment(source), space / 2)
         pdf.image(io.BytesIO(drawn.data), x=left, y=pdf.get_y(), w=width, h=height)
         pdf.set_y(pdf.get_y() + height)
         pdf.ln(LINE * 0.3)

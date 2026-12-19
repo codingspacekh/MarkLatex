@@ -141,6 +141,7 @@ class Preview(ctk.CTkFrame):
             "math_error": dict(font=(MONO, -(size - 1))),
             "math_left": dict(justify="left", lmargin1=30),    # formulas: left (wins: made later)
             "plot": dict(justify="center", spacing1=8, spacing3=12),
+            "plot_left": dict(justify="left"), "plot_right": dict(justify="right"),   # align: left
             "plot_problem": dict(font=font(0.85), justify="center", spacing3=2),
             "image": dict(),
             "muted": dict(),

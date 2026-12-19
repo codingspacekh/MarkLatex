@@ -26,13 +26,13 @@ from dataclasses import dataclass
 ROW = re.compile(r"^\s*([^:]+?)\s*:\s*(.*)$")
 SIGNS = {"+", "-", "0", "||", "|", ""}
 UP, DOWN = {"↗", "/", "up", r"\nearrow"}, {"↘", "\\", "down", r"\searrow"}
-PASS_ON = re.compile(r"^\s*(width|height|font|place)\s*:", re.IGNORECASE)   # the drawing's own lines
+PASS_ON = re.compile(r"^\s*(width|height|font|place|align)\s*:", re.IGNORECASE)   # the drawing's own lines
 
 LABEL_WIDTH = 2.2          # the units of the drawing: the column of names is this wide,
 SPACE = 2.6                # each x this far from the next,
 EDGE = 1.0                 # the first and last this far in from the table's sides,
-ROW_HEIGHT = 1.0           # a row of x or of signs this tall,
-VARY_HEIGHT = 2.4          # and a row of a function this tall
+ROW_HEIGHT = 0.9           # a row of x or of signs this tall,
+VARY_HEIGHT = 2.0          # and a row of a function this tall
 CM = 1.0                   # cm for each unit, when the block says no width: (the table itself
                            # is about 3/4 of it: matplotlib leaves room round a drawing)
 FONT = 11                  # points, when the block says no font:
@@ -112,11 +112,14 @@ def level(before: str, after: str) -> str:
 def to_plot(source: str) -> str:
     """The ```plot drawing of a ```variation block."""
     rows, extra, problems = [], [], []
+    framed = False
     for line in source.split("\n"):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         if PASS_ON.match(line):
             extra.append(line.strip())
+        elif line.strip().lower() == "frame":              # a line all round the table
+            framed = True
         elif found := ROW.match(line):
             rows.append(Row(found[1], split_cells(found[2])))
         else:
@@ -152,6 +155,8 @@ def to_plot(source: str) -> str:
             lines.append(f"line: (0, {bottom:g}) ({right:g}, {bottom:g})")
         top = bottom
     lines.append(f"line: ({LABEL_WIDTH:g}, 0) ({LABEL_WIDTH:g}, {top:g})")     # names | values
+    if framed:
+        lines.append(f"rect: (0, 0) ({right:g}, {top:g})")
     if not any(line.lower().startswith("width") for line in extra):
         extra.append(f"width: {right * CM:.1f}")
     if not any(line.lower().startswith("font") for line in extra):
