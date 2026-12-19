@@ -1,0 +1,75 @@
+"""The cheat sheets that come with the app: each formula and drawing in them must
+draw, and putting them in a folder never writes over a note."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from markdown_notes.markup import formula, plot
+from markdown_notes.markup.note import read_note
+from markdown_notes.markup.rich_text import Table, block_runs
+from markdown_notes.models.note_store import NoteStore
+from markdown_notes.models.starter_notes import FIRST_GUIDE, STARTER_NOTES, add_guides, guides
+
+
+def every_run(runs):
+    """The runs, and the runs in each table's cells."""
+    for run in runs:
+        if isinstance(run, Table):
+            for row in run.rows:
+                for cell in row:
+                    yield from every_run(cell)
+        else:
+            yield run
+
+
+class GuidesTest(unittest.TestCase):
+    def setUp(self):
+        formula.use_cache_folder(None)
+
+    def test_there_are_cheat_sheets(self):
+        names = guides()
+        self.assertIn(FIRST_GUIDE, names)
+        self.assertGreaterEqual(len(names), 4)
+
+    def test_every_formula_and_drawing_draws(self):
+        for name, text in guides().items():
+            runs = list(every_run(block_runs(read_note(text, name).blocks)))
+            for run in runs:
+                if run.text == "\n":
+                    continue
+                if "plot" in run.tags:
+                    drawn = plot.draw(run.text, 40, False, "#ffffff")
+                    with self.subTest(note=name, drawing=run.text[:40]):
+                        self.assertIsNotNone(drawn)
+                        self.assertEqual(drawn.problems, [])
+                elif "math" in run.tags or "math_block" in run.tags:
+                    with self.subTest(note=name, formula=run.text):
+                        self.assertIsNotNone(formula.draw(run.text, 12, "#000000",
+                                                          display="math_block" in run.tags))
+
+    def test_their_links_go_to_notes_that_come_with_them(self):
+        names = set(guides()) | set(STARTER_NOTES)
+        for name, text in guides().items():
+            for run in every_run(block_runs(read_note(text, name).blocks)):
+                if run.target.startswith("note:"):
+                    with self.subTest(note=name, link=run.target):
+                        self.assertIn(run.target.removeprefix("note:"), names)
+
+
+class AddGuidesTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.store = NoteStore(Path(folder.name))
+
+    def test_adds_the_missing_ones_and_keeps_the_users(self):
+        self.store.write(FIRST_GUIDE, "my own changes")
+        added = add_guides(self.store)
+        self.assertNotIn(FIRST_GUIDE, added)
+        self.assertEqual(self.store.read(FIRST_GUIDE), "my own changes")
+        self.assertEqual(len(added), len(guides()) - 1)
+        self.assertEqual(add_guides(self.store), [])            # all there now
+
+
+if __name__ == "__main__":
+    unittest.main()

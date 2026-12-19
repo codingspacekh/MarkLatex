@@ -163,6 +163,15 @@ class ReadTest(unittest.TestCase):
         self.assertLessEqual(bottom, -2)
         self.assertGreaterEqual(top, 2)
 
+    def test_bounds_hold_a_whole_resistor_and_cell(self):
+        """A part on the edge of a circuit sticks out of its wire: all of it is drawn."""
+        panels, _ = plot.read("wire: (0, 0) (0, 3) (6, 3) (6, 0) (0, 0)\n"
+                              "cell: (0, 1) (0, 2)\nresistor: (2, 3) (4, 3)")
+        left, right, bottom, top = measure.bounds(panels[0].items)
+        self.assertLess(left, 0)                  # the cell's long plate, left of its wire
+        self.assertGreater(top, 3)                # the resistor's box, above its wire
+        self.assertEqual((right, bottom), (6, 0))
+
 
 class DrawTest(unittest.TestCase):
 

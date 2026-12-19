@@ -80,6 +80,16 @@ def bounds(items: list[Item]) -> tuple[float, float, float, float]:
             (x, y), (across, up) = item.points[0], item.numbers
             xs += [x - across, x + across]
             ys += [y - up, y + up]
+        elif item.kind in ("resistor", "cell") and len(item.points) == 2:
+            # They stick out across their wire (painter: a box 0.3 of its length wide, a
+            # plate 0.9 long), so one on the edge of the drawing isn't cut in half.
+            (ax, ay), (bx, by) = item.points
+            length = math.dist((ax, ay), (bx, by)) or 1.0
+            half = length * (0.15 if item.kind == "resistor" else 0.45)
+            dx, dy = -(by - ay) / length * half, (bx - ax) / length * half
+            for x, y in item.points:
+                xs += [x - dx, x + dx]
+                ys += [y - dy, y + dy]
         elif item.kind == "ring":
             reach = radius(item)
         elif item.kind == "arrows" and "around" in item.words:

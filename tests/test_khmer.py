@@ -110,6 +110,12 @@ class PdfTest(unittest.TestCase):
     def test_a_khmer_note_is_in_kantumruy_pro(self):
         self.assertIn("KantumruyPro", self.fonts(self.export("# ចំណងជើង\n\nចរន្តអគ្គិសនី")))
 
+    def test_khmer_in_code_is_shown(self):
+        """The code font has no Khmer letters: they are written in the text's font."""
+        document = self.export("Number the parts with `ក.` and `១.`")
+        self.assertIn("ក.", document[0].get_text())
+        self.assertIn("KantumruyPro", self.fonts(document))
+
     def test_other_notes_keep_their_fonts(self):
         fonts = self.fonts(self.export("# Title\n\nElectric current"))
         self.assertNotIn("Kantumruy", fonts)

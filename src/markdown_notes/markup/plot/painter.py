@@ -494,9 +494,16 @@ class Painter:
                                       angle=math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])),
                                       rotation_point="center", facecolor=self.colours.paper,
                                       edgecolor=self.colours.ink, lw=1.3))
+        # Its words start at the box's edge on their side, not at its middle (they would
+        # cover the box): half the box's size across and up, as it is turned.
+        turn = math.atan2(b[1] - a[1], b[0] - a[0])
+        reach_x = abs(math.cos(turn)) * long / 2 + abs(math.sin(turn)) * wide / 2
+        reach_y = abs(math.sin(turn)) * long / 2 + abs(math.cos(turn)) * wide / 2
         for text, side in item.labels:
             dx, dy, ha, va = offset(side or "right")
-            self.axes.annotate(text, middle, xytext=(dx * 2.5, dy), textcoords="offset points", ha=ha, va=va)
+            edge = (middle[0] + math.copysign(reach_x, dx) * (abs(dx) > 1e-9),
+                    middle[1] + math.copysign(reach_y, dy) * (abs(dy) > 1e-9))
+            self.axes.annotate(text, edge, xytext=(dx, dy), textcoords="offset points", ha=ha, va=va)
 
     def draw_cell(self, item: Item) -> None:
         """A circuit's cell (battery) on the wire from a to b: a long thin line and

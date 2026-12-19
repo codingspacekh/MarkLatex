@@ -138,7 +138,10 @@ class Words:
         for letter in word:
             usual = self.khmer if self.khmer and KHMER.match(letter) else ""
             family = own if own and ord(letter) in self.letters_of(style, own) else usual   # (own lacks
-            wanted = style if style == "code" or ord(letter) in self.letters_of(style, family) else "fallback"
+            looks = style
+            if style == "code" and self.fonts.unicode and ord(letter) not in self.letters_of("code", ""):
+                looks = ""                                 # `ក.`: the code font has no Khmer: the text's
+            wanted = looks if looks == "code" or ord(letter) in self.letters_of(looks, family) else "fallback"
             if not self.fonts.fallback and wanted == "fallback":                              # it: usual)
                 wanted = style                             # no fallback font: as it is
             if parts and parts[-1][1:] == (wanted, family):

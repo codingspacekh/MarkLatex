@@ -1,5 +1,6 @@
 from markdown_notes.models.note_index import NoteIndex, current_texts
 from markdown_notes.models.note_store import NoteError, check_name
+from markdown_notes.models.starter_notes import FIRST_GUIDE, add_guides
 
 
 class NotesPresenter:
@@ -109,6 +110,18 @@ class NotesPresenter:
             return
         if self.sidebar.confirm(f'There is no note called "{name}" yet. Make it now?'):
             self.create_and_open(name)
+
+    def open_guides(self):
+        """The ? button: put in any cheat sheet the folder doesn't have (never over a
+        note), then open the first one."""
+        try:
+            added = add_guides(self.store)
+        except OSError as error:
+            self.sidebar.show_error(f"Could not add the cheat sheets: {error}")
+            return
+        if added:
+            self.refresh()
+        self.open(FIRST_GUIDE)
 
     def open(self, name):
         if self.workspace.find(name) is not None:
