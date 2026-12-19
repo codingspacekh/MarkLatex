@@ -1,0 +1,87 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+from markdown_notes.exporters import EXPORTERS
+from markdown_notes.exporters.base import Exporter
+from markdown_notes.models.note_store import NoteStore
+from markdown_notes.models.workspace import Workspace
+from markdown_notes.presenters.export_presenter import ExportPresenter
+from tests.fakes import FakeWindow
+
+NOTE = "# Trip\n\nWe saw a **big** fish. ![fish](images/fish.png)"
+
+
+class ExporterTest(unittest.TestCase):
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        (self.folder / "images").mkdir()
+        Image.new("RGB", (40, 20), "blue").save(self.folder / "images" / "fish.png")
+
+    def test_every_exporter_follows_the_rules(self):
+        for exporter in EXPORTERS.values():
+            self.assertIsInstance(exporter, Exporter)
+            self.assertTrue(exporter.extension.startswith("."))
+
+    def test_html_is_a_whole_page_with_the_picture_inside(self):
+        path = self.folder / "trip.html"
+        EXPORTERS["html"].export("Trip", NOTE, self.folder, path)
+        page = path.read_text(encoding="utf-8")
+        self.assertTrue(page.startswith("<!DOCTYPE html>"))
+        self.assertIn("<title>Trip</title>", page)
+        self.assertIn("<strong>big</strong>", page)
+        self.assertIn('src="data:image/png;base64,', page)
+
+    def test_pdf(self):
+        path = self.folder / "trip.pdf"
+        EXPORTERS["pdf"].export("Trip", NOTE + "\n\nKhmer: សួស្តី", self.folder, path)
+        self.assertEqual(path.read_bytes()[:5], b"%PDF-")   # every PDF starts like this
+
+    def test_pdf_skips_a_missing_picture(self):
+        path = self.folder / "trip.pdf"
+        EXPORTERS["pdf"].export("Trip", "![gone](images/gone.png)", self.folder, path)
+        self.assertTrue(path.exists())
+
+    def test_html_shows_alt_text_for_a_missing_picture(self):
+        path = self.folder / "trip.html"
+        EXPORTERS["html"].export("Trip", "![gone](images/gone.png)", self.folder, path)
+        self.assertIn("<p>[gone]</p>", path.read_text(encoding="utf-8"))
+    def test_html_picture_with_an_ampersand_in_its_name(self):
+        Image.new("RGB", (4, 4), "red").save(self.folder / "images" / "fish&chips.png")
+        path = self.folder / "trip.html"
+        EXPORTERS["html"].export("Trip", "![x](images/fish&chips.png)", self.folder, path)
+        self.assertIn('src="data:image/png;base64,', path.read_text(encoding="utf-8"))
+
+
+
+class FakeExporter(Exporter):
+    """A pretend strategy: the presenter can't tell the difference."""
+    label, extension = "Text", ".txt"
+
+    def export(self, title, text, notes_folder, path):
+        Path(path).write_text(text.upper())
+
+
+class ExportPresenterTest(unittest.TestCase):
+
+    def test_uses_the_chosen_strategy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            workspace, window = Workspace(), FakeWindow()
+            presenter = ExportPresenter(workspace, NoteStore(folder), window,
+                                        exporters={"txt": FakeExporter()})
+            presenter.export("txt")
+            self.assertEqual(window.errors, ["Open a note to export first."])
+            workspace.open("A", "shout")
+            window.export_path = Path(folder) / "a.txt"
+            presenter.export("txt")
+            self.assertEqual(window.export_path.read_text(), "SHOUT")
+            self.assertIn("Exported A", window.status)
+
+
+if __name__ == "__main__":
+    unittest.main()

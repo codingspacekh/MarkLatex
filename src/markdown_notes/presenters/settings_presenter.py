@@ -1,0 +1,31 @@
+class SettingsPresenter:
+    """The Settings window. Every change is used straight away and saved."""
+
+    def __init__(self, settings, window):
+        self.settings = settings
+        self.window = window
+
+    def start(self):
+        """Use the saved settings when the app opens."""
+        self.window.apply_appearance(self.settings.appearance)
+        self.window.apply_font_size(self.settings.font_size)
+
+    def show(self):
+        self.window.show_settings(self.settings, self)
+
+    def appearance_changed(self, mode):
+        self.settings.appearance = mode
+        self.settings.save()
+        self.window.apply_appearance(mode)
+
+    def font_size_changed(self, size):
+        size = max(10, min(int(size), 28))
+        if size == self.settings.font_size:
+            return                           # the slider sends lots of the same number
+        self.settings.font_size = size
+        self.settings.save()
+        self.window.apply_font_size(size)
+
+    def autosave_changed(self, on):
+        self.settings.autosave = bool(on)
+        self.settings.save()

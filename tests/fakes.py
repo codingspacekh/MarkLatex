@@ -1,0 +1,175 @@
+"""Pretend views for testing presenters. They remember what they were told,
+and give back answers that the test sets up in advance. No windows appear."""
+
+
+class FakeSidebar:
+    def __init__(self):
+        self.notes = []
+        self.selected = None
+        self.folder = None
+        self.errors = []
+        self.names_to_type = []          # answers for ask_name, used in order
+        self.confirm_answer = True
+        self.folder_to_pick = None
+
+    def show_folder(self, name):
+        self.folder = name
+
+    def show_notes(self, notes, pinned=()):
+        self.notes = [note.name for note in notes]
+        self.pinned = set(pinned)
+
+    def show_tags(self, tag_counts, selected):
+        self.tags = tag_counts
+        self.selected_tag = selected
+
+    def select(self, name):
+        self.selected = name
+
+    def ask_name(self, title, initial):
+        self.offered_name = initial
+        return self.names_to_type.pop(0) if self.names_to_type else None
+
+    def confirm(self, question):
+        self.question = question
+        return self.confirm_answer
+
+    def show_error(self, message):
+        self.errors.append(message)
+
+    def ask_folder(self):
+        return self.folder_to_pick
+
+
+class FakeTabs:
+    def __init__(self):
+        self.names = []
+        self.selected = None
+        self.dirty = set()
+
+    def add_tab(self, name):
+        self.names.append(name)
+
+    def remove_tab(self, name):
+        self.names.remove(name)
+        self.dirty.discard(name)
+
+    def rebuild(self, names, dirty_names):
+        self.names, self.dirty = list(names), set(dirty_names)
+
+    def select(self, name):
+        self.selected = name
+
+    def set_dirty(self, name, dirty):
+        (self.dirty.add if dirty else self.dirty.discard)(name)
+
+
+class FakeEditor:
+    def __init__(self):
+        self.text = None
+        self.selection = (0, 0)
+        self.presenter = None
+
+    def show_text(self, text):
+        self.text = text
+
+    def get_selection(self):
+        return (self.text, *self.selection)
+
+    def show_highlights(self, spans):
+        self.highlights = spans
+
+    def apply_change(self, change):
+        """Like the real editor: change the text, then report it to the presenter."""
+        self.text = self.text[:change.start] + change.new_text + self.text[change.end:]
+        self.selection = change.select
+        self.presenter.text_changed(self.text)
+
+    def clear(self):
+        self.text = None
+
+
+class FakePreview:
+    def __init__(self):
+        self.runs = None
+        self.opened = []
+
+    def show_runs(self, runs):
+        self.runs = runs
+
+    def clear(self):
+        self.runs = None
+
+    def open_url(self, url):
+        self.opened.append(url)
+
+
+class FakeWindow:
+    def __init__(self):
+        self.title = ""
+        self.errors = []
+        self.status = ""
+        self.jobs = {}                   # id -> function, waiting to run
+        self.save_answers = []           # answers for ask_save, used in order
+        self.asked_about = []
+        self.closed = False
+        self.image_to_pick = None
+        self.export_path = None
+        self.counts = ""
+
+    def show_status(self, text):
+        self.status = text
+
+    def show_counts(self, text):
+        self.counts = text
+
+    def ask_export_path(self, name, label, extension):
+        return self.export_path
+
+    def ask_image(self):
+        return self.image_to_pick
+
+    def show_preview(self, visible):
+        self.preview_visible = visible
+
+    def schedule(self, milliseconds, function):
+        job = f"job{len(self.jobs)}-{id(function)}"
+        self.jobs[job] = function
+        return job
+
+    def cancel(self, job):
+        del self.jobs[job]
+
+    def run_jobs(self):
+        """Pretend the time has passed."""
+        jobs, self.jobs = self.jobs, {}
+        for function in jobs.values():
+            function()
+
+    def show_info(self, title, message):
+        self.info = title
+
+    def show_history(self, name, versions, presenter):
+        self.history_shown = versions
+
+    def show_settings(self, settings, presenter):
+        self.settings_shown = True
+
+    def apply_appearance(self, mode):
+        self.appearance = mode
+
+    def apply_font_size(self, size):
+        self.font_size = size
+
+    def ask_save(self, name):
+        self.asked_about.append(name)
+        return self.save_answers.pop(0)
+
+    def close(self):
+        self.closed = True
+
+    def show_title(self, name, dirty):
+        self.title = f"{'● ' if dirty else ''}{name}"
+
+    def show_error(self, message):
+        self.errors.append(message)

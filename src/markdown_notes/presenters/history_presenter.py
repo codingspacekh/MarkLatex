@@ -1,0 +1,40 @@
+from markdown_notes.models.history import GAP
+
+
+class HistoryPresenter:
+    """The History window: look at older versions of the open note and bring one back."""
+
+    def __init__(self, history, workspace, editor, window):
+        self.history = history
+        self.workspace = workspace
+        self.editor = editor                 # the EditorPresenter puts the text back
+        self.window = window
+        self.document = None                 # the note the History window is about
+
+    def show(self):
+        document = self.workspace.active
+        if document is None:
+            self.window.show_error("Open a note first.")
+            return
+        versions = self.history.versions(document.name)
+        if not versions:
+            minutes = int(GAP.total_seconds() // 60)
+            self.window.show_info("No older versions yet",
+                                  f"A version is kept when you save, at most one every {minutes} minutes.")
+            return
+        self.document = document
+        self.window.show_history(document.name, versions, self)
+
+    def text_of(self, version):
+        return self.history.read(version)
+
+    def restore(self, version):
+        """The History window doesn't block the main window, so another tab may be
+        showing by now. Put the version back into its own note, not that one."""
+        document = self.document
+        if not any(open_document is document for open_document in self.workspace.documents):
+            self.window.show_error("That note was closed, so this version can't be brought back.")
+            return
+        self.workspace.activate(document.name)       # the name may have changed: the object hasn't
+        self.editor.replace_text(self.history.read(version))
+        self.window.show_status(f"Brought back the version from {version.label}")

@@ -1,0 +1,131 @@
+import sys
+
+import customtkinter as ctk
+
+from markdown_notes.config import APP_NAME, MIN_SIZE, WINDOW_SIZE
+from markdown_notes.views import dialogs
+from markdown_notes.views.editor import Editor
+from markdown_notes.views.history_dialog import HistoryDialog
+from markdown_notes.views.preview import Preview
+from markdown_notes.views.settings_dialog import SettingsDialog
+from markdown_notes.views.sidebar import Sidebar
+from markdown_notes.views.status_bar import StatusBar
+from markdown_notes.views.tab_bar import TabBar
+from markdown_notes.views.toolbar import Toolbar
+
+MODIFIER = "Command" if sys.platform == "darwin" else "Control"     # ⌘ on a Mac
+
+
+class MainWindow(ctk.CTk):
+    """The window: the sidebar on the left, tabs and the editor on the right."""
+
+    def __init__(self):
+        super().__init__()
+        self.title(APP_NAME)
+        self.geometry(WINDOW_SIZE)
+        self.minsize(*MIN_SIZE)
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(2, weight=1)
+
+        self.sidebar = Sidebar(self)
+        self.sidebar.grid(row=0, column=0, rowspan=4, sticky="ns")
+        self.tabs = TabBar(self)
+        self.tabs.grid(row=0, column=1, sticky="ew")
+        self.toolbar = Toolbar(self)
+        self.toolbar.grid(row=1, column=1, sticky="ew")
+
+        # the editor and the preview share row 2, side by side
+        self.panes = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
+        self.panes.grid(row=2, column=1, sticky="nsew")
+        self.panes.grid_rowconfigure(0, weight=1)
+        self.panes.grid_columnconfigure((0, 1), weight=1, uniform="half")   # equal widths
+        self.editor = Editor(self.panes)
+        self.editor.grid(row=0, column=0, sticky="nsew")
+        self.preview = Preview(self.panes)
+        self.preview.grid(row=0, column=1, sticky="nsew", padx=(2, 0))
+        self.status = StatusBar(self)
+        self.status.grid(row=3, column=1, sticky="ew")
+
+    def bind_shortcuts(self, shortcuts):
+        """shortcuts is a list of (key, description, function)."""
+        self.shortcuts = shortcuts
+        for key, description, function in shortcuts:
+            def handler(event, function=function):
+                function()
+                return "break"              # stop tkinter's own meaning of the key
+            keys = {key, key.upper()} if len(key) == 1 else {key}   # Caps Lock on or off
+            for k in keys:
+                sequence = f"<{MODIFIER}-{k}>"
+                self.bind(sequence, handler)
+                # The text box has its own Ctrl keys (Ctrl+K deletes a line!). It gets the
+                # key before the window does, so bind there too and return "break".
+                self.editor.textbox.bind(sequence, handler)
+
+    def show_shortcuts(self):
+        name = "Cmd" if MODIFIER == "Command" else "Ctrl"
+        keys = {"slash": "/", "comma": ","}
+        lines = [f"{name}+{keys.get(key, key).upper():<4} {description}"
+                 for key, description, _ in self.shortcuts]
+        dialogs.show_info(self, "Keyboard shortcuts", "\n".join(lines))
+
+    # ---------- called by presenters ----------
+    def show_title(self, name, dirty):
+        if not name:
+            self.title(APP_NAME)
+        else:
+            self.title(f"{'● ' if dirty else ''}{name} - {APP_NAME}")
+
+    def show_error(self, message):
+        dialogs.show_error(self, message)
+
+    def show_info(self, title, message):
+        dialogs.show_info(self, title, message)
+
+    def show_settings(self, settings, presenter):
+        SettingsDialog(self, settings, presenter)
+
+    def show_history(self, name, versions, presenter):
+        HistoryDialog(self, name, versions, presenter)
+
+    def apply_appearance(self, mode):
+        ctk.set_appearance_mode(mode)
+        # CustomTkinter widgets change by themselves. Our tag colours don't.
+        self.editor.apply_colors()
+        self.preview.apply_colors()
+
+    def apply_font_size(self, size):
+        self.editor.set_font_size(size)
+        self.preview.make_tags(size)
+
+    def show_preview(self, visible):
+        if visible:
+            self.preview.grid()                       # grid() again remembers the old place
+            self.panes.grid_columnconfigure(1, weight=1, uniform="half")
+        else:
+            self.preview.grid_remove()
+            self.panes.grid_columnconfigure(1, weight=0, uniform="")
+
+    def show_status(self, text):
+        self.status.show_message(text)
+
+    def show_counts(self, text):
+        self.status.show_counts(text)
+
+    def ask_image(self):
+        return dialogs.ask_image(self)
+
+    def ask_export_path(self, name, label, extension):
+        return dialogs.ask_export_path(self, name, label, extension)
+
+    def ask_save(self, name):
+        return dialogs.ask_save(self, name)
+
+    def schedule(self, milliseconds, function):
+        """Run function later. Returns an id that cancel() understands."""
+        return self.after(milliseconds, function)
+
+    def cancel(self, job):
+        self.after_cancel(job)
+
+    def close(self):
+        self.destroy()

@@ -1,0 +1,151 @@
+"""The notes folder. Every other part of the app reads and writes notes through this class.
+
+This is the Repository pattern: one class knows where notes are kept and how. If notes
+moved into a database one day, only this file would change.
+"""
+import os
+import re
+import shutil
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+EXTENSION = ".md"
+IMAGES = "images"                      # pictures are copied into notes/images/
+BAD_CHARACTERS = '/\\:*?"<>|'          # not allowed in file names on Windows
+MAX_NAME = 60
+# A picture's file name goes into the note as ![alt](images/name.png), and a space or a
+# bracket would end that address too early. So anything but letters, digits, . - _ becomes "-".
+UNSAFE_IN_ADDRESS = re.compile(r"[^\w.-]+")
+
+
+class NoteError(Exception):
+    """Something that went wrong with a note. The message is safe to show the user."""
+
+
+@dataclass(frozen=True)
+class NoteInfo:
+    """What the sidebar needs to know about one note."""
+    name: str                          # "Shopping list", without .md
+    modified: datetime
+
+
+class NoteStore:
+    def __init__(self, folder):
+        self.use_folder(folder)
+
+    def use_folder(self, folder):
+        """Work with a different folder (it is made if it doesn't exist).
+        If it can't be made, OSError is raised and the store keeps its old folder."""
+        folder = Path(folder)
+        folder.mkdir(parents=True, exist_ok=True)
+        self.folder = folder
+
+    def path_for(self, name):
+        return self.folder / f"{name}{EXTENSION}"
+
+    def list_notes(self):
+        """Every .md file in the folder, sorted by name (A and a together)."""
+        notes = [NoteInfo(path.stem, datetime.fromtimestamp(path.stat().st_mtime))
+                 for path in self.folder.glob(f"*{EXTENSION}") if path.is_file()]
+        return sorted(notes, key=lambda note: note.name.casefold())
+
+    def exists(self, name):
+        return self.path_for(name).is_file()
+
+    def find_name(self, name):
+        """The real name of a note, ignoring upper/lower case, or None.
+        [[science homework]] should still find "Science homework"."""
+        for note in self.list_notes():
+            if note.name.casefold() == name.casefold():
+                return note.name
+        return None
+
+    def is_taken(self, name, ignore=None):
+        """True if another note has this name. "apple" and "Apple" count as the same,
+        because Windows and macOS treat them as the same file."""
+        return any(note.name.casefold() == name.casefold() and note.name != ignore
+                   for note in self.list_notes())
+
+    def read(self, name):
+        try:
+            return self.path_for(name).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            raise NoteError(f'There is no note called "{name}".')
+
+    def write(self, name, text):
+        """Save safely: write a temporary file first, then swap it in.
+
+        If the computer crashes halfway, the old note is still there in one piece.
+        """
+        path = self.path_for(name)
+        temporary = path.with_suffix(".tmp")
+        try:
+            temporary.write_text(text, encoding="utf-8")
+            os.replace(temporary, path)               # one quick step, never half-done
+        except OSError:
+            temporary.unlink(missing_ok=True)         # don't leave a half-written file behind
+            raise
+
+    def create(self, name, text=""):
+        name = check_name(name)
+        if self.is_taken(name):
+            raise NoteError(f'There is already a note called "{name}".')
+        self.write(name, text)
+        return name
+
+    def rename(self, old, new):
+        new = check_name(new)
+        if new == old:
+            return new
+        if self.is_taken(new, ignore=old):           # "notes" -> "Notes" is fine
+            raise NoteError(f'There is already a note called "{new}".')
+        try:
+            os.replace(self.path_for(old), self.path_for(new))
+        except FileNotFoundError:                     # deleted outside the app
+            raise NoteError(f'There is no note called "{old}".')
+        return new
+
+    def delete(self, name):
+        try:
+            self.path_for(name).unlink()
+        except FileNotFoundError:
+            raise NoteError(f'There is no note called "{name}".')
+
+    def add_image(self, source):
+        """Copy a picture into the images folder. Returns the path to write in the
+        note, like "images/cat.png". A path inside the notes folder keeps working
+        if you move the whole folder to another computer."""
+        source = Path(source)
+        folder = self.folder / IMAGES
+        folder.mkdir(exist_ok=True)
+        stem = UNSAFE_IN_ADDRESS.sub("-", source.stem).strip("-") or "picture"
+        suffix = UNSAFE_IN_ADDRESS.sub("", source.suffix)     # "my cat (1).png" -> my-cat-1.png
+        target = folder / f"{stem}{suffix}"
+        number = 1
+        while target.exists():                    # cat.png, cat-2.png, cat-3.png ...
+            number += 1
+            target = folder / f"{stem}-{number}{suffix}"
+        shutil.copyfile(source, target)
+        return f"{IMAGES}/{target.name}"
+
+    def unique_name(self, base="Untitled"):
+        """Untitled, Untitled 2, Untitled 3, ... whichever is free first."""
+        name, number = base, 1
+        while self.is_taken(name):
+            number += 1
+            name = f"{base} {number}"
+        return name
+
+
+def check_name(name):
+    """Tidy a note name, or raise NoteError if it can't be a file name."""
+    name = " ".join(name.split())                     # trim and squash spaces
+    if not name:
+        raise NoteError("Give the note a name.")
+    if len(name) > MAX_NAME:
+        raise NoteError(f"Keep the name under {MAX_NAME} characters.")
+    bad = [c for c in BAD_CHARACTERS if c in name]
+    if bad or name.startswith("."):
+        raise NoteError(f"A note name can't contain {' '.join(BAD_CHARACTERS)} or start with a dot.")
+    return name

@@ -1,0 +1,37 @@
+import unittest
+
+from markdown_notes.markup.rich_text import Run, backlink_runs, to_runs
+
+
+class RichTextTest(unittest.TestCase):
+
+    def test_heading_and_paragraph(self):
+        self.assertEqual(to_runs("# Hi\n\nA **big** cat"), [
+            Run("Hi\n", ("h1",)),
+            Run("A ", ("p",)), Run("big", ("p", "bold")), Run(" cat", ("p",)),
+            Run("\n", ("p",)),
+        ])
+
+    def test_lines_of_a_paragraph_join_up(self):
+        self.assertEqual(to_runs("one\ntwo")[0], Run("one two", ("p",)))
+
+    def test_lists_get_markers(self):
+        runs = to_runs("1. eggs\n2. milk")
+        self.assertEqual([run.text for run in runs], ["1.  ", "eggs", "\n", "2.  ", "milk", "\n"])
+
+    def test_link_keeps_its_target(self):
+        runs = to_runs("[Python](https://python.org)")
+        self.assertEqual(runs[0], Run("Python", ("p", "link"), "https://python.org"))
+
+    def test_small_headings(self):
+        self.assertEqual(to_runs("##### tiny")[0].tags, ("h3",))
+
+    def test_linked_from_line(self):
+        runs = backlink_runs(["A", "B"])
+        self.assertEqual([run.text for run in runs], ["Linked from:  ", "A", ",  ", "B", "\n"])
+        self.assertEqual(runs[1].target, "note:A")
+        self.assertEqual(backlink_runs([]), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

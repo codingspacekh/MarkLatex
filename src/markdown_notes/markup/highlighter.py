@@ -1,0 +1,33 @@
+"""Finds the Markdown parts of a note, so the editor can colour them while you type.
+
+It doesn't colour anything itself: it returns (tag, start, end) for every match,
+and the editor view turns tags into colours. Each rule is a regular expression.
+"""
+import re
+
+from markdown_notes.markup.parser import TAG, WIKILINK
+
+M = re.MULTILINE
+
+# (tag name, pattern). Later rules are drawn on top of earlier ones.
+RULES = [
+    ("list", re.compile(r"^[ \t]*(?:[-*+]|\d+\.)(?= )", M)),       # "- " or "1. " at a line start
+    ("quote", re.compile(r"^>.*$", M)),
+    ("italic", re.compile(r"(?<![*\w])\*(?!\s)[^*\n]+?\*(?!\*)")),
+    ("bold", re.compile(r"\*\*(?!\s)[^*\n]+?\*\*")),
+    ("link", re.compile(r"!?\[[^\]\n]*\]\([^)\n]*\)")),          # links and ![pictures]
+    ("tag", re.compile(TAG)),                                       # #school
+    ("wikilink", re.compile(WIKILINK)),                             # [[Another note]]
+    ("code", re.compile(r"`[^`\n]+`")),
+    ("heading", re.compile(r"^#{1,6} .*$", M)),
+    ("codeblock", re.compile(r"^```.*?^```[ \t]*$", M | re.DOTALL)),  # last, so it wins
+]
+
+
+def find_spans(text):
+    """Every (tag, start, end) in the text, in the order of RULES."""
+    spans = []
+    for tag, pattern in RULES:
+        for match in pattern.finditer(text):
+            spans.append((tag, match.start(), match.end()))
+    return spans

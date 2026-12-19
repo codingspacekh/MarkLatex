@@ -1,0 +1,44 @@
+"""Things the user can change, kept in settings.json so they survive a restart."""
+import json
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+
+
+@dataclass
+class Settings:
+    notes_folder: str = ""             # "" means the default folder in config.py
+    autosave: bool = True              # save by itself a moment after you stop typing
+    show_preview: bool = True
+    appearance: str = "Dark"           # "Dark", "Light" or "System"
+    font_size: int = 15
+    pinned: list = field(default_factory=list)      # names of pinned notes
+
+    # Where load() found the file. It has no type annotation, so it is not a dataclass
+    # field: asdict() leaves it out and it is never written into the file itself.
+    path = None
+
+    @classmethod
+    def load(cls, path):
+        """Read the file. A missing or broken file just gives the defaults, and so
+        does any value of the wrong kind (like "font_size": "big")."""
+        settings = cls()
+        settings.path = Path(path)
+        try:
+            data = json.loads(settings.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):               # missing, unreadable, or not JSON
+            return settings
+        if not isinstance(data, dict):
+            return settings
+        for setting in fields(cls):                 # unknown keys (older or newer versions) are ignored
+            default = getattr(settings, setting.name)
+            value = data.get(setting.name)
+            if isinstance(value, type(default)):
+                setattr(settings, setting.name, value)
+        return settings
+
+    def save(self):
+        """Settings() made without load() have no file: they only live in memory."""
+        if self.path is None:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")

@@ -1,0 +1,34 @@
+import re
+from abc import ABC, abstractmethod
+from html import escape, unescape
+from pathlib import Path
+
+IMAGE_TAG = re.compile(r'<img alt="([^"]*)" src="([^"]+)" />')   # as html_renderer writes it
+
+
+class Exporter(ABC):
+    """What every exporter must have. ABC means you can't make a plain Exporter():
+    only a subclass that fills in export()."""
+
+    label = ""            # shown in the Save dialog, like "Web page"
+    extension = ""        # like ".html"
+
+    @abstractmethod
+    def export(self, title, text, notes_folder, path):
+        """Turn the note's Markdown text into a file at path."""
+
+    @staticmethod
+    def fix_image_paths(html, notes_folder, change):
+        """A note says src="images/cat.png". That only works next to the notes folder,
+        so change(full_path) decides what to write instead. If it gives back None,
+        the picture is left out and its alt text is shown in [brackets]."""
+        def replace(match):
+            alt, src = match[1], match[2]
+            if "://" in src:
+                return match[0]                          # a web address: leave it alone
+            # src is HTML here ("a&amp;b.png"): unescape it to get the real file name
+            new_src = change(Path(notes_folder) / unescape(src))
+            if new_src is None:
+                return f"[{alt}]"
+            return f'<img alt="{alt}" src="{escape(new_src)}" />'
+        return IMAGE_TAG.sub(replace, html)

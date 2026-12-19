@@ -1,0 +1,111 @@
+import customtkinter as ctk
+
+from markdown_notes.views import dialogs
+from markdown_notes.views.search_panel import SearchPanel
+from markdown_notes.views.theme import DROPDOWN, MUTED, QUIET, SELECTED, SIDEBAR
+
+
+class Sidebar(ctk.CTkFrame):
+    """The left side: the list of notes, or the search panel.
+    It tells the presenter when something is clicked."""
+
+    def __init__(self, parent):
+        super().__init__(parent, width=250, corner_radius=0, fg_color=SIDEBAR)
+        self.pack_propagate(False)                 # keep width=250, whatever is inside
+        self.presenter = None                     # set by the app, see app.py
+        self.buttons = {}
+
+        top = ctk.CTkFrame(self, fg_color="transparent")
+        top.pack(fill="x", padx=16, pady=(16, 2))
+        ctk.CTkLabel(top, text="Notes", font=ctk.CTkFont(size=20, weight="bold")).pack(side="left")
+        ctk.CTkButton(top, text="+ New", width=70, height=28,
+                      command=lambda: self.presenter.new_note()).pack(side="right")
+        self.count = ctk.CTkLabel(self, text="", anchor="w", text_color=MUTED)
+        self.count.pack(fill="x", padx=16)
+        self.mode = ctk.CTkSegmentedButton(self, values=["Notes", "Search"],
+                                           command=self.switch_mode)
+        self.mode.set("Notes")
+        self.mode.pack(fill="x", padx=10, pady=(6, 0))
+
+        # Two pages in the same place. Only one is packed at a time.
+        self.pages = ctk.CTkFrame(self, fg_color="transparent")
+        self.pages.pack(fill="both", expand=True, pady=4)
+        self.notes_page = ctk.CTkFrame(self.pages, fg_color="transparent")
+        self.tag_labels = {}                       # "#school (2)" -> "school"
+        self.tag_menu = ctk.CTkOptionMenu(self.notes_page, values=["All notes"], height=28,
+                                          **DROPDOWN, command=self.on_tag_menu)
+        self.tag_menu.pack(fill="x", padx=10, pady=(4, 0))
+        self.list = ctk.CTkScrollableFrame(self.notes_page, fg_color="transparent")
+        self.list.pack(fill="both", expand=True, padx=6, pady=4)
+        self.search = SearchPanel(self.pages)
+        self.switch_mode("Notes")
+
+        actions = ctk.CTkFrame(self.notes_page, fg_color="transparent")
+        actions.pack(fill="x", padx=10)
+        ctk.CTkButton(actions, text="★ Pin", width=70, height=28, fg_color="gray35",
+                      command=lambda: self.presenter.toggle_pin()).pack(side="left", padx=2)
+        ctk.CTkButton(actions, text="Rename", width=74, height=28, fg_color="gray35",
+                      command=lambda: self.presenter.rename_note()).pack(side="left", padx=2)
+        ctk.CTkButton(actions, text="Delete", width=70, height=28, fg_color="#b03a3a",
+                      hover_color="#8a2c2c",
+                      command=lambda: self.presenter.delete_note()).pack(side="right", padx=2)
+        self.folder = ctk.CTkButton(self.notes_page, text="", height=28, **QUIET,
+                                    command=lambda: self.presenter.change_folder())
+        self.folder.pack(fill="x", padx=10, pady=(6, 12))
+
+    def switch_mode(self, mode):
+        self.mode.set(mode)
+        for page in (self.notes_page, self.search):
+            page.pack_forget()
+        if mode == "Notes":
+            self.notes_page.pack(fill="both", expand=True)
+        else:
+            self.search.pack(fill="both", expand=True)
+            self.search.focus_entry()
+
+    def show_search(self):
+        """Ctrl+F"""
+        self.switch_mode("Search")
+
+    # ---------- called by the presenter: showing things ----------
+    def show_folder(self, name):
+        self.folder.configure(text=f"Folder: {name}  (change)")
+
+    def on_tag_menu(self, label):
+        self.presenter.tag_chosen(self.tag_labels.get(label))   # None for "All notes"
+
+    def show_tags(self, tag_counts, selected):
+        self.tag_labels = {f"#{tag}  ({count})": tag for tag, count in tag_counts}
+        self.tag_menu.configure(values=["All notes", *self.tag_labels])
+        label = next((label for label, tag in self.tag_labels.items() if tag == selected),
+                     "All notes")
+        self.tag_menu.set(label)
+
+    def show_notes(self, notes, pinned=()):
+        for widget in self.list.winfo_children():
+            widget.destroy()
+        self.buttons = {}
+        for note in notes:
+            label = f"★  {note.name}" if note.name in pinned else note.name
+            button = ctk.CTkButton(self.list, text=label, height=34, **QUIET,
+                                   command=lambda name=note.name: self.presenter.open(name))
+            button.pack(fill="x", pady=1)
+            self.buttons[note.name] = button
+        self.count.configure(text=f"{len(notes)} note{'' if len(notes) == 1 else 's'}")
+
+    def select(self, name):
+        for note_name, button in self.buttons.items():
+            button.configure(fg_color=SELECTED if note_name == name else "transparent")
+
+    # ---------- called by the presenter: asking the user ----------
+    def ask_name(self, title, initial):
+        return dialogs.ask_text(self.winfo_toplevel(), title, "Note name:", initial)
+
+    def confirm(self, question):
+        return dialogs.confirm(self.winfo_toplevel(), question)
+
+    def show_error(self, message):
+        dialogs.show_error(self.winfo_toplevel(), message)
+
+    def ask_folder(self):
+        return dialogs.ask_folder(self.winfo_toplevel())
