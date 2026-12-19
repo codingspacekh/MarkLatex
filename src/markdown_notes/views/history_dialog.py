@@ -1,5 +1,6 @@
 import customtkinter as ctk
 
+from markdown_notes.views.icon import set_dialog_icon
 from markdown_notes.views.theme import MONO, QUIET, SELECTED
 
 
@@ -11,6 +12,7 @@ class HistoryDialog(ctk.CTkToplevel):
         self.title(f"History of {name}")
         self.geometry("760x480")
         self.transient(parent)
+        set_dialog_icon(self)
         self.presenter = presenter
         self.chosen = None
         self.grid_columnconfigure(1, weight=1)

@@ -6,6 +6,7 @@ from markdown_notes.config import APP_NAME, MIN_SIZE, WINDOW_SIZE
 from markdown_notes.views import dialogs
 from markdown_notes.views.editor import Editor
 from markdown_notes.views.history_dialog import HistoryDialog
+from markdown_notes.views.icon import set_app_icon
 from markdown_notes.views.preview import Preview
 from markdown_notes.views.repaint import one_repaint
 from markdown_notes.views.settings_dialog import SettingsDialog
@@ -26,6 +27,7 @@ class MainWindow(ctk.CTk):
         self.title(APP_NAME)
         self.geometry(WINDOW_SIZE)
         self.minsize(*MIN_SIZE)
+        set_app_icon(self)
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(2, weight=1)
 

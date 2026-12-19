@@ -33,6 +33,10 @@ All three run on Windows, macOS and Linux for every push (see .github/workflows/
         app.py              builds the models, views and presenters and connects them
         config.py           fixed settings: names, sizes, folders
         models/             data and rules, no widgets: notes on disk
+        markup/             reading Markdown: the parser, highlighting, formatting commands
+        exporters/          saving a note as a web page, a PDF or a .md file
         views/              CustomTkinter widgets, no rules
         presenters/         the middle: react to the views, use the models, update the views
+        assets/             the app icon
     tests/                  unittest checks
+    tools/make_icon.py      draws the app icon: run it again after changing the drawing

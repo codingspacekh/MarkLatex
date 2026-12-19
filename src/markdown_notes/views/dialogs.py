@@ -4,6 +4,8 @@ from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
+from markdown_notes.views.icon import set_dialog_icon
+
 
 class TextDialog(ctk.CTkToplevel):
     """Asks for one line of text. answer is None if the user pressed Cancel."""
@@ -13,6 +15,7 @@ class TextDialog(ctk.CTkToplevel):
         self.title(title)
         self.resizable(False, False)
         self.transient(parent)                  # stay on top of the main window
+        set_dialog_icon(self)
         self.answer = None
 
         ctk.CTkLabel(self, text=label, anchor="w").pack(fill="x", padx=20, pady=(18, 4))

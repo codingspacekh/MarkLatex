@@ -27,6 +27,9 @@ markdown-notes = "markdown_notes.__main__:main"    # a command that starts the a
 [tool.setuptools.packages.find]
 where = ["src"]                                     # the code lives in src/
 
+[tool.setuptools.package-data]
+markdown_notes = ["assets/*.png", "assets/*.ico"]   # the app icon, installed with the code
+
 [tool.ruff]                                         # the linter: ruff check .
 line-length = 110
 src = ["src", "tests"]

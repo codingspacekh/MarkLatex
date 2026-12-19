@@ -1,6 +1,7 @@
 import customtkinter as ctk
 
 from markdown_notes.models.settings import APPEARANCES, MAX_FONT_SIZE, MIN_FONT_SIZE
+from markdown_notes.views.icon import set_dialog_icon
 
 
 class SettingsDialog(ctk.CTkToplevel):
@@ -11,6 +12,7 @@ class SettingsDialog(ctk.CTkToplevel):
         self.title("Settings")
         self.resizable(False, False)
         self.transient(parent)
+        set_dialog_icon(self)
 
         ctk.CTkLabel(self, text="Appearance", anchor="w").pack(fill="x", padx=20, pady=(18, 4))
         mode = ctk.CTkSegmentedButton(self, values=list(APPEARANCES),
