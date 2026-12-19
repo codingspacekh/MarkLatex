@@ -1,0 +1,107 @@
+"""Headers and footers: the words, page numbers, rules, bands and logo in
+every page's margins (header:, footer:, logo: ...)."""
+from dataclasses import dataclass
+from pathlib import Path
+
+from fpdf import FPDF, FPDFException
+
+from markdown_notes.exporters.pdf.fonts import fonts
+from markdown_notes.exporters.pdf.page import NotesPDF
+from markdown_notes.exporters.pdf.style import MUTED, RULE_COLOR, TEXT_COLOR, rgb
+from markdown_notes.exporters.pdf.words import Words
+from markdown_notes.markup.alerts import badge_colors
+from markdown_notes.markup.front_matter import (
+    has_margins,
+    logo_path,
+    margin_look,
+    margin_text,
+    three_parts,
+)
+
+# A header and a footer go in the page's margins, in small grey letters, with a thin line.
+TOP_WITH_HEADER = 21.0                                     # mm above the text, with a header
+
+
+HEADER_SIZE = 8.5                                          # points
+
+
+LOGO_HEIGHT = 7.0                                          # mm
+
+
+@dataclass
+class Margin:
+    """Where a header or footer goes on the page (mm from the top), and how it looks."""
+    which: str                                             # "header" or "footer"
+    top: float                                             # its words' top
+    rule: float                                            # its line
+    away: float                                            # which way a second line goes: +1 or -1
+    band: tuple[float, float]                              # a band's top and bottom
+
+
+def margins(pdf: FPDF) -> list[Margin]:
+    return [Margin("header", 10.0, 15.5, 1, (7.5, 15.5)),
+            Margin("footer", pdf.h - 13.8, pdf.h - 15.5, -1, (pdf.h - 15.5, pdf.h - 7.5))]
+
+
+def headers_and_footers(pdf: FPDF, settings: dict[str, str], values: dict[str, str],
+                        notes_folder: str | Path = ".") -> None:
+    """Write the header and footer on every page, once the pages are all there, so
+    {pages} is known. Each is "left | centre | right", with **bold** and $maths$;
+    {page}, {pages}, {title}, {date}, and any other setting of the note, are filled
+    in. The other settings are in front_matter.py: first-header, page-start ..."""
+    if not has_margins(settings):
+        return
+    pdf.set_auto_page_break(False)                         # writing in the margins is fine here
+    if isinstance(pdf, NotesPDF):                          # across the page, not one column
+        pdf.set_left_margin(pdf.page_left)
+        pdf.set_right_margin(pdf.page_right)
+    logo = logo_path(settings, notes_folder)
+    pages = pdf.pages_count
+    for page in range(1, pages + 1):
+        pdf.page = page
+        pdf.font_family = ""                               # fpdf2 thinks the font and colours are
+        pdf.fill_color = pdf.draw_color = pdf.text_color = None   # set: they are on the last page,
+        pdf.set_font(fonts(pdf).text, "", HEADER_SIZE)     # not this one
+        for margin in margins(pdf):
+            text = margin_text(settings, margin.which, page, pages, values)
+            hidden = page == 1 and "first-header" in settings and not text   # (first-header: with
+            pictured = logo if margin.which == "header" and not hidden else None   # nothing: no logo)
+            if text or pictured:                           # a logo alone makes a header too
+                margin_line(pdf, text, margin, settings, pictured)
+    pdf.set_draw_color(0)
+    pdf.set_text_color(*TEXT_COLOR)
+
+
+def margin_line(pdf: FPDF, line: str, margin: Margin, settings: dict[str, str], logo: Path | None) -> None:
+    """One header or footer: its band, its words in three parts, its line(s), its logo."""
+    look = margin_look(settings, margin.which)
+    colour, band = look.colour, look.band
+    strong, pale = badge_colors(band or colour) if (band or colour) else ("", "")
+    words_colour = rgb(strong) if strong else MUTED
+    left, right = pdf.l_margin, pdf.w - pdf.r_margin
+    if band:                                               # a pale band behind it
+        pdf.set_fill_color(*rgb(pale))
+        pdf.rect(left, margin.band[0], right - left, margin.band[1] - margin.band[0], style="F")
+    if logo is not None:                                   # the picture, then the words after it
+        try:
+            shown = pdf.image(str(logo), x=left + (1.5 if band else 0), y=margin.top - 2.2, h=LOGO_HEIGHT)
+            left += shown.rendered_width + 2.5
+        except (OSError, ValueError, FPDFException):        # not a picture fpdf2 can read: left out
+            pass
+    inset = 2.0 if band else 0.0                           # (in a band: not at its very edge)
+    words = Words(pdf, HEADER_SIZE, gap=0)
+    for text, align in zip(three_parts(line), "LCR", strict=True):
+        if not text:
+            continue
+        pieces = words.pieces(text, color=words_colour)
+        width = words.width(pieces)
+        x = {"L": left + inset, "C": (pdf.l_margin + right - width) / 2, "R": right - inset - width}[align]
+        words.draw_line(pieces, x, margin.top)
+    rule = look.rule
+    if rule == "none":
+        return
+    pdf.set_draw_color(*(rgb(strong) if strong else RULE_COLOR))
+    pdf.set_line_width(0.2 if rule != "thick" else 0.5)
+    pdf.line(pdf.l_margin, margin.rule, right, margin.rule)
+    if rule == "double":                                   # a second line, a little away
+        pdf.line(pdf.l_margin, margin.rule + 0.8 * margin.away, right, margin.rule + 0.8 * margin.away)

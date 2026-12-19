@@ -6,7 +6,8 @@ from pathlib import Path
 
 from markdown_notes.exporters import EXPORTERS
 from markdown_notes.exporters.html_exporter import css_content
-from markdown_notes.exporters.pdf_exporter import NotesPDF, beside_side, bold_words, flows_beside, page_breaks
+from markdown_notes.exporters.pdf.blocks import beside_side, bold_words, flows_beside
+from markdown_notes.exporters.pdf.page import NotesPDF, page_breaks
 from markdown_notes.markup.front_matter import (
     fill_in,
     margin_text,

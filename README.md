@@ -500,11 +500,18 @@ All three run on Windows, macOS and Linux for every push (see .github/workflows/
         __main__.py         python -m markdown_notes starts here
         app.py              builds the models, views and presenters and connects them
         config.py           fixed settings: names, sizes, folders
+        assets.py           where the app's own files are: fonts, the Khmer word list
         models/             data and rules, no widgets: notes on disk
         markup/             reading Markdown: the parser, highlighting, formatting commands
-        exporters/          saving a note as a web page, a PDF or a .md file
+            note.py         a note read once (its settings, blocks, fonts) for every export
+        exporters/          saving a note as a web page, a PDF, a .tex or a .md file
+            base.py         what every exporter does: read the note, then write() it
+            pdf/            the PDF, in parts: style, fonts, page, words, tables,
+                            margins, blocks, exporter (each uses only the ones before)
         views/              CustomTkinter widgets, no rules
         presenters/         the middle: react to the views, use the models, update the views
-        assets/             the app icon
+            ports.py        what the presenters need from each view (checked by a test)
+            later.py        "wait for a pause in typing", for the preview, search, autosave
+        assets/             the app icon, fonts and word list
     tests/                  unittest checks
     tools/make_icon.py      draws the app icon: run it again after changing the drawing

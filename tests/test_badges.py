@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from markdown_notes.exporters import EXPORTERS
-from markdown_notes.exporters.pdf_exporter import bold_words
+from markdown_notes.exporters.pdf.blocks import bold_words
 from markdown_notes.markup.html_renderer import to_html
 from markdown_notes.markup.parser import Span, parse, parse_inline
 from markdown_notes.markup.rich_text import Table, to_runs

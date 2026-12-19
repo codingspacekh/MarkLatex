@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 
 from markdown_notes.exporters import EXPORTERS
-from markdown_notes.exporters.pdf_exporter import NotesPDF, Piece, Words, layout
+from markdown_notes.exporters.pdf.page import NotesPDF, layout
+from markdown_notes.exporters.pdf.words import Piece, Words
 from markdown_notes.markup import plot
 from markdown_notes.markup.formula import mathtext_latex
 from markdown_notes.markup.html_renderer import to_html

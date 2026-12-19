@@ -6,7 +6,8 @@ from PIL import Image
 
 from markdown_notes.exporters import EXPORTERS
 from markdown_notes.exporters.base import Exporter
-from markdown_notes.exporters.pdf_exporter import TableWriter, drawn_here
+from markdown_notes.exporters.pdf.blocks import drawn_here
+from markdown_notes.exporters.pdf.tables import TableWriter
 from markdown_notes.markup.parser import parse
 from markdown_notes.models.note_store import NoteStore
 from markdown_notes.models.workspace import Workspace
@@ -103,7 +104,9 @@ class ExporterTest(unittest.TestCase):
     def test_a_letter_the_font_lacks_comes_from_the_fallback(self):
         from fpdf import FPDF
 
-        from markdown_notes.exporters.pdf_exporter import NotesPDF, Words, load_fonts
+        from markdown_notes.exporters.pdf.fonts import load_fonts
+        from markdown_notes.exporters.pdf.page import NotesPDF
+        from markdown_notes.exporters.pdf.words import Words
         pdf = NotesPDF()
         pdf.typefaces = load_fonts(pdf)
         if not pdf.typefaces.fallback:
@@ -114,7 +117,7 @@ class ExporterTest(unittest.TestCase):
         self.assertIsInstance(pdf, FPDF)
 
     def test_safe_keeps_what_the_fonts_have(self):
-        from markdown_notes.exporters.pdf_exporter import safe
+        from markdown_notes.exporters.pdf.fonts import safe
         self.assertEqual(safe("Erdős–Szekeres ≤ é"), "Erdos\x96Szekeres ? \xe9")
 
     def test_pdf_keeps_dashes_and_curly_quotes(self):

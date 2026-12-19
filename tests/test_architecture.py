@@ -50,6 +50,26 @@ class ArchitectureTest(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "")
 
 
+class LayersTest(unittest.TestCase):
+    """The PDF package's parts each use only the ones before them, so a part can
+    be read (and changed) knowing only what comes before it, and no import goes
+    round in a circle."""
+    PDF_PARTS = ["style", "fonts", "page", "words", "tables", "margins", "blocks", "exporter"]
+
+    def test_pdf_parts_use_only_earlier_ones(self):
+        import ast
+        folder = Path(markdown_notes.__file__).parent / "exporters" / "pdf"
+        self.assertEqual(sorted(self.PDF_PARTS + ["__init__"]), sorted(p.stem for p in folder.glob("*.py")))
+        for number, part in enumerate(self.PDF_PARTS):
+            tree = ast.parse((folder / f"{part}.py").read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                module = node.module or "" if isinstance(node, ast.ImportFrom) else ""
+                if module.startswith("markdown_notes.exporters.pdf."):
+                    used = module.rsplit(".", 1)[1]
+                    with self.subTest(part=part, uses=used):
+                        self.assertLess(self.PDF_PARTS.index(used), number)
+
+
 class PortsTest(unittest.TestCase):
     """presenters/ports.py lists what each view must do. The real view and the test's
     fake must both do all of it, or a presenter tested with the fake would break in
