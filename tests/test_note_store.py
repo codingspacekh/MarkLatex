@@ -2,6 +2,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from markdown_notes.models.note_store import NoteError, NoteStore, check_name
 from markdown_notes.models.starter_notes import create_starter_notes
@@ -78,6 +79,17 @@ class NoteStoreTest(unittest.TestCase):
         with self.assertRaises(OSError):
             self.store.use_folder(blocker / "notes")
         self.assertEqual(self.store.folder, self.folder)
+
+    def test_a_note_changed_by_another_program_is_read_again(self):
+        self.store.write("Plan", "first")
+        self.assertEqual(self.store.read("Plan"), "first")
+        (self.folder / "Plan.md").write_text("changed outside the app", encoding="utf-8")
+        self.assertEqual(self.store.read("Plan"), "changed outside the app")
+
+    def test_an_unchanged_note_is_not_read_again(self):
+        self.store.write("Plan", "first")
+        with mock.patch.object(Path, "read_text", side_effect=AssertionError("read again")):
+            self.assertEqual(self.store.read("Plan"), "first")       # from the cache
 
 
 if __name__ == "__main__":

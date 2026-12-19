@@ -32,6 +32,9 @@ class NoteInfo:
 
 class NoteStore:
     def __init__(self, folder):
+        # path -> (stamp, text). The sidebar, search and backlinks read every note, often:
+        # this way a file is only read again after it changes, by this app or another one.
+        self._texts = {}
         self.use_folder(folder)
 
     def use_folder(self, folder):
@@ -40,6 +43,7 @@ class NoteStore:
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         self.folder = folder
+        self._texts.clear()
 
     def path_for(self, name):
         return self.folder / f"{name}{EXTENSION}"
@@ -70,8 +74,15 @@ class NoteStore:
     def read(self, name):
         """The note's text. Anything that goes wrong becomes a NoteError, so one bad
         file can't stop the sidebar, search or backlinks from reading all the others."""
+        path = self.path_for(name)
         try:
-            return self.path_for(name).read_text(encoding="utf-8")
+            stamp = file_stamp(path)
+            cached = self._texts.get(path)
+            if cached is not None and cached[0] == stamp:
+                return cached[1]                      # not changed since we last read it
+            text = path.read_text(encoding="utf-8")
+            self._texts[path] = (stamp, text)
+            return text
         except FileNotFoundError:
             raise NoteError(f'There is no note called "{name}".') from None
         except UnicodeDecodeError:
@@ -94,6 +105,7 @@ class NoteStore:
         except OSError:
             temporary.unlink(missing_ok=True)         # don't leave a half-written file behind
             raise
+        self._texts[path] = (file_stamp(path), text)
 
     def create(self, name, text=""):
         name = check_name(name)
@@ -112,9 +124,11 @@ class NoteStore:
             os.replace(self.path_for(old), self.path_for(new))
         except FileNotFoundError:                     # deleted outside the app
             raise NoteError(f'There is no note called "{old}".') from None
+        self._texts.pop(self.path_for(old), None)
         return new
 
     def delete(self, name):
+        self._texts.pop(self.path_for(name), None)
         try:
             self.path_for(name).unlink()
         except FileNotFoundError:
@@ -144,6 +158,13 @@ class NoteStore:
             number += 1
             name = f"{base} {number}"
         return name
+
+
+def file_stamp(path):
+    """Changes whenever the file does. ctime also changes when only its permissions do
+    (on Windows it is the time the file was made, so there mtime and size do the work)."""
+    stat = path.stat()
+    return stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size
 
 
 def check_name(name):

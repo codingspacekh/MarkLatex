@@ -6,6 +6,7 @@
 """
 import re
 from collections import defaultdict
+from functools import lru_cache
 
 from markdown_notes.markup import parser
 from markdown_notes.models.note_store import NoteError
@@ -24,6 +25,13 @@ def links_in(text):
     return [name.strip() for name in WIKILINK.findall(text)]
 
 
+@lru_cache(maxsize=10_000)
+def tags_and_links(text):
+    """Both at once, remembered for each text: the index is built again after every
+    save, but only the notes that changed need looking through again."""
+    return frozenset(tags_in(text)), tuple(links_in(text))
+
+
 def current_texts(store, workspace):
     """(name, text) for every note. An open tab may have newer text than its file,
     so we use the tab's text for those."""
@@ -35,7 +43,7 @@ def current_texts(store, workspace):
             try:
                 yield info.name, store.read(info.name)
             except NoteError:
-                continue                            # deleted while we were looking
+                continue                            # deleted while we looked, or unreadable
 
 
 class NoteIndex:
@@ -45,9 +53,10 @@ class NoteIndex:
         self.tags = defaultdict(set)                 # tag -> names of notes with it
         self.links_to = defaultdict(set)             # name -> names of notes linking to it
         for name, text in notes:
-            for tag in tags_in(text):
+            tags, links = tags_and_links(text)
+            for tag in tags:
                 self.tags[tag].add(name)
-            for target in links_in(text):
+            for target in links:
                 self.links_to[target.casefold()].add(name)
 
     def tag_counts(self):
