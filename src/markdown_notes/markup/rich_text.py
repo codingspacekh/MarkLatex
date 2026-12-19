@@ -8,11 +8,13 @@ names of the styles (tags) it should be drawn with.
 The preview view only has to insert the runs. All the deciding happens here,
 in plain Python, so it can be tested without a window.
 """
+import dataclasses
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from markdown_notes.markup.alerts import heading_look
+from markdown_notes.markup.numbering import list_marker
 from markdown_notes.markup.parser import Block, parse, parse_inline
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
@@ -157,7 +159,9 @@ def retag(run: Run | Table, names: dict[str, str]) -> Run | Table:
 def block_runs(blocks: list[Block]) -> list[Run | Table]:
     runs: list[Run | Table] = []
     for block in blocks:
-        if block.kind == "heading":
+        if block.small:                                  # ::: small: small grey words
+            runs += [small(run) for run in block_runs([dataclasses.replace(block, small=False)])]
+        elif block.kind == "heading":
             tag = f"h{min(block.level, 3)}"              # h4, h5, h6 look like h3
             look = heading_look(block.style)            # ## Lesson {.band}, ## Answer {.center} ...
             looks: tuple[str, ...] = ()
@@ -193,7 +197,7 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             runs.append(Run("- - -   new page   - - -\n", ("rule",)))
         elif block.kind in ("list", "numbered"):
             for number, item in enumerate(block.items, start=1):
-                marker = "•  " if block.kind == "list" else f"{number}.  "
+                marker = "•  " if block.kind == "list" else f"{list_marker(block, number)}  "
                 runs.append(Run(marker, ("li", "marker")))
                 runs += inline_runs(item, "li")
                 runs.append(Run("\n", ("li",)))
@@ -208,6 +212,15 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
 
 BULLETS = ["•  ", "◦  ", "▪  "]                         # one for each level of a list
 DEEPEST = 4
+
+
+def small(run: Run | Table) -> Run | Table:
+    """A run inside ::: small. Its bold and italic get small ones of their own, or
+    they would make it full size again."""
+    if isinstance(run, Table):
+        return run
+    tags = tuple({"bold": "small_bold", "italic": "small_italic"}.get(tag, tag) for tag in run.tags)
+    return Run(run.text, (*tags, "small"), run.target)
 
 
 def deeper(run: Run | Table) -> Run | Table:

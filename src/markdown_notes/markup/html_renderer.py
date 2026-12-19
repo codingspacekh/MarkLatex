@@ -3,10 +3,12 @@
 Try it from the project folder:   python -m markdown_notes.markup.html_renderer
 """
 import base64
+import dataclasses
 from html import escape
 from urllib.parse import quote
 
 from markdown_notes.markup import plot
+from markdown_notes.markup.numbering import CSS_KINDS, style_parts
 from markdown_notes.markup.parser import Block, parse, parse_inline
 
 
@@ -64,6 +66,8 @@ def grid_html(block: Block) -> str:
 
 
 def block_html(block: Block) -> str:
+    if block.small:                                       # ::: small: in a <div class="small">
+        return f'<div class="small">{block_html(dataclasses.replace(block, small=False))}</div>'
     if block.kind == "heading":                           # ## Lesson {.band}: class="band"
         classes = f' class="{escape(block.style)}"' if block.style else ""
         return f"<h{block.level}{classes}>{inline_html(block.text)}</h{block.level}>"
@@ -97,8 +101,19 @@ def block_html(block: Block) -> str:
         tag = "ul" if block.kind == "list" else "ol"
         items = "\n".join(f"<li>{inline_html(item)}{nested_html(block.nested.get(number, []))}</li>"
                           for number, item in enumerate(block.items))
-        return f"<{tag}>\n{items}\n</{tag}>"
+        return f"<{tag}{list_attributes(block)}>\n{items}\n</{tag}>"
     return f"<p>{inline_html(block.text)}</p>"
+
+
+def list_attributes(block: Block) -> str:
+    """<ol type="I" start="3">: HTML knows 1 A a I i. The two Khmer kinds, and a) b) with
+    a bracket, are classes the HTML exporter's page has CSS for: "khmer-letters bracket"."""
+    kind, bracket = style_parts(block.style)
+    attributes = f' start="{block.start}"' if block.start != 1 else ""
+    if kind in ("A", "a", "I", "i"):
+        attributes = f' type="{kind}"' + attributes
+    classes = [CSS_KINDS[kind]] * (kind in ("១", "ក")) + ["bracket"] * bracket
+    return (f' class="{" ".join(classes)}"' if classes else "") + attributes
 
 
 def nested_html(blocks: list[Block]) -> str:

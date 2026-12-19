@@ -7,7 +7,13 @@ from pathlib import Path
 from markdown_notes.exporters import EXPORTERS
 from markdown_notes.exporters.html_exporter import css_content
 from markdown_notes.exporters.pdf_exporter import NotesPDF, beside_side, bold_words, flows_beside, page_breaks
-from markdown_notes.markup.front_matter import fill_in, split_front_matter, three_parts
+from markdown_notes.markup.front_matter import (
+    fill_in,
+    margin_text,
+    page_number,
+    split_front_matter,
+    three_parts,
+)
 from markdown_notes.markup.highlighter import find_spans
 from markdown_notes.markup.parser import parse
 from markdown_notes.markup.rich_text import to_runs
@@ -108,6 +114,22 @@ class PagesInThePdfTest(unittest.TestCase):
             self.assertIn(f"Page {number} of 2", text)
         self.assertEqual(self.title, "Maths: week 1")
 
+    def test_first_page_page_start_and_khmer_digits(self):
+        settings = ("---\nfirst-header: **Front page**\nheader: Inside\nfooter: Page {page} of {pages}\n"
+                    "page-start: 2\nheader-band: red\nheader-rule: double\n---\n")
+        pages = self.export(settings + "One\n\n\\newpage\n\nTwo")
+        self.assertIn("Front page", pages[0])
+        self.assertNotIn("**", pages[0])                   # bold, not its stars
+        self.assertNotIn("Inside", pages[0])
+        self.assertIn("Inside", pages[1])
+        self.assertIn("Page 3 of 3", pages[1])
+        khmer = self.export(settings.replace("page-start: 2", "page-digits: khmer") + "One")
+        self.assertRegex(khmer[0], r"Page ១\s*of ១")       # (a reader may not see the gap after ១)
+
+    def test_a_small_note(self):
+        pages = self.export("Words\n\n::: small\nA note under it\n:::")
+        self.assertIn("A note under it", pages[0])
+
     def test_a_long_table_repeats_its_header(self):
         table = "| Name | Score |\n|---|---|\n" + "".join(f"| row{n} | {n} |\n" for n in range(90))
         pages = self.export(table)
@@ -144,6 +166,29 @@ class PagesOnTheWebPageTest(unittest.TestCase):
         self.assertIn('@bottom-center { content: "Page " counter(page) " of " counter(pages);', page)
         self.assertIn('<div class="page-break"></div>', page)
         self.assertNotIn("header:", page)
+
+    def test_first_page_colours_and_khmer_digits(self):
+        from markdown_notes.exporters.html_exporter import page_css
+        css = page_css({"header": "**Inside**", "first-header": "", "footer": "{page}",
+                        "page-digits": "khmer", "footer-color": "red"}, {})
+        self.assertIn('@top-center { content: "Inside";', css)          # without its stars
+        self.assertIn("@top-center { content: none;", css.split("@page :first")[1])
+        self.assertIn("counter(page, khmer)", css)
+        self.assertIn("color: #d1242f", css)
+
+
+class MarginSettingsTest(unittest.TestCase):
+
+    def test_page_numbers(self):
+        self.assertEqual(page_number({}, 3), "3")
+        self.assertEqual(page_number({"page-start": "2"}, 3), "4")
+        self.assertEqual(page_number({"page-digits": "khmer", "page-start": "10"}, 3), "១២")
+
+    def test_the_first_page_has_its_own(self):
+        settings = {"header": "Inside {page}", "first-header": ""}
+        self.assertEqual(margin_text(settings, "header", 1, 2, {}), "")
+        self.assertEqual(margin_text(settings, "header", 2, 2, {}), "Inside 2")
+        self.assertEqual(margin_text({"header": "A"}, "header", 1, 1, {}), "A")
 
 
 if __name__ == "__main__":

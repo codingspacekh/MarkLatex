@@ -6,13 +6,14 @@ and the editor view turns tags into colours. Each rule is a regular expression.
 import re
 
 from markdown_notes.markup.front_matter import FRONT_MATTER
+from markdown_notes.markup.numbering import MARKER
 from markdown_notes.markup.parser import MATH, PAGE_BREAK, PAREN_MATH, TAG, WIKILINK
 
 M = re.MULTILINE
 
 # (tag name, pattern). Later rules are drawn on top of earlier ones.
 RULES = [
-    ("list", re.compile(r"^[ \t]*(?:[-*+]|\d+\.)(?= )", M)),       # "- " or "1. " at a line start
+    ("list", re.compile(rf"^[ \t]*(?:[-*+]|(?:{MARKER})[.)])(?= )", M)),   # "- ", "1. ", "b) ", "IV. " ...
     ("quote", re.compile(r"^>.*$", M)),
     ("italic", re.compile(r"(?<![*\w])\*(?!\s)[^*\n]+?\*(?!\*)")),
     ("bold", re.compile(r"\*\*(?!\s)[^*\n]+?\*\*")),

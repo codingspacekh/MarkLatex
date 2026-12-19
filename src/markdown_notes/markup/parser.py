@@ -5,16 +5,17 @@ these, so the reading is done in one place only.
 It understands a useful part of Markdown, not all of it: for example, you can't
 put bold text inside a link. Day 56 compares it with the real markdown library.
 """
+import dataclasses
 import re
 from dataclasses import dataclass, field
 
 from markdown_notes.markup.front_matter import split_front_matter
+from markdown_notes.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
 
 # "# Title #" may end with closing marks, but only after a space: "# Learn C#" keeps its "#".
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
 RULE = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")          # ---  or  ***  or  ___
 BULLET = re.compile(r"^\s*[-*+]\s+(.*)$")
-NUMBERED = re.compile(r"^\s*\d+[.)]\s+(.*)$")
 FENCE = "```"
 PAGE_BREAK = re.compile(r"^[ \t]*\\(?:newpage|pagebreak|clearpage)[ \t]*$")   # \newpage: a new page
 # A formula on its own lines starts with one of these and ends with its partner.
@@ -78,8 +79,11 @@ class Block:
     blocks: list["Block"] = field(default_factory=list)   # for quote: the blocks inside it
     alert: str = ""             # for quote: "note", "tip", "important", "warning", "caution" or ""
     title: str = ""             # for an alert: the words at its top, like "Tip"
-    style: str = ""             # for a heading: its classes, like "band blue" (## Lesson {.band .blue})
+    style: str = ""             # for a heading: its classes, like "band blue" (## Lesson {.band .blue});
+                                # for a numbered list, its kind of number: I A a i ក ១ ("" for 1 2 3)
+    start: int = 1              # for a numbered list: its first number (II. starts at 2)
     plain: bool = False         # for a table: no header and no lines (a ::: grid)
+    small: bool = False         # inside ::: small: small grey words, like a note under a figure
 
 
 @dataclass
@@ -99,7 +103,7 @@ def starts_block(line: str) -> bool:
     return bool(line.startswith((FENCE, ">", ":::"))
                 or line.strip().startswith(tuple(opening for opening, _ in MATH_FENCES))
                 or HEADING.match(line) or RULE.match(line) or PAGE_BREAK.match(line)
-                or BULLET.match(line) or NUMBERED.match(line))
+                or BULLET.match(line) or interrupts(line))
 
 
 def split_row(line: str) -> list[str]:
@@ -214,8 +218,10 @@ def parse_quote(lines: list[str]) -> Block:
 def parse_div(name: str, count: str, text: str) -> list[Block]:
     """::: grid (or ::: grid 3): the items of the list inside, in columns, as a
     table with no header or lines. Without a count, as many columns as fit. Any
-    other ::: just holds its blocks."""
+    other ::: just holds its blocks; ::: small makes them small and grey."""
     inside = parse_blocks(text)
+    if name in ("small", "note"):
+        return [dataclasses.replace(block, small=True) for block in inside]
     items = [item for block in inside if block.kind in ("list", "numbered") for item in block.items]
     if name != "grid" or not items:
         return inside
@@ -258,6 +264,9 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
     """
     base = indent(lines[i])
     pattern = BULLET if BULLET.match(lines[i]) else NUMBERED
+    style, start, bracket = "", 1, ""
+    if first := NUMBERED.match(lines[i]):                     # I. II. ..., ក. ខ. ...: see numbering.py
+        (style, start), bracket = style_and_number(first[1]), first[2].replace(".", "")
     items: list[str] = []
     nested: dict[int, list[Block]] = {}
     while i < len(lines) and lines[i].strip():
@@ -272,12 +281,16 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
                 items[-1] += "\n" + under.pop(0).text         # more words for the item
             if under:
                 nested.setdefault(len(items) - 1, []).extend(under)
-        elif match := pattern.match(lines[i]):
-            items.append(match[1])
+        elif (match := pattern.match(lines[i])) and (pattern is BULLET
+                                                     or style_and_number(match[1], style)[0] == style):
+            items.append(match[match.re.groups])            # its words: the last group
             i += 1
         else:                                                # another kind of list: a new one
             break
-    return Block("list" if pattern is BULLET else "numbered", items=items, nested=nested), i
+    if pattern is BULLET:
+        return Block("list", items=items, nested=nested), i
+    kind = ("" if style == "1" else style) + bracket                 # "", "I", "a)" ...
+    return Block("numbered", items=items, nested=nested, style=kind, start=start), i
 
 
 def parse(text: str) -> list[Block]:
@@ -334,7 +347,7 @@ def parse_blocks(text: str) -> list[Block]:
                 quoted.append(lines[i][2:] if lines[i].startswith("> ") else lines[i][1:])
                 i += 1
             blocks.append(parse_quote(quoted))
-        elif BULLET.match(line) or NUMBERED.match(line):
+        elif BULLET.match(line) or starts_list(line):
             block, i = parse_list(lines, i)
             blocks.append(block)
         elif is_table_start(lines, i):

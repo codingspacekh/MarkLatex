@@ -204,6 +204,13 @@ its own bullet. Lines moved in under an item, without a bullet, are more of its 
        - difference of squares
     2. Then solve.
 
+A numbered list can count other ways, like Pandoc: its first item says how, and where
+it starts. `I.` `II.` (Roman), `A.` `B.` and `a.` `b.` (letters), `i.` `ii.`, and in
+Khmer `ក.` `ខ.` (letters) or `១.` `២.` (digits). A bracket works as well as a dot:
+`a)` `b)`. A list can start anywhere, so the questions of an exam can have formulas
+between them: `III.` after a formula carries on from III. (A paragraph that starts
+"B. Russell wrote" stays a paragraph: a list of capital letters starts at `A.`)
+
 ## Quotes and tips boxes
 
 A line starting with `>` is a quote. What is inside a quote is Markdown too, so it can
@@ -250,6 +257,10 @@ other Markdown tools show them as plain words.
 | `## Answer {.center .underline}` | the heading in the middle of the page, underlined (either one alone too) |
 | `::: grid` … `:::` | the list inside laid out in equal columns, as many as fit, like a test's answers A to E |
 | `::: grid 2` | the same, in 2 columns |
+| `::: small` … `:::` | the words inside small and grey, like a note under a figure |
+
+In a Khmer note the preview draws a badge with Latin words as a small picture: Khmer
+lines are tall, and a badge as tall as its line would look like a block.
 
 ## Notes in Khmer
 
@@ -298,6 +309,20 @@ A | splits a line into its left, centre and right parts; a line without one is
 centred. {page}, {pages}, {title} and {date} are filled in, and so is any other
 setting you add (author: Dara, then {author}). The settings don't show in the
 preview, and aren't counted as words.
+
+A header and a footer can hold **bold**, *italic* and $formulas$. More settings:
+
+    first-header: **School name** | | Exam 2026     page 1's own header (empty: none on page 1)
+    first-footer: ...                               page 1's own footer
+    page-start: 2                                   the first page's number
+    page-digits: khmer                              page numbers in Khmer digits: ១ ២ ៣
+    header-color: red                               its words and line in a colour (footer-color: too)
+    header-band: red                                a pale band of the colour behind it (footer-band: too)
+    header-rule: double                             two lines under it; none, or thick (footer-rule: too)
+    logo: images/logo.png                           a picture at the left of the header
+
+The web page's printed header and footer use first-header, page-digits and the colours;
+the logo, bands, double lines and page-start are only in the PDF.
 
 `\newpage` on a line of its own starts a new page (`\pagebreak` works too).
 

@@ -10,9 +10,18 @@ from fpdf import FPDF, FPDFException
 from markdown_notes.exporters.base import Exporter
 from markdown_notes.markup import formula, plot
 from markdown_notes.markup.alerts import alert_colors, badge_colors, heading_look
-from markdown_notes.markup.front_matter import fill_in, split_front_matter, three_parts, today
+from markdown_notes.markup.front_matter import (
+    has_header,
+    has_margins,
+    is_khmer_digits,
+    margin_text,
+    split_front_matter,
+    three_parts,
+    today,
+)
 from markdown_notes.markup.html_renderer import block_html
 from markdown_notes.markup.khmer import ZERO_WIDTH_SPACE, has_khmer, syllables
+from markdown_notes.markup.numbering import list_marker
 from markdown_notes.markup.parser import Block, Span, parse, parse_inline
 from markdown_notes.markup.table_layout import column_widths, grid_rows, grid_widths
 
@@ -106,9 +115,10 @@ class PdfExporter(Exporter):
         settings, body = split_front_matter(text)
         title = settings.get("title", title)
         pdf = NotesPDF(*layout(settings))
-        pdf.typefaces = load_fonts(pdf, khmer=has_khmer(body))
+        khmer = has_khmer(body) or has_khmer(" ".join(settings.values())) or is_khmer_digits(settings)
+        pdf.typefaces = load_fonts(pdf, khmer=khmer)       # (a Khmer header, or page numbers, too)
         pdf.set_title(title)
-        if settings.get("header"):                          # room for it above the text
+        if has_header(settings):                            # room for it above the text
             pdf.set_top_margin(TOP_WITH_HEADER)
         pdf.add_page()
         pdf.set_font(pdf.typefaces.text, size=SIZE)
@@ -133,7 +143,7 @@ class PdfExporter(Exporter):
                 pdf.past_beside()
         html.flush()
         values = {"title": title, "date": today(), **settings}
-        headers_and_footers(pdf, settings.get("header", ""), settings.get("footer", ""), values)
+        headers_and_footers(pdf, settings, values, notes_folder)
         pdf.shrink()
         pdf.output(str(path))
 
@@ -199,7 +209,7 @@ def flows_beside(block: Block) -> bool:
 def drawn_here(block: Block) -> bool:
     """Words, formulas, tables, quotes, code and rules are laid out by this file.
     A paragraph with a picture goes in as HTML, which fpdf2 draws well."""
-    if block.kind in ("math", "table", "quote", "rule", "code", "pagebreak") or block.nested:
+    if block.kind in ("math", "table", "quote", "rule", "code", "pagebreak") or block.nested or block.small:
         return True
     if block.kind not in ("heading", "paragraph", "list", "numbered"):
         return False
@@ -229,6 +239,7 @@ def has_formulas(block: Block) -> bool:
 
 
 # Heading sizes (points) and the space above them (mm).
+SMALL = 0.85                                               # ::: small words: this much smaller
 HEADINGS = {1: (22, 4.0), 2: (16, 6.5), 3: (13, 5.0), 4: (11.5, 4.5), 5: (11, 4.0), 6: (10, 4.0)}
 
 
@@ -249,6 +260,13 @@ class FormulaWriter:
         that: a heading stays on the same page as the start of what follows, like a
         word processor's "keep with next", and a question stays with its drawing."""
         pdf = self.pdf
+        if block.small:                                   # ::: small: small grey words
+            saved = self.size, self.line, self.color
+            self.size, self.line, self.color = SIZE * SMALL, LINE * SMALL, MUTED
+            self.write(dataclasses.replace(block, small=False), following, then)
+            self.size, self.line, self.color = saved
+            pdf.set_text_color(*self.color)
+            return
         pdf.set_text_color(*self.color)
         if block.kind == "pagebreak":                     # a new page, even with columns
             if not at_page_top(pdf) or (isinstance(pdf, NotesPDF) and pdf.column > 0):
@@ -317,7 +335,7 @@ class FormulaWriter:
             numbered = block.kind == "numbered"
             for number, item in enumerate(block.items, start=1):
                 self.lines([item], indent=self.indent + 6, italic=self.italic, start=number,
-                           marker=lambda n: f"{n}. " if numbered else f"{BULLET} ")
+                           marker=lambda n: f"{list_marker(block, n)} " if numbered else f"{BULLET} ")
                 if number - 1 in block.nested:             # a list inside the list
                     self.indent += 6
                     for inner in block.nested[number - 1]:
@@ -526,7 +544,7 @@ class FormulaWriter:
         for number, text in enumerate(texts, start=start):
             mark: list[Piece] = []
             if marker:
-                bullet = not marker(number)[0].isdigit()
+                bullet = marker(number).startswith(BULLET)        # a bullet is in the accent colour
                 mark = words.pieces(marker(number), color=ACCENT if bullet else color)
             room = words.width(mark) + (pdf.get_string_width(" ") if mark else 0)
             pieces = words.pieces(text, "I" if italic else "", color)
@@ -1089,42 +1107,93 @@ def page_breaks(pdf: FPDF, heights: list[float]) -> set[int]:
 # A header and a footer go in the page's margins, in small grey letters, with a thin line.
 TOP_WITH_HEADER = 21.0                                     # mm above the text, with a header
 HEADER_SIZE = 8.5                                          # points
+LOGO_HEIGHT = 7.0                                          # mm
 
 
-def headers_and_footers(pdf: FPDF, header: str, footer: str, values: dict[str, str]) -> None:
+@dataclass
+class Margin:
+    """Where a header or footer goes on the page (mm from the top), and how it looks."""
+    which: str                                             # "header" or "footer"
+    top: float                                             # its words' top
+    rule: float                                            # its line
+    away: float                                            # which way a second line goes: +1 or -1
+    band: tuple[float, float]                              # a band's top and bottom
+
+
+def margins(pdf: FPDF) -> list[Margin]:
+    return [Margin("header", 10.0, 15.5, 1, (7.5, 15.5)),
+            Margin("footer", pdf.h - 13.8, pdf.h - 15.5, -1, (pdf.h - 15.5, pdf.h - 7.5))]
+
+
+def headers_and_footers(pdf: FPDF, settings: dict[str, str], values: dict[str, str],
+                        notes_folder: str | Path = ".") -> None:
     """Write the header and footer on every page, once the pages are all there, so
-    {pages} is known. Each is "left | centre | right"; {page}, {pages}, {title},
-    {date}, and any other setting of the note, are filled in."""
-    if not header and not footer:
+    {pages} is known. Each is "left | centre | right", with **bold** and $maths$;
+    {page}, {pages}, {title}, {date}, and any other setting of the note, are filled
+    in. The other settings are in front_matter.py: first-header, page-start ..."""
+    if not has_margins(settings):
         return
     pdf.set_auto_page_break(False)                         # writing in the margins is fine here
     if isinstance(pdf, NotesPDF):                          # across the page, not one column
         pdf.set_left_margin(pdf.page_left)
         pdf.set_right_margin(pdf.page_right)
+    logo = logo_file(settings.get("logo", ""), notes_folder)
     pages = pdf.pages_count
     for page in range(1, pages + 1):
         pdf.page = page
-        pdf.font_family = ""                               # fpdf2 thinks the font is set: it is on
-        pdf.set_font(fonts(pdf).text, "", HEADER_SIZE)     # the last page, not this one
-        pdf.set_line_width(0.2)
-        filled = {**values, "page": str(page), "pages": str(pages)}
-        pdf.set_draw_color(*RULE_COLOR)
-        pdf.set_text_color(*MUTED)
-        if header:
-            margin_line(pdf, fill_in(header, filled), 9)
-            pdf.line(pdf.l_margin, 15.5, pdf.w - pdf.r_margin, 15.5)
-        if footer:
-            pdf.line(pdf.l_margin, pdf.h - 15.5, pdf.w - pdf.r_margin, pdf.h - 15.5)
-            margin_line(pdf, fill_in(footer, filled), pdf.h - 14.5)
+        pdf.font_family = ""                               # fpdf2 thinks the font and colours are
+        pdf.fill_color = pdf.draw_color = pdf.text_color = None   # set: they are on the last page,
+        pdf.set_font(fonts(pdf).text, "", HEADER_SIZE)     # not this one
+        for margin in margins(pdf):
+            text = margin_text(settings, margin.which, page, pages, values)
+            if text:
+                margin_line(pdf, text, margin, settings, logo if margin.which == "header" else None)
     pdf.set_draw_color(0)
     pdf.set_text_color(*TEXT_COLOR)
 
 
-def margin_line(pdf: FPDF, line: str, top: float) -> None:
+def logo_file(name: str, notes_folder: str | Path) -> Path | None:
+    """logo: images/logo.png, from the notes folder; None if there is no such picture."""
+    if not name:
+        return None
+    path = Path(name).expanduser()
+    path = path if path.is_absolute() else Path(notes_folder) / path
+    return path if path.is_file() else None
+
+
+def margin_line(pdf: FPDF, line: str, margin: Margin, settings: dict[str, str], logo: Path | None) -> None:
+    """One header or footer: its band, its words in three parts, its line(s), its logo."""
+    colour = settings.get(f"{margin.which}-color", "").strip().lower()
+    band = settings.get(f"{margin.which}-band", "").strip().lower()
+    strong, pale = badge_colors(band or colour) if (band or colour) else ("", "")
+    words_colour = rgb(strong) if strong else MUTED
+    left, right = pdf.l_margin, pdf.w - pdf.r_margin
+    if band:                                               # a pale band behind it
+        pdf.set_fill_color(*rgb(pale))
+        pdf.rect(left, margin.band[0], right - left, margin.band[1] - margin.band[0], style="F")
+    if logo is not None:                                   # the picture, then the words after it
+        try:
+            shown = pdf.image(str(logo), x=left + (1.5 if band else 0), y=margin.top - 2.2, h=LOGO_HEIGHT)
+            left += shown.rendered_width + 2.5
+        except (OSError, ValueError, FPDFException):        # not a picture fpdf2 can read: left out
+            pass
+    inset = 2.0 if band else 0.0                           # (in a band: not at its very edge)
+    words = Words(pdf, HEADER_SIZE, gap=0)
     for text, align in zip(three_parts(line), "LCR", strict=True):
-        if text:
-            pdf.set_xy(pdf.l_margin, top)
-            pdf.cell(pdf.epw, 5, safe(text, pdf), align=align)
+        if not text:
+            continue
+        pieces = words.pieces(text, color=words_colour)
+        width = words.width(pieces)
+        x = {"L": left + inset, "C": (pdf.l_margin + right - width) / 2, "R": right - inset - width}[align]
+        words.draw_line(pieces, x, margin.top)
+    rule = settings.get(f"{margin.which}-rule", "line").strip().lower()
+    if rule == "none":
+        return
+    pdf.set_draw_color(*(rgb(strong) if strong else RULE_COLOR))
+    pdf.set_line_width(0.2 if rule != "thick" else 0.5)
+    pdf.line(pdf.l_margin, margin.rule, right, margin.rule)
+    if rule == "double":                                   # a second line, a little away
+        pdf.line(pdf.l_margin, margin.rule + 0.8 * margin.away, right, margin.rule + 0.8 * margin.away)
 
 
 def rgb(color: str) -> tuple[int, int, int]:

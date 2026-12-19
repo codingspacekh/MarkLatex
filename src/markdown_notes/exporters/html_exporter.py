@@ -1,5 +1,6 @@
 import base64
 import mimetypes
+import re
 from html import escape
 from pathlib import Path
 
@@ -13,9 +14,17 @@ from markdown_notes.markup.alerts import (
     band_colors,
     pale_band_colors,
 )
-from markdown_notes.markup.front_matter import PLACE, fill_in, split_front_matter, three_parts, today
+from markdown_notes.markup.front_matter import (
+    PLACE,
+    fill_in,
+    is_khmer_digits,
+    split_front_matter,
+    three_parts,
+    today,
+)
 from markdown_notes.markup.html_renderer import to_html
 from markdown_notes.markup.khmer import has_khmer
+from markdown_notes.markup.numbering import CSS_KINDS, KHMER_LETTERS
 
 # Mermaid turns the text of each <pre class="mermaid"> into a drawing when the page opens.
 # It comes from the internet, so without a connection the diagram's text is shown instead.
@@ -40,6 +49,19 @@ KATEX = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16/
   }
 </script>
 """
+
+def list_selector(kind: str) -> str:
+    """The CSS that picks a numbered list of this kind: ol[type="a" s], ol.khmer ..."""
+    if kind in "AaIi":
+        return f'ol[type="{kind}" s]'                       # (s: a and A are not the same)
+    return f"ol.{CSS_KINDS[kind]}" if kind in "១ក" else "ol"
+
+
+# ol.khmer (១. ២.) and ol.khmer-letters (ក. ខ.), and a) b) with a bracket for each kind.
+LIST_CSS = "\n".join(
+    [f"  ol.{name} {{ list-style-type: {name}; }}" for name in ("khmer", "khmer-letters")]
+    + [f"  {list_selector(kind)}.bracket > li::marker {{ content: counter(list-item, {name}) \") \"; }}"
+       for kind, name in CSS_KINDS.items()])
 
 # Each kind of alert in its own colours: the line down its side, its title, and behind it.
 ALERT_CSS = "\n".join(
@@ -97,10 +119,13 @@ PAGE = """<!DOCTYPE html>
   code {{ padding: 1px 4px; }}
   pre {{ padding: 12px; overflow-x: auto; }}
   blockquote {{ margin: 0; padding-left: 16px; border-left: 4px solid #d0d7de; color: #57606a; }}
+  .small {{ font-size: 0.85em; color: #57606a; }}
   blockquote > :first-child, .markdown-alert > :nth-child(2) {{ margin-top: 0; }}
   blockquote > :last-child, .markdown-alert > :last-child {{ margin-bottom: 0; }}
   .markdown-alert {{ margin: 16px 0; padding: 8px 16px; border-left: 4px solid; border-radius: 0 6px 6px 0; }}
   .markdown-alert-title {{ margin: 0 0 6px; font-weight: 600; }}
+  @counter-style khmer-letters {{ system: alphabetic; suffix: ". "; symbols: {KHMER_LETTER_SYMBOLS}; }}
+{LIST_CSS}
 {ALERT_CSS}
 {BADGE_CSS}
   img {{ max-width: 100%; }}
@@ -150,11 +175,13 @@ class HtmlExporter(Exporter):
         if 'class="math' in body:                                  # or with formulas
             scripts += KATEX
         values = {"title": title, "date": today(), **settings}
-        margins = page_css(settings.get("header", ""), settings.get("footer", ""), values)
+        margins = page_css(settings, values)
         margins += print_layout(settings)
         lang = "km" if has_khmer(text) else "en"                  # Khmer: its own font
         page = PAGE.format(title=escape(title), lang=lang, body=body, scripts=scripts, ALERT_CSS=ALERT_CSS,
-                           BADGE_CSS=BADGE_CSS, FONT_LINKS=FONT_LINKS, PAGE_CSS=margins)
+                           BADGE_CSS=BADGE_CSS, FONT_LINKS=FONT_LINKS, PAGE_CSS=margins,
+                           KHMER_LETTER_SYMBOLS=" ".join(f'"{letter}"' for letter in KHMER_LETTERS),
+                           LIST_CSS=LIST_CSS)
         Path(path).write_text(page, encoding="utf-8")
 
     @staticmethod
@@ -169,18 +196,35 @@ class HtmlExporter(Exporter):
         return f"data:{kind};base64,{base64.b64encode(data).decode('ascii')}"
 
 
-def page_css(header: str, footer: str, values: dict[str, str]) -> str:
+def page_css(settings: dict[str, str], values: dict[str, str]) -> str:
     """The header and footer of printed pages, in CSS's page margins. Browsers count
-    the pages themselves: {page} becomes counter(page). Chrome and Edge show them."""
-    look = 'font: 9pt "Source Sans 3", system-ui, sans-serif; color: #57606a;'
-    boxes = []
-    for line, edge in ((header, "top"), (footer, "bottom")):
-        for text, side in zip(three_parts(line), ("left", "center", "right"), strict=True):
-            if text:
-                boxes.append(f"    @{edge}-{side} {{ content: {css_content(text, values)}; {look} }}")
-    if not boxes:
+    the pages themselves: {page} becomes counter(page). Chrome and Edge show them.
+    A margin holds plain words: **bold** loses its stars, and a logo, a band, a
+    double line and page-start: are only in the PDF."""
+    digits = ", khmer" if is_khmer_digits(settings) else ""
+    boxes: list[str] = []                                  # every page's
+    first: list[str] = []                                  # page 1's own
+    for which, edge in (("header", "top"), ("footer", "bottom")):
+        colour = settings.get(f"{which}-color", "").strip().lower()      # header-color: red
+        strong = badge_colors(colour)[0] if colour else ""
+        look = f'font: 9pt "Source Sans 3", system-ui, sans-serif; color: {strong or "#57606a"};'
+        lines = [(boxes, settings.get(which, ""))]
+        if f"first-{which}" in settings:                  # page 1's own: @page :first
+            lines.append((first, settings[f"first-{which}"]))
+        for into, line in lines:
+            for text, side in zip(three_parts(line), ("left", "center", "right"), strict=True):
+                content = css_content(plain_words(text), values, digits) if text else "none"
+                if text or into is first:                  # (none: page 1 without this part)
+                    into.append(f"    @{edge}-{side} {{ content: {content}; {look} }}")
+    if not boxes and not first:
         return ""
-    return "  @page {\n    margin: 22mm 18mm;\n" + "\n".join(boxes) + "\n  }"
+    css = "  @page {\n    margin: 22mm 18mm;\n" + "\n".join(boxes) + "\n  }"
+    return css + ("\n  @page :first {\n" + "\n".join(first) + "\n  }" if first else "")
+
+
+def plain_words(text: str) -> str:
+    """ "**Bac II** 2026" -> "Bac II 2026": a page's margin can't mix bold and plain."""
+    return re.sub(r"(\*\*|__|\*|_)(.+?)\1", r"\2", text).replace("$", "")
 
 
 def print_layout(settings: dict[str, str]) -> str:
@@ -202,14 +246,15 @@ def print_layout(settings: dict[str, str]) -> str:
     return "\n  @media print {\n" + "\n".join(rules) + "\n  }" if rules else ""
 
 
-def css_content(text: str, values: dict[str, str]) -> str:
-    """ "Page {page} of {pages}" -> "Page " counter(page) " of " counter(pages)"""
+def css_content(text: str, values: dict[str, str], digits: str = "") -> str:
+    """ "Page {page} of {pages}" -> "Page " counter(page) " of " counter(pages).
+    digits ", khmer" writes the numbers in Khmer: counter(page, khmer)."""
     text = fill_in(text, {name: value for name, value in values.items() if name not in ("page", "pages")})
     parts, at = [], 0
     for found in PLACE.finditer(text):
         if found[1].lower() in ("page", "pages"):
             parts.append(css_string(text[at:found.start()]))
-            parts.append(f"counter({found[1].lower()})")
+            parts.append(f"counter({found[1].lower()}{digits})")
             at = found.end()
     parts.append(css_string(text[at:]))
     return " ".join(part for part in parts if part != '""') or '""'

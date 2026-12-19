@@ -51,3 +51,51 @@ def three_parts(line: str) -> tuple[str, str, str]:
     if len(parts) == 2:
         return parts[0], "", parts[1]
     return parts[0], parts[1], " | ".join(parts[2:])
+
+
+# The settings for the page margins, beyond header: and footer:
+#     first-header: ...       page 1's own header (empty: none on page 1); first-footer: too
+#     page-start: 2           the first page's number
+#     page-digits: khmer      page numbers in Khmer digits: ១ ២ ៣
+#     header-color: red       its words and line in a colour; header-band: red, a pale band
+#     header-rule: double     two lines under it (or none); footer-rule: too
+#     logo: images/logo.png   a picture at the header's left
+HEADER_SETTINGS = ("header", "footer", "first-header", "first-footer")
+
+
+def has_margins(settings: dict[str, str]) -> bool:
+    """True if any page has a header or footer."""
+    return any(settings.get(name) for name in HEADER_SETTINGS)
+
+
+def has_header(settings: dict[str, str]) -> bool:
+    return bool(settings.get("header") or settings.get("first-header"))
+
+
+def page_number(settings: dict[str, str], page: int) -> str:
+    """How page number page (1 for the first) shows: page-start: 2 adds 1, and
+    page-digits: khmer writes it ១ ២ ៣."""
+    try:
+        page += int(settings.get("page-start", "1")) - 1
+    except ValueError:
+        pass
+    return khmer_digits(str(page)) if is_khmer_digits(settings) else str(page)
+
+
+def is_khmer_digits(settings: dict[str, str]) -> bool:
+    return settings.get("page-digits", "").strip().lower() in ("khmer", "km")
+
+
+def khmer_digits(text: str) -> str:
+    """ "12" -> "១២"."""
+    return text.translate(str.maketrans("0123456789", "០១២៣៤៥៦៧៨៩"))
+
+
+def margin_text(settings: dict[str, str], which: str, page: int, pages: int, values: dict[str, str]) -> str:
+    """The header (which="header") or footer of this page, filled in: page 1 has its
+    own if first-header: is set, even to nothing."""
+    line = settings.get(which, "")
+    if page == 1 and f"first-{which}" in settings:
+        line = settings[f"first-{which}"]
+    return fill_in(line, {**values, "page": page_number(settings, page),
+                          "pages": page_number(settings, pages)})

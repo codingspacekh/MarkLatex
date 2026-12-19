@@ -1,6 +1,7 @@
 import io
 import tkinter as tk
 import webbrowser
+from pathlib import Path
 from tkinter import font as tkfont
 
 import customtkinter as ctk
@@ -42,6 +43,7 @@ class Preview(ctk.CTkFrame):
         self.targets = {}                    # tag name -> link address
         self.pictures = {}                   # path -> PhotoImage, so they load only once
         self.formulas = {}                   # (latex, size, colour, display) -> PhotoImage
+        self.badges = {}                     # (words, size, colours) -> PhotoImage (Khmer notes)
         self.plots = {}                      # (source, dpi, dark) -> PhotoImage
         self.line_width, self.equations = 600, 0   # for numbered equations (show_runs)
         self.size = 15                       # text size in pixels
@@ -119,6 +121,9 @@ class Preview(ctk.CTkFrame):
             "gap_below": dict(spacing3=12),
             "bold": dict(font=font(bold=True)),
             "italic": dict(font=font(italic=True)),
+            "small": dict(font=font(0.85)),              # ::: small (grey: apply_colors)
+            "small_bold": dict(font=font(0.85, bold=True)),
+            "small_italic": dict(font=font(0.85, italic=True)),
             "code": dict(font=(MONO, -(size - 1))),
             "h1_code": dict(font=(MONO, -round(size * 1.5))),     # `code` in a heading
             "h2_code": dict(font=(MONO, -round(size * 1.2))),
@@ -165,6 +170,7 @@ class Preview(ctk.CTkFrame):
         self.text.tag_configure("marker", foreground=colors["accent"])
         self.text.tag_configure("quote", foreground=colors["muted"])
         self.text.tag_configure("muted", foreground=colors["muted"])
+        self.text.tag_configure("small", foreground=colors["muted"])
         self.text.tag_configure("rule", foreground=colors["muted"])
         self.text.tag_configure("caption", foreground=colors["muted"])
         self.text.tag_configure("th", background=colors["code_background"])
@@ -229,6 +235,9 @@ class Preview(ctk.CTkFrame):
         if ("math" in run.tags or "math_block" in run.tags) and run.text != "\n":
             self.insert_formula(run)          # not the table's tag: a picture with tab
                                               # stops of its own starts a new line (Tk)
+            return
+        if self.khmer and any(tag.startswith("badge_") for tag in run.tags) and not has_khmer(run.text):
+            self.insert_badge(run, extra_tags)
             return
         tags = run.tags + extra_tags
         if "code" in run.tags or any(tag.endswith("_code") for tag in run.tags):
@@ -326,6 +335,21 @@ class Preview(ctk.CTkFrame):
             self.text.tag_configure(tag, lmargin1=max(0, (self.line_width - picture.width()) // 2))
             self.text.tag_add(tag, start)
 
+    def insert_badge(self, run, extra_tags):
+        """A badge in a Khmer note, [EASY]{.green}, as a small picture. Tk paints a tag's
+        background over the whole height of its line, and Khmer lines are tall (the
+        letters reach far above and below), so a badge would be a tall coloured block."""
+        colour = next(tag for tag in run.tags if tag.startswith("badge_"))
+        words, back = self.text.tag_cget(colour, "foreground"), self.text.tag_cget(colour, "background")
+        size = round(self.size * 0.8 * self.font_scale(run.tags[0]))
+        key = (run.text.strip(), size, words, back)
+        if key not in self.badges:
+            self.badges[key] = ImageTk.PhotoImage(badge_image(*key))
+        start = self.text.index("end-1c")
+        self.text.image_create("end", image=self.badges[key], align="center", padx=2)
+        for tag in run.tags[:1] + extra_tags:              # its block's style (a heading's ...)
+            self.text.tag_add(tag, start)
+
     def font_scale(self, tag):
         """1.7 for h1, 1.0 for normal text ..."""
         scales = {"h1": 1.7, "h2": 1.35, "h3": 1.15, "caption": 0.85, "backlinks": 0.9}
@@ -420,3 +444,23 @@ def all_runs(runs):
             yield from (piece for row in run.rows for cell in row for piece in cell)
         else:
             yield run
+
+
+BADGE_FONT = Path(__file__).resolve().parent.parent / "assets" / "fonts" / "SourceSans3-Bold.ttf"
+
+
+def badge_image(words: str, size: int, colour: str, back: str) -> Image.Image:
+    """The badge's words in bold, on a rounded box of its colour (size: pixels)."""
+    from PIL import ImageDraw, ImageFont
+    try:
+        font = ImageFont.truetype(str(BADGE_FONT), size)
+    except OSError:
+        font = ImageFont.load_default(size)
+    left, top, right, bottom = font.getbbox(words)
+    across, down = round(size * 0.45), round(size * 0.18)       # room around the words
+    ascent, descent = font.getmetrics()
+    image = Image.new("RGBA", (right - left + 2 * across, ascent + descent + 2 * down), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((0, 0, image.width - 1, image.height - 1), radius=max(2, size // 4), fill=back)
+    draw.text((across - left, down), words, font=font, fill=colour)
+    return image
