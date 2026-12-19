@@ -15,13 +15,16 @@ class Sidebar(ctk.CTkFrame):
         super().__init__(parent, width=250, corner_radius=0, fg_color=SIDEBAR)
         self.pack_propagate(False)                 # keep width=250, whatever is inside
         self.presenter = None                     # set by the app, see app.py
+        self.files = None                         # the FilePresenter, for the Open button
         self.buttons = {}
 
         top = ctk.CTkFrame(self, fg_color="transparent")
         top.pack(fill="x", padx=16, pady=(16, 2))
         ctk.CTkLabel(top, text="Notes", font=ctk.CTkFont(size=20, weight="bold")).pack(side="left")
-        ctk.CTkButton(top, text="+ New", width=70, height=28,
+        ctk.CTkButton(top, text="+ New", width=64, height=28,
                       command=lambda: self.presenter.new_note()).pack(side="right")
+        ctk.CTkButton(top, text="Open", width=56, height=28, fg_color="gray35",
+                      command=lambda: self.files.open_file()).pack(side="right", padx=(0, 6))
         self.count = ctk.CTkLabel(self, text="", anchor="w", text_color=MUTED)
         self.count.pack(fill="x", padx=16)
         self.mode = ctk.CTkSegmentedButton(self, values=["Notes", "Search"],

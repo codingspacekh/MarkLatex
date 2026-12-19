@@ -41,21 +41,23 @@ class PreviewPresenter:
         if document is None:
             self.preview.clear()
         else:
-            runs = [self.with_full_path(run) for run in to_runs(document.text)]
+            folder = document.path.parent if document.path else self.store.folder
+            runs = [self.with_full_path(run, folder) for run in to_runs(document.text)]
             self.preview.show_runs(runs + backlink_runs(self.backlinks))
 
     def find_backlinks(self):
         document = self.workspace.active
-        if document is None:
-            self.backlinks = []
+        if document is None or document.is_file:
+            self.backlinks = []                         # [[links]] point at notes, not files
         else:
             index = NoteIndex(current_texts(self.store, self.workspace))
             self.backlinks = index.backlinks(document.name)
 
-    def with_full_path(self, run):
-        """A note says "images/cat.png". The view needs to know which folder that is in."""
+    def with_full_path(self, run, folder):
+        """A note says "images/cat.png". The view needs to know which folder that is in:
+        the notes folder for a note, the file's own folder for a file."""
         if "image" in run.tags and not is_web_address(run.target):
-            return replace(run, target=str(self.store.folder / run.target))
+            return replace(run, target=str(folder / run.target))
         return run
 
     def toggle(self):

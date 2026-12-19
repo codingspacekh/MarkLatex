@@ -16,6 +16,10 @@ class HistoryPresenter:
         if document is None:
             self.window.show_error("Open a note first.")
             return
+        if document.is_file:
+            self.window.show_info("No older versions for files",
+                                  "Older versions are kept for the notes in your notes folder.")
+            return
         versions = self.history.versions(document.name)
         if not versions:
             minutes = int(GAP.total_seconds() // 60)

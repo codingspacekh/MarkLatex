@@ -77,35 +77,26 @@ class NoteStore:
         path = self.path_for(name)
         try:
             stamp = file_stamp(path)
-            cached = self._texts.get(path)
-            if cached is not None and cached[0] == stamp:
-                return cached[1]                      # not changed since we last read it
-            text = path.read_text(encoding="utf-8")
-            self._texts[path] = (stamp, text)
-            return text
         except FileNotFoundError:
             raise NoteError(f'There is no note called "{name}".') from None
-        except UnicodeDecodeError:
-            # Not opened rather than opened with "?" for some letters: saving that would
-            # change the file for good. (Another editor can save it as UTF-8.)
-            raise NoteError(f'"{name}" isn\'t saved as UTF-8 text, so it can\'t be opened safely.') from None
-        except OSError as error:                      # no permission, a folder called x.md ...
+        except OSError as error:
             raise NoteError(f'Couldn\'t read "{name}": {error.strerror}') from None
+        cached = self._texts.get(path)
+        if cached is not None and cached[0] == stamp:
+            return cached[1]                          # not changed since we last read it
+        text = read_text_file(path, name)
+        self._texts[path] = (stamp, text)
+        return text
 
     def write(self, name: str, text: str) -> None:
-        """Save safely: write a temporary file first, then swap it in.
-
-        If the computer crashes halfway, the old note is still there in one piece.
-        """
         path = self.path_for(name)
-        temporary = path.with_suffix(".tmp")
-        try:
-            temporary.write_text(text, encoding="utf-8")
-            os.replace(temporary, path)               # one quick step, never half-done
-        except OSError:
-            temporary.unlink(missing_ok=True)         # don't leave a half-written file behind
-            raise
+        write_text_file(path, text)
         self._texts[path] = (file_stamp(path), text)
+
+    def contains(self, path: str | Path) -> bool:
+        """True if path is one of the notes in the folder, like notes/Welcome.md."""
+        path = Path(path).resolve()
+        return path.suffix == EXTENSION and path.parent == self.folder.resolve()
 
     def create(self, name: str, text: str = "") -> str:
         name = check_name(name)
@@ -158,6 +149,38 @@ class NoteStore:
             number += 1
             name = f"{base} {number}"
         return name
+
+
+def read_text_file(path: Path, name: str) -> str:
+    """Read any text file: a note, or a .md file from somewhere else.
+    Anything that goes wrong becomes a NoteError with a message for the user."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise NoteError(f'"{name}" isn\'t there any more.') from None
+    except UnicodeDecodeError:
+        # Not opened rather than opened with "?" for some letters: saving that would
+        # change the file for good. (Another editor can save it as UTF-8.)
+        raise NoteError(f'"{name}" isn\'t saved as UTF-8 text, so it can\'t be opened safely.') from None
+    except OSError as error:                          # no permission, a folder called x.md ...
+        raise NoteError(f'Couldn\'t read "{name}": {error.strerror}') from None
+
+
+def write_text_file(path: Path, text: str) -> None:
+    """Save safely: write a temporary file first, then swap it in.
+
+    If the computer crashes halfway, the old file is still there in one piece.
+    The new file gets the old one's permissions, so saving doesn't change who may read it.
+    """
+    temporary = path.with_name(f"{path.name}.tmp")
+    try:
+        temporary.write_text(text, encoding="utf-8")
+        if path.exists():
+            shutil.copymode(path, temporary)
+        os.replace(temporary, path)                   # one quick step, never half-done
+    except OSError:
+        temporary.unlink(missing_ok=True)             # don't leave a half-written file behind
+        raise
 
 
 def file_stamp(path: Path) -> tuple[int, int, int]:

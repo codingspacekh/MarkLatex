@@ -6,14 +6,26 @@ workspace doesn't know who is listening, so it never needs to import a view.
 """
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass
 class Document:
-    """One open note."""
-    name: str
+    """One open note, or one .md file from outside the notes folder."""
+    name: str                  # a note's name, or a file's full path: unique either way
     text: str                  # what is in the editor now
     saved_text: str            # what is in the file
+    path: Path | None = None   # None for a note; where the file is for anything else
+
+    @property
+    def is_file(self) -> bool:
+        """True for a .md file opened from outside the notes folder."""
+        return self.path is not None
+
+    @property
+    def title(self) -> str:
+        """What the tab shows: "Welcome" for a note, "README.md" for a file."""
+        return self.path.name if self.path is not None else self.name
 
     @property
     def dirty(self) -> bool:
@@ -52,12 +64,13 @@ class Workspace:
         return [document for document in self.documents if document.dirty]
 
     # ---------- changing ----------
-    def open(self, name: str, text: str) -> None:
+    def open(self, name: str, text: str, path: Path | None = None) -> None:
         """Open a note in a new tab, or just switch to it if it's already open
-        (then text is not used: the tab may have changes that aren't saved yet)."""
+        (then text is not used: the tab may have changes that aren't saved yet).
+        For a file from outside the notes folder, give its path too."""
         document = self.find(name)
         if document is None:
-            document = Document(name, text, text)
+            document = Document(name, text, text, path)
             self.documents.append(document)
             self._emit("opened", document)
         self.activate(name)

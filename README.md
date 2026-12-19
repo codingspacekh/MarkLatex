@@ -9,6 +9,13 @@ A notes editor for Markdown files, built with Python and CustomTkinter.
 
 Your notes are plain .md files in a folder called MarkdownNotes/notes in your home folder.
 
+You can also open any Markdown file on your computer with Open (Ctrl+O), or by naming it:
+
+    python -m markdown_notes ~/Desktop/plan.md
+
+It opens in a tab like a note, and saving writes it back where it came from.
+To save a note as a .md file somewhere else, with its pictures, use the MD button.
+
 ## Test
 
     pip install -e ".[dev]"     # once: the test extras, the linter and the type checker

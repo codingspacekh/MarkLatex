@@ -131,3 +131,14 @@ def parse_inline(text: str) -> list[Span]:
     if position < len(text):
         spans.append(Span("text", text[position:]))
     return spans
+
+
+def image_sources(text: str) -> list[str]:
+    """Where every picture in the text is, like ["images/cat.png"]. Pictures written
+    inside a ``` code block are just text, so they aren't included."""
+    sources = []
+    for block in parse(text):
+        for words in (block.items if block.kind in ("list", "numbered") else [block.text]):
+            if block.kind != "code":
+                sources += [span.target for span in parse_inline(words) if span.kind == "image"]
+    return sources

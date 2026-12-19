@@ -16,12 +16,14 @@ class ExportPresenter:
             self.window.show_error("Open a note to export first.")
             return
         exporter = self.exporters[kind]          # the strategy: which one doesn't matter below
-        path = self.window.ask_export_path(document.name, exporter.label, exporter.extension)
+        title = document.path.stem if document.path else document.name
+        folder = document.path.parent if document.path else self.store.folder   # where its pictures are
+        path = self.window.ask_export_path(title, exporter.label, exporter.extension)
         if not path:
             return
         try:
-            exporter.export(document.name, document.text, self.store.folder, path)
+            exporter.export(title, document.text, folder, path)
         except Exception as error:               # a PDF library can fail in many ways
             self.window.show_error(f"Couldn't export: {error}")
             return
-        self.window.show_status(f"Exported {document.name} to {path}")
+        self.window.show_status(f"Exported {document.title} to {path}")

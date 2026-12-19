@@ -44,18 +44,21 @@ class FakeSidebar:
 class FakeTabs:
     def __init__(self):
         self.names = []
+        self.labels = {}                 # name -> what the tab shows
         self.selected = None
         self.dirty = set()
 
-    def add_tab(self, name):
+    def add_tab(self, name, label=None):
         self.names.append(name)
+        self.labels[name] = label or name
 
     def remove_tab(self, name):
         self.names.remove(name)
         self.dirty.discard(name)
 
-    def rebuild(self, names, dirty_names):
-        self.names, self.dirty = list(names), set(dirty_names)
+    def rebuild(self, tabs, dirty_names):
+        self.names, self.dirty = [name for name, _ in tabs], set(dirty_names)
+        self.labels = dict(tabs)
 
     def select(self, name):
         self.selected = name
@@ -114,6 +117,7 @@ class FakeWindow:
         self.asked_about = []
         self.closed = False
         self.image_to_pick = None
+        self.file_to_open = None
         self.export_path = None
         self.counts = ""
 
@@ -128,6 +132,9 @@ class FakeWindow:
 
     def ask_image(self):
         return self.image_to_pick
+
+    def ask_markdown_file(self):
+        return self.file_to_open
 
     def show_preview(self, visible):
         self.preview_visible = visible

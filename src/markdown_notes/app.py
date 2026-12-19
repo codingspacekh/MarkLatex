@@ -9,6 +9,7 @@ from markdown_notes.models.starter_notes import create_starter_notes
 from markdown_notes.models.workspace import Workspace
 from markdown_notes.presenters.editor_presenter import EditorPresenter
 from markdown_notes.presenters.export_presenter import ExportPresenter
+from markdown_notes.presenters.file_presenter import FilePresenter
 from markdown_notes.presenters.history_presenter import HistoryPresenter
 from markdown_notes.presenters.notes_presenter import NotesPresenter
 from markdown_notes.presenters.preview_presenter import PreviewPresenter
@@ -38,9 +39,11 @@ def build():
     versions = HistoryPresenter(history, workspace, editor, window)
     options = SettingsPresenter(settings, window)
     search = SearchPresenter(store, workspace, window.sidebar.search, notes, window.editor, window)
+    files = FilePresenter(store, workspace, notes, window)
 
     # each view reports what the user does to its presenter
     window.sidebar.presenter = notes
+    window.sidebar.files = files
     window.tabs.presenter = editor
     window.editor.presenter = editor
     window.preview.presenter = preview
@@ -61,10 +64,12 @@ def build():
         ("Preview", "Show or hide the preview  (Ctrl+P)", preview.toggle),
         ("PDF", "Export as a PDF  (Ctrl+E)", lambda: exporter.export("pdf")),
         ("HTML", "Export as a web page", lambda: exporter.export("html")),
+        ("MD", "Save a copy as a Markdown file", lambda: exporter.export("md")),
     ], side="right")
     window.bind_shortcuts([
         ("s", "Save", editor.save),
         ("n", "New note", notes.new_note),
+        ("o", "Open a Markdown file", files.open_file),
         ("w", "Close tab", editor.close_active),
         ("b", "Bold", lambda: editor.format("bold")),
         ("i", "Italic", lambda: editor.format("italic")),
@@ -82,8 +87,12 @@ def build():
     options.start()
     preview.start()
     notes.start()
-    return window
+    return window, files
 
 
-def run():
-    build().mainloop()
+def run(paths=()):
+    """Start the app. paths are Markdown files to open straight away."""
+    window, files = build()
+    for path in paths:
+        files.open_path(path)
+    window.mainloop()

@@ -117,6 +117,9 @@ class MainWindow(ctk.CTk):
     def ask_image(self):
         return dialogs.ask_image(self)
 
+    def ask_markdown_file(self):
+        return dialogs.ask_markdown_file(self)
+
     def ask_export_path(self, name, label, extension):
         return dialogs.ask_export_path(self, name, label, extension)
 

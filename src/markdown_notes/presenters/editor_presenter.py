@@ -4,6 +4,7 @@ from pathlib import Path
 from markdown_notes.markup.format import COMMANDS, insert_image
 from markdown_notes.markup.highlighter import find_spans
 from markdown_notes.markup.stats import count_words, reading_minutes
+from markdown_notes.models.note_store import write_text_file
 
 AUTOSAVE_DELAY = 2000          # milliseconds after the last key press
 
@@ -29,7 +30,7 @@ class EditorPresenter:
     # ---------- the workspace changed: update the views ----------
     def on_workspace_event(self, event, document):
         if event == "opened":
-            self.tabs.add_tab(document.name)
+            self.tabs.add_tab(document.name, document.title)
         elif event == "activated":
             if document is None:
                 self.tabs.select(None)
@@ -47,7 +48,7 @@ class EditorPresenter:
         elif event == "saved":
             self.tabs.set_dirty(document.name, False)
         elif event == "renamed":
-            self.tabs.rebuild([doc.name for doc in self.workspace.documents],
+            self.tabs.rebuild([(doc.name, doc.title) for doc in self.workspace.documents],
                               [doc.name for doc in self.workspace.dirty_documents()])
             self.tabs.select(self.workspace.active.name if self.workspace.active else None)
         elif event == "closed":
@@ -67,24 +68,30 @@ class EditorPresenter:
         if document is None:
             self.window.show_title("", False)
         else:
-            self.window.show_title(document.name, document.dirty)
+            # a file shows its folder too: there may be several README.md files
+            title = f"{document.title}  ({document.path.parent})" if document.path else document.title
+            self.window.show_title(title, document.dirty)
 
     # ---------- saving ----------
     def save_document(self, document):
-        """Write one note to its file. Returns False if that went wrong."""
+        """Write one note (or file) to disk. Returns False if that went wrong."""
+        kept = True
+        if document.path is None:           # older versions are kept for notes only
+            try:
+                self.history.keep(document.name, document.saved_text)   # what the file had before
+            except OSError:
+                kept = False                # the note itself matters more: save it anyway
         try:
-            self.history.keep(document.name, document.saved_text)   # what the file had before
-            kept = True
-        except OSError:
-            kept = False                    # the note itself matters more: save it anyway
-        try:
-            self.store.write(document.name, document.text)
+            if document.path is None:
+                self.store.write(document.name, document.text)
+            else:
+                write_text_file(document.path, document.text)           # back where it came from
         except OSError as error:
-            self.window.show_error(f'Couldn\'t save "{document.name}": {error}')
+            self.window.show_error(f'Couldn\'t save "{document.title}": {error}')
             return False
         self.workspace.mark_saved(document.name)
         note = "" if kept else " (but couldn't keep the older version)"
-        self.window.show_status(f"Saved {document.name} at {datetime.now():%H:%M}{note}")
+        self.window.show_status(f"Saved {document.title} at {datetime.now():%H:%M}{note}")
         return True
 
     def save(self):
@@ -121,7 +128,7 @@ class EditorPresenter:
                 answer = "save"                        # autosave is on: just save it
             else:
                 self.workspace.activate(document.name)  # show which note we're asking about
-                answer = self.window.ask_save(document.name)
+                answer = self.window.ask_save(document.title)
             if answer == "cancel":
                 return False
             if answer == "save" and not self.save_document(document):

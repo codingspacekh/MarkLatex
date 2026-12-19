@@ -51,10 +51,22 @@ class NotesPresenter:
         self.sidebar.show_notes(notes, pinned)
         self.sidebar.select(self.current)
 
+    def note_on_screen(self, action, done):
+        """The name of the note on screen, or None after telling the user why not.
+        Like note_on_screen("rename", "renamed")."""
+        document = self.workspace.active
+        if document is None:
+            self.sidebar.show_error(f"Choose a note to {action} first.")
+            return None
+        if document.is_file:
+            self.sidebar.show_error(f'"{document.title}" is a file from outside your notes folder. '
+                                    f"Only notes can be {done} here.")
+            return None
+        return document.name
+
     def toggle_pin(self):
-        name = self.current
+        name = self.note_on_screen("pin", "pinned")
         if name is None:
-            self.sidebar.show_error("Choose a note to pin first.")
             return
         if name in self.settings.pinned:
             self.settings.pinned.remove(name)
@@ -115,9 +127,8 @@ class NotesPresenter:
         self.open(name)
 
     def rename_note(self):
-        old = self.current
+        old = self.note_on_screen("rename", "renamed")
         if old is None:
-            self.sidebar.show_error("Choose a note to rename first.")
             return
         name = self.sidebar.ask_name("Rename note", old)
         if name is None:
@@ -134,9 +145,8 @@ class NotesPresenter:
         self.refresh()
 
     def delete_note(self):
-        name = self.current
+        name = self.note_on_screen("delete", "deleted")
         if name is None:
-            self.sidebar.show_error("Choose a note to delete first.")
             return
         if not self.sidebar.confirm(f'Delete "{name}"? This can\'t be undone.'):
             return

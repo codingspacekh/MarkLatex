@@ -14,31 +14,33 @@ class TabBar(ctk.CTkFrame):
         self.presenter = None
         self.tabs = {}                     # name -> (frame, label button, close button)
 
-    def add_tab(self, name):
+    def add_tab(self, name, label=None):
+        """name tells tabs apart. label is what the tab shows (a file's name, not its path)."""
+        label = label or name
         frame = ctk.CTkFrame(self, corner_radius=6, fg_color="transparent")
         frame.pack(side="left", padx=(4, 0), pady=4)
-        short = name if len(name) <= MAX_LABEL else name[:MAX_LABEL - 1] + "…"
-        label = ctk.CTkButton(frame, text=short, width=40, height=28, fg_color="transparent",
-                              text_color=TEXT, hover_color=SELECTED,
-                              command=lambda: self.presenter.tab_clicked(name))
-        label.pack(side="left")
+        short = label if len(label) <= MAX_LABEL else label[:MAX_LABEL - 1] + "…"
+        button = ctk.CTkButton(frame, text=short, width=40, height=28, fg_color="transparent",
+                               text_color=TEXT, hover_color=SELECTED,
+                               command=lambda: self.presenter.tab_clicked(name))
+        button.pack(side="left")
         close = ctk.CTkButton(frame, text="×", width=26, height=26, fg_color="transparent",
                               text_color=MUTED, hover_color=SELECTED,
                               command=lambda: self.presenter.tab_close_clicked(name))
         close.pack(side="left", padx=(0, 4))
-        self.tabs[name] = (frame, label, close)
+        self.tabs[name] = (frame, button, close)
 
     def remove_tab(self, name):
         frame, _, _ = self.tabs.pop(name)
         frame.destroy()
 
-    def rebuild(self, names, dirty_names):
-        """Start again from a list of names (used after a rename)."""
+    def rebuild(self, tabs, dirty_names):
+        """Start again from a list of (name, label) (used after a rename)."""
         for frame, _, _ in self.tabs.values():
             frame.destroy()
         self.tabs = {}
-        for name in names:
-            self.add_tab(name)
+        for name, label in tabs:
+            self.add_tab(name, label)
             self.set_dirty(name, name in dirty_names)
 
     def select(self, name):
