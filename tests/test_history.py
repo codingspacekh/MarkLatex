@@ -97,10 +97,12 @@ class SettingsPresenterTest(unittest.TestCase):
             presenter.appearance_changed("Light")
             presenter.font_size_changed(19.6)                 # a slider gives floats
             presenter.autosave_changed(0)
-            self.assertEqual((window.appearance, window.font_size), ("Light", 19))
+            presenter.preview_font_changed("Georgia")
+            self.assertEqual((window.appearance, window.font_size, window.preview_font),
+                             ("Light", 19, "Georgia"))
             saved = Settings.load(f"{folder}/settings.json")
-            self.assertEqual((saved.appearance, saved.font_size, saved.autosave),
-                             ("Light", 19, False))
+            self.assertEqual((saved.appearance, saved.font_size, saved.autosave, saved.preview_font),
+                             ("Light", 19, False, "Georgia"))
 
 
 if __name__ == "__main__":

@@ -32,13 +32,32 @@ def inline_html(text: str) -> str:
     return "".join(parts)
 
 
+def table_html(block: Block) -> str:
+    """<table> with the header row in <thead>, written the way the markdown library does."""
+    def row(cells: list[str], tag: str) -> str:
+        parts = []
+        for cell, align in zip(cells, block.align, strict=True):
+            style = f' style="text-align: {align};"' if align else ""
+            parts.append(f"<{tag}{style}>{inline_html(cell)}</{tag}>")
+        return "<tr>\n" + "\n".join(parts) + "\n</tr>"
+    header, *body = block.rows
+    rows = "".join(row(cells, "td") + "\n" for cells in body)
+    return f"<table>\n<thead>\n{row(header, 'th')}\n</thead>\n<tbody>\n{rows}</tbody>\n</table>"
+
+
 def block_html(block: Block) -> str:
     if block.kind == "heading":
         return f"<h{block.level}>{inline_html(block.text)}</h{block.level}>"
     if block.kind == "rule":
         return "<hr />"
     if block.kind == "code":
-        return f"<pre><code>{escape(block.text, quote=False)}\n</code></pre>"
+        code = escape(block.text, quote=False)
+        if block.language == "mermaid":                   # a diagram: the page draws it (Mermaid)
+            return f'<pre class="mermaid">{code}\n</pre>'
+        language = f' class="language-{escape(block.language)}"' if block.language else ""
+        return f"<pre><code{language}>{code}\n</code></pre>"
+    if block.kind == "table":
+        return table_html(block)
     if block.kind == "quote":
         return f"<blockquote>\n<p>{inline_html(block.text)}</p>\n</blockquote>"
     if block.kind in ("list", "numbered"):

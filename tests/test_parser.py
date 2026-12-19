@@ -74,18 +74,57 @@ class CompareWithLibraryTest(unittest.TestCase):
         "[Python](https://www.python.org) and ![a cat](cat.png)",
         "line one\nline two\n\nnew paragraph",
         "x < y & z",
+        "```python\nprint('hi')\n```",
+        "| Name | Score |\n|:-----|------:|\n| Dara **x** | 18 |\n| Sophea | 9 |",
+        "| a | b |\n|---|:---:|\n| 1 |",                     # a short row gets empty cells
+        "| a \\| b | c |\n|---|---|\n| `x` | [y](z) |",       # \| is a | inside a cell
+        "a | b\n--- | ---\n1 | 2",                             # the outside | can be left out
     ]
 
     def test_same_html(self):
         for text in self.CASES:
             with self.subTest(text=text):            # shows which case failed
-                expected = markdown.markdown(text, extensions=["fenced_code"])
+                expected = markdown.markdown(text, extensions=["fenced_code", "tables"])
                 self.assertEqual(to_html(text), expected)
 
     def test_one_difference_on_purpose(self):
         # The library makes "#ideas" a heading. For us it is a #tag (Day 60).
         self.assertEqual(markdown.markdown("#ideas"), "<h1>ideas</h1>")
         self.assertEqual(to_html("#ideas"), '<p><span class="tag">#ideas</span></p>')
+
+    def test_a_table_may_follow_a_line_of_text(self):
+        # Like GitHub. The library makes all of it one paragraph.
+        text = "Scores:\n| a | b |\n|---|---|\n| 1 | 2 |"
+        self.assertTrue(to_html(text).startswith("<p>Scores:</p>\n<table>"))
+
+
+class TableTest(unittest.TestCase):
+
+    def test_a_table(self):
+        [table] = parse("| Name | Score |\n|:--|--:|\n| Dara | 18 |")
+        self.assertEqual(table.kind, "table")
+        self.assertEqual(table.rows, [["Name", "Score"], ["Dara", "18"]])
+        self.assertEqual(table.align, ["left", "right"])
+
+    def test_a_long_row_is_cut_to_the_header(self):
+        [table] = parse("| a | b |\n|---|---|\n| 1 | 2 | 3 |")
+        self.assertEqual(table.rows[1], ["1", "2"])
+
+    def test_not_a_table(self):
+        self.assertEqual(parse("a | b\n\nc")[0].kind, "paragraph")     # no line of dashes
+        self.assertEqual(parse("| a | b |\n|---|")[0].kind, "paragraph")  # 2 cells, 1 dash cell
+        self.assertEqual([b.kind for b in parse("text\n---")], ["paragraph", "rule"])
+
+    def test_a_table_ends_at_a_blank_line(self):
+        kinds = [b.kind for b in parse("| a |\n|---|\n| 1 |\n\n| not a table |")]
+        self.assertEqual(kinds, ["table", "paragraph"])
+
+    def test_the_language_of_a_code_block(self):
+        [code] = parse("```mermaid\nflowchart LR\n  A --> B\n```")
+        self.assertEqual((code.language, code.text), ("mermaid", "flowchart LR\n  A --> B"))
+
+    def test_a_diagram_becomes_something_mermaid_can_draw(self):
+        self.assertEqual(to_html("```mermaid\nA --> B\n```"), '<pre class="mermaid">A --&gt; B\n</pre>')
 
 
 if __name__ == "__main__":

@@ -37,8 +37,19 @@ SYNTAX = {
 PREVIEW = {
     "Dark": {"background": "#1d1e1e", "text": "#dce4ee", "muted": "#8b949e",
              "link": "#58a6ff", "accent": "#ff7b72", "code_background": "#2b2d30",
-             "tag": "#39c5cf", "tag_background": "#1c3b3e", "wikilink": "#d2a8ff"},
+             "tag": "#39c5cf", "tag_background": "#1c3b3e", "wikilink": "#d2a8ff",
+             "stripe": "#252628"},
     "Light": {"background": "#f9f9fa", "text": "#1f2328", "muted": "#57606a",
               "link": "#0969da", "accent": "#cf222e", "code_background": "#eaeef2",
-              "tag": "#1b7c83", "tag_background": "#d8f3f1", "wikilink": "#8250df"},
+              "tag": "#1b7c83", "tag_background": "#d8f3f1", "wikilink": "#8250df",
+              "stripe": "#f0f2f4"},
 }
+
+# Fonts offered for the preview. Settings shows only the ones this computer has.
+PREVIEW_FONTS = (
+    "Georgia", "Charter", "Iowan Old Style", "Palatino", "Cambria", "Noto Serif",
+    "DejaVu Serif", "Times New Roman",                                   # with serifs, like a book
+    "Helvetica Neue", "Avenir Next", "Optima", "Segoe UI", "Calibri", "Noto Sans",
+    "DejaVu Sans", "Ubuntu", "Verdana", "Arial",                         # without serifs
+)
+SYSTEM_FONT = "System font"     # what Settings shows for "" (the font every other window uses)

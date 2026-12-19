@@ -14,6 +14,9 @@ RULE = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")          # ---  or  ***  or  __
 BULLET = re.compile(r"^\s*[-*+]\s+(.*)$")
 NUMBERED = re.compile(r"^\s*\d+[.)]\s+(.*)$")
 FENCE = "```"
+# One cell of the line under a table's header: dashes, with a : at the side to line up to.
+DELIMITER_CELL = re.compile(r"^\s*:?-+:?\s*$")
+PIPE = re.compile(r"(?<!\\)\|")                        # a | that isn't written as \|
 
 # A #tag and a [[link to a note]]. The highlighter and the note index use these too,
 # so all three always agree on what counts as a tag or a link.
@@ -35,10 +38,13 @@ INLINE = re.compile(
 
 @dataclass
 class Block:
-    kind: str                   # heading, paragraph, list, numbered, quote, code, rule
+    kind: str                   # heading, paragraph, list, numbered, quote, code, rule, table
     text: str = ""              # the words (for code: the code itself)
     level: int = 0              # 1 to 6, for headings
     items: list[str] = field(default_factory=list)  # for list and numbered
+    language: str = ""          # for code: what follows ``` like "python" or "mermaid"
+    rows: list[list[str]] = field(default_factory=list)   # for table: the header row first
+    align: list[str] = field(default_factory=list)  # for table: "left", "center", "right" or ""
 
 
 @dataclass
@@ -59,6 +65,48 @@ def starts_block(line: str) -> bool:
                 or BULLET.match(line) or NUMBERED.match(line))
 
 
+def split_row(line: str) -> list[str]:
+    """The cells of one table row:  "| a | b \\| c |"  ->  ["a", "b | c"]."""
+    line = line.strip()
+    if line.startswith("|"):
+        line = line[1:]
+    if line.endswith("|") and not line.endswith("\\|"):
+        line = line[:-1]
+    return [cell.strip().replace("\\|", "|") for cell in PIPE.split(line)]
+
+
+def table_alignments(line: str) -> list[str] | None:
+    """The line under a table's header, like  |:---|:---:|---:|  ->  ["left", "center", "right"].
+    None if the line isn't one. It needs a |, so a --- line alone is still a rule."""
+    if "|" not in line:
+        return None
+    cells = split_row(line)
+    if not all(DELIMITER_CELL.match(cell) for cell in cells):
+        return None
+    sides = {(True, True): "center", (True, False): "left", (False, True): "right", (False, False): ""}
+    return [sides[cell.startswith(":"), cell.endswith(":")] for cell in cells]
+
+
+def is_table_start(lines: list[str], i: int) -> bool:
+    """A table starts with a header row, then a line of dashes with the same number of cells."""
+    if "|" not in lines[i] or i + 1 >= len(lines):
+        return False
+    align = table_alignments(lines[i + 1])
+    return align is not None and len(align) == len(split_row(lines[i]))
+
+
+def parse_table(lines: list[str], i: int) -> tuple[Block, int]:
+    """The table that starts at line i, and the number of the line after it."""
+    align = table_alignments(lines[i + 1]) or []
+    rows = [split_row(lines[i])]
+    i += 2                                                 # the header, and the line of dashes
+    while i < len(lines) and "|" in lines[i] and not starts_block(lines[i]):
+        cells = split_row(lines[i])
+        rows.append((cells + [""] * len(align))[:len(align)])  # as many cells as the header
+        i += 1
+    return Block("table", rows=rows, align=align), i
+
+
 def parse(text: str) -> list[Block]:
     """Split Markdown text into blocks."""
     lines = text.replace("\r\n", "\n").split("\n")
@@ -67,12 +115,13 @@ def parse(text: str) -> list[Block]:
     while i < len(lines):
         line = lines[i]
         if line.startswith(FENCE):                         # ``` code block ```
+            language = line[len(FENCE):].strip().split(" ")[0]   # ```python -> "python"
             i += 1
             code = []
             while i < len(lines) and not lines[i].startswith(FENCE):
                 code.append(lines[i])
                 i += 1
-            blocks.append(Block("code", "\n".join(code)))
+            blocks.append(Block("code", "\n".join(code), language=language))
             i += 1                                         # skip the closing ```
         elif not line.strip():                             # blank lines only separate
             i += 1
@@ -95,10 +144,14 @@ def parse(text: str) -> list[Block]:
                 items.append(match[1])
                 i += 1
             blocks.append(Block("list" if pattern is BULLET else "numbered", items=items))
+        elif is_table_start(lines, i):
+            block, i = parse_table(lines, i)
+            blocks.append(block)
         else:                                              # a paragraph: lines until a gap
             words = [line.strip()]
             i += 1
-            while i < len(lines) and lines[i].strip() and not starts_block(lines[i]):
+            while (i < len(lines) and lines[i].strip() and not starts_block(lines[i])
+                   and not is_table_start(lines, i)):     # like GitHub: a table ends it
                 words.append(lines[i].strip())
                 i += 1
             blocks.append(Block("paragraph", "\n".join(words)))

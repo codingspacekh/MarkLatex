@@ -100,7 +100,10 @@ class MainWindow(ctk.CTk):
 
     def apply_font_size(self, size):
         self.editor.set_font_size(size)
-        self.preview.make_tags(size)
+        self.preview.set_font(size=size)
+
+    def apply_preview_font(self, family):
+        self.preview.set_font(family=family)
 
     def show_preview(self, visible):
         if visible:

@@ -16,6 +16,26 @@ You can also open any Markdown file on your computer with Open (Ctrl+O), or by n
 It opens in a tab like a note, and saving writes it back where it came from.
 To save a note as a .md file somewhere else, with its pictures, use the MD button.
 
+## Tables and diagrams
+
+A table: a row of names, a line of dashes, then the rows. A `:` in the dashes lines
+a column up to that side (`:---` left, `:---:` middle, `---:` right).
+
+    | Name | Day    | Score |
+    |:-----|:------:|------:|
+    | Dara | Monday |    18 |
+
+A diagram: a code block that starts with ```` ```mermaid ````.
+
+    ```mermaid
+    flowchart LR
+        View --> Presenter --> Model
+    ```
+
+The preview, the web page (HTML) and the PDF all show tables. Only the web page draws
+diagrams: it loads the Mermaid library from the internet when you open it. Everywhere
+else a diagram shows as its text. The preview's font can be changed in Settings.
+
 ## Test
 
     pip install -e ".[dev]"     # once: the test extras, the linter and the type checker

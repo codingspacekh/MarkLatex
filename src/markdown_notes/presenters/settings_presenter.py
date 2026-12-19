@@ -12,6 +12,7 @@ class SettingsPresenter:
         """Use the saved settings when the app opens."""
         self.window.apply_appearance(self.settings.appearance)
         self.window.apply_font_size(self.settings.font_size)
+        self.window.apply_preview_font(self.settings.preview_font)
 
     def show(self):
         self.window.show_settings(self.settings, self)
@@ -28,6 +29,12 @@ class SettingsPresenter:
         self.settings.font_size = size
         self.settings.save()
         self.window.apply_font_size(size)
+
+    def preview_font_changed(self, family):
+        """family is a font's name, or "" for the system's font."""
+        self.settings.preview_font = family
+        self.settings.save()
+        self.window.apply_preview_font(family)
 
     def autosave_changed(self, on):
         self.settings.autosave = bool(on)

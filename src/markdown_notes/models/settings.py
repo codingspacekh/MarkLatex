@@ -14,6 +14,7 @@ class Settings:
     show_preview: bool = True
     appearance: str = "Dark"           # one of APPEARANCES
     font_size: int = 15
+    preview_font: str = ""             # a font family like "Georgia"; "" means the system's font
     pinned: list[str] = field(default_factory=list)     # names of pinned notes
     # Where load() found the file. It isn't a setting, so it is never written into it.
     path: Path | None = field(default=None, repr=False, compare=False)

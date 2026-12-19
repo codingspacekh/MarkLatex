@@ -6,6 +6,14 @@ from pathlib import Path
 from markdown_notes.exporters.base import Exporter
 from markdown_notes.markup.html_renderer import to_html
 
+# Mermaid turns the text of each <pre class="mermaid"> into a drawing when the page opens.
+# It comes from the internet, so without a connection the diagram's text is shown instead.
+MERMAID = """<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true });
+</script>
+"""
+
 PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -21,11 +29,15 @@ PAGE = """<!DOCTYPE html>
   blockquote {{ margin: 0; padding-left: 16px; border-left: 4px solid #d0d7de; color: #57606a; }}
   img {{ max-width: 100%; }}
   .tag {{ background: #d8f3f1; color: #1b7c83; padding: 1px 6px; border-radius: 10px; }}
+  table {{ border-collapse: collapse; margin: 16px 0; }}
+  th, td {{ border: 1px solid #d0d7de; padding: 6px 13px; }}
+  th {{ background: #f0f2f4; }}
+  pre.mermaid {{ background: none; text-align: center; }}
 </style>
 </head>
 <body>
 {body}
-</body>
+{scripts}</body>
 </html>
 """
 
@@ -36,7 +48,8 @@ class HtmlExporter(Exporter):
 
     def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
         body = self.fix_image_paths(to_html(text), notes_folder, self.embed)
-        page = PAGE.format(title=escape(title), body=body)
+        scripts = MERMAID if 'class="mermaid"' in body else ""     # only pages with diagrams
+        page = PAGE.format(title=escape(title), body=body, scripts=scripts)
         Path(path).write_text(page, encoding="utf-8")
 
     @staticmethod

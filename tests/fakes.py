@@ -168,6 +168,9 @@ class FakeWindow:
     def apply_font_size(self, size):
         self.font_size = size
 
+    def apply_preview_font(self, family):
+        self.preview_font = family
+
     def ask_save(self, name):
         self.asked_about.append(name)
         return self.save_answers.pop(0)

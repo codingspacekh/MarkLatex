@@ -6,6 +6,7 @@ from PIL import Image
 
 from markdown_notes.exporters import EXPORTERS
 from markdown_notes.exporters.base import Exporter
+from markdown_notes.exporters.pdf_exporter import plain_table_cells
 from markdown_notes.models.note_store import NoteStore
 from markdown_notes.models.workspace import Workspace
 from markdown_notes.presenters.export_presenter import ExportPresenter
@@ -51,6 +52,26 @@ class ExporterTest(unittest.TestCase):
         path = self.folder / "trip.html"
         EXPORTERS["html"].export("Trip", "![gone](images/gone.png)", self.folder, path)
         self.assertIn("<p>[gone]</p>", path.read_text(encoding="utf-8"))
+    def test_html_draws_diagrams_only_when_there_are_some(self):
+        path = self.folder / "trip.html"
+        EXPORTERS["html"].export("Trip", NOTE, self.folder, path)
+        self.assertNotIn("<script", path.read_text(encoding="utf-8"))
+        EXPORTERS["html"].export("Trip", "```mermaid\nA --> B\n```", self.folder, path)
+        page = path.read_text(encoding="utf-8")
+        self.assertIn('<pre class="mermaid">', page)
+        self.assertIn("mermaid.initialize", page)
+
+    def test_pdf_with_a_table(self):
+        path = self.folder / "scores.pdf"
+        table = "| Name | Score |\n|:--|--:|\n| **Dara** [x](y) `z` | 18 |\n| Sophea | |"
+        EXPORTERS["pdf"].export("Scores", table, self.folder, path)
+        self.assertEqual(path.read_bytes()[:5], b"%PDF-")
+
+    def test_pdf_table_cells_lose_their_marks(self):
+        html = '<td style="text-align: left;"><strong>big</strong> <a href="x">cat</a></td>'
+        self.assertEqual(plain_table_cells(html), '<td align="left">big cat</td>')
+        self.assertEqual(plain_table_cells("<thead>\n<tr>\n<th>a</th>"), "<thead>\n<tr>\n<th>a</th>")
+
     def test_html_picture_with_an_ampersand_in_its_name(self):
         Image.new("RGB", (4, 4), "red").save(self.folder / "images" / "fish&chips.png")
         path = self.folder / "trip.html"

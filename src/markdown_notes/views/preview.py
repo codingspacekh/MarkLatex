@@ -5,6 +5,7 @@ from tkinter import font as tkfont
 import customtkinter as ctk
 from PIL import Image, ImageTk
 
+from markdown_notes.markup.rich_text import TABLE, tab_stops
 from markdown_notes.views.theme import MONO, PREVIEW
 
 EMPTY_MESSAGE = "The preview shows up here."
@@ -23,6 +24,8 @@ class Preview(ctk.CTkFrame):
         self.presenter = None
         self.targets = {}                    # tag name -> link address
         self.pictures = {}                   # path -> PhotoImage, so they load only once
+        self.size = 15                       # text size in pixels
+        self.family = ""                     # font family; "" means the system's font
         self.text = tk.Text(self, wrap="word", borderwidth=0, highlightthickness=0,
                             padx=24, pady=16, cursor="arrow")
         scrollbar = ctk.CTkScrollbar(self, command=self.text.yview)
@@ -36,9 +39,21 @@ class Preview(ctk.CTkFrame):
         self.text.tag_bind("link", "<Button-1>", self.on_link_click)
         self.clear()
 
-    def make_tags(self, size=15):
-        """size is in pixels. tkinter reads a negative font size as pixels, not points."""
-        family = tkfont.nametofont("TkDefaultFont").actual("family")
+    def set_font(self, size=None, family=None):
+        """Change the text size (pixels), the font family ("" = the system's), or both."""
+        if size is not None:
+            self.size = size
+        if family is not None:
+            self.family = family
+        self.make_tags()
+        self.layout_tables()                 # wider letters need wider columns
+
+    def font_family(self):
+        return self.family or tkfont.nametofont("TkDefaultFont").actual("family")
+
+    def make_tags(self):
+        """tkinter reads a negative font size as pixels, not points."""
+        size, family = self.size, self.font_family()
         def font(scale=1.0, **style):
             return (family, -round(size * scale), *[k for k, v in style.items() if v])
         tags = {
@@ -50,8 +65,15 @@ class Preview(ctk.CTkFrame):
             "quote": dict(font=font(italic=True), lmargin1=16, lmargin2=16,
                           spacing1=6, spacing3=10),
             "codeblock": dict(font=(MONO, -(size - 1)), lmargin1=12, lmargin2=12,
-                              spacing1=6, spacing3=10),
+                              spacing1=1, spacing3=1),
             "rule": dict(font=font(), justify="center", spacing3=10),
+            "caption": dict(font=font(0.85), spacing1=6),
+            "th": dict(font=font(bold=True), spacing1=4, spacing3=4),
+            "td": dict(font=font(), spacing1=4, spacing3=4),
+            "stripe": dict(),
+            "gap": dict(font=font(0.4)),         # a short empty line
+            "gap_above": dict(spacing1=8),       # made after the others, so these win
+            "gap_below": dict(spacing3=12),
             "bold": dict(font=font(bold=True)),
             "italic": dict(font=font(italic=True)),
             "code": dict(font=(MONO, -(size - 1))),
@@ -76,6 +98,9 @@ class Preview(ctk.CTkFrame):
         self.text.tag_configure("quote", foreground=colors["muted"])
         self.text.tag_configure("muted", foreground=colors["muted"])
         self.text.tag_configure("rule", foreground=colors["muted"])
+        self.text.tag_configure("caption", foreground=colors["muted"])
+        self.text.tag_configure("th", background=colors["code_background"])
+        self.text.tag_configure("stripe", background=colors["stripe"])
         self.text.tag_configure("tag", foreground=colors["tag"], background=colors["tag_background"])
         self.text.tag_configure("wikilink", foreground=colors["wikilink"])
         for tag in ("code", "codeblock"):
@@ -98,8 +123,26 @@ class Preview(ctk.CTkFrame):
                 self.targets[name] = run.target
                 tags = tags + (name,)
             self.text.insert("end", run.text, tags)
+        self.layout_tables()
         self.text.configure(state="disabled")
         self.text.yview_moveto(top)
+
+    def layout_tables(self):
+        """Line up each table's columns: measure its widest cell, then give its tag
+        one tab stop per column (rich_text.tab_stops works out where)."""
+        measure = tkfont.Font(family=self.font_family(), size=-self.size, weight="bold").measure
+        for tag in self.text.tag_names():
+            if not tag.startswith(TABLE) or not self.text.tag_ranges(tag):
+                continue                     # not a table, or one from an older note
+            align = tag.split(":")[1].split(",")         # "table:left,right:0"
+            start, end = self.text.tag_ranges(tag)[:2]
+            lines = self.text.get(start, end).splitlines()
+            rows = [line.split("\t")[1:-1] for line in lines]   # cells sit between the tabs
+            stops = tab_stops(rows, align, measure)
+            # tabular: the 3rd tab always goes to the 3rd stop, even after a long cell.
+            # wrap none: a row never breaks onto two lines.
+            self.text.tag_configure(tag, tabs=stops, tabstyle="tabular", wrap="none")
+            self.text.tag_raise(tag)
 
     def insert_picture(self, run):
         picture = self.load_picture(run.target)
