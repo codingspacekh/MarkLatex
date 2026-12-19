@@ -5,6 +5,7 @@ from markdown_notes.markup.parser import is_web_address
 from markdown_notes.markup.rich_text import NOTE_LINK, Table, backlink_runs, block_runs
 from markdown_notes.models.note_index import NoteIndex, current_texts
 from markdown_notes.models.settings import clamp_split
+from markdown_notes.presenters.later import Later
 
 PREVIEW_DELAY = 300            # milliseconds: wait for a pause in typing
 
@@ -20,7 +21,7 @@ class PreviewPresenter:
         self.settings = settings
         self.preview = preview
         self.window = window
-        self.job = None
+        self.waiting = Later(window, PREVIEW_DELAY, self.refresh)
         workspace.subscribe(self.on_workspace_event)
 
     def start(self):
@@ -36,14 +37,11 @@ class PreviewPresenter:
     def on_workspace_event(self, event, document):
         if event in ("activated", "renamed"):
             self.find_backlinks()                       # not while typing: it reads every note
-            self.refresh()                              # a new tab: show it straight away
+            self.waiting.now()                          # a new tab: show it straight away
         elif event == "changed":
-            if self.job is not None:                    # typing: wait for a pause
-                self.window.cancel(self.job)
-            self.job = self.window.schedule(PREVIEW_DELAY, self.refresh)
+            self.waiting.start()                        # typing: wait for a pause
 
     def refresh(self):
-        self.job = None
         if not self.settings.show_preview:
             return                                      # hidden: don't do the work
         document = self.workspace.active

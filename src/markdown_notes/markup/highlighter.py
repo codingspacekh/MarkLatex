@@ -6,6 +6,7 @@ and the editor view turns tags into colours. Each rule is a regular expression.
 import re
 
 from markdown_notes.markup.front_matter import FRONT_MATTER
+from markdown_notes.markup.khmer import KHMER_RUN
 from markdown_notes.markup.numbering import MARKER
 from markdown_notes.markup.parser import MATH, PAGE_BREAK, PAREN_MATH, TAG, WIKILINK
 
@@ -31,6 +32,7 @@ RULES = [
     ("comment", FRONT_MATTER),                                      # the settings at the top
     ("comment", re.compile(PAGE_BREAK.pattern, M)),                 # \newpage
     ("codeblock", re.compile(r"^```.*?^```[ \t]*$", M | re.DOTALL)),  # last, so it wins
+    ("khmer", KHMER_RUN),                                           # in Kantumruy Pro (only a font)
 ]
 
 

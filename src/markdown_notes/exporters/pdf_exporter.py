@@ -260,6 +260,12 @@ def flows_beside(block: Block) -> bool:
     return block.kind in ("paragraph", "list", "numbered", "math") and not block.nested
 
 
+def display_formula(latex: str, pdf: FPDF) -> formula.Formula | None:
+    """A formula on a line of its own ($$ ... $$), drawn a little bigger than the text."""
+    return formula.draw(latex, SIZE * fonts(pdf).math_scale * 1.12, "#%02x%02x%02x" % TEXT_COLOR,
+                        dpi=DPI, display=True)
+
+
 def sized(source: str, pdf: FPDF) -> float:
     """A drawing that says its width: (cm) is that wide on paper, even when font-size: 9
     shrinks the page (NotesPDF.shrink): so it is drawn bigger by this much first."""
@@ -451,8 +457,7 @@ class FormulaWriter:
         drawn = plot.draw(source, dpi=DPI)
         if drawn is None:
             return False
-        width = min(drawn.width * MM / DPI / sized(source, pdf), pdf.epw - self.indent)
-        height = width * drawn.height / drawn.width
+        width, height = self.drawing_size(source, drawn)
         pdf.ln(LINE * 0.3)
         if pdf.get_y() + height + keep > pdf.page_break_trigger and not at_page_top(pdf):
             next_area(pdf)                                 # a drawing is never cut in two
@@ -462,6 +467,11 @@ class FormulaWriter:
         pdf.set_y(pdf.get_y() + height)
         pdf.ln(LINE * 0.3)
         return True
+
+    def drawing_size(self, source: str, drawn: plot.Drawing) -> tuple[float, float]:
+        """How big a drawing is on the page (mm): as drawn, never wider than the column."""
+        width = min(drawn.width * MM / DPI / sized(source, self.pdf), self.pdf.epw - self.indent)
+        return width, width * drawn.height / drawn.width
 
     def inner(self, block: Block, following: list[Block]) -> None:
         """A block under a list item. A drawing with place: right goes beside the words
@@ -503,8 +513,7 @@ class FormulaWriter:
             size, space = HEADINGS[block.level]
             return space + size / self.pdf.k * 1.25 + 2 * LINE
         if block.kind == "math":
-            drawn = formula.draw(block.text, SIZE * fonts(self.pdf).math_scale * 1.12, "#000000",
-                                 dpi=DPI, display=True)
+            drawn = display_formula(block.text, self.pdf)
             return (drawn.height * MM / DPI if drawn else LINE) + 2 * LINE
         if block.kind == "table":                          # a small table: all of it (it isn't
             whole = TableWriter(self.pdf, self.indent).whole_height(block)   # split); else its
@@ -514,8 +523,7 @@ class FormulaWriter:
         if block.kind == "code" and block.language == "plot":
             picture = plot.draw(block.text, dpi=DPI)
             if picture is not None:                        # the whole drawing, and room for
-                width = min(picture.width * MM / DPI, self.pdf.epw - self.indent)   # a row of
-                return width * picture.height / picture.width + 2 * LINE             # answers under it
+                return self.drawing_size(block.text, picture)[1] + 2 * LINE   # answers under it
         if block.kind == "frame":                          # its first block
             return LINE + (self.least(block.blocks[0]) if block.blocks else 0)
         if block.kind == "quote":                          # an alert's title, and what's under it
@@ -695,8 +703,7 @@ class FormulaWriter:
         """A formula on its own line, in the middle of the column (or, left, a little in
         from its left side), and its equation number, if it has one, at the right: (1)."""
         pdf = self.pdf
-        drawn = formula.draw(latex, SIZE * fonts(pdf).math_scale * 1.12, "#%02x%02x%02x" % TEXT_COLOR,
-                             dpi=DPI, display=True)
+        drawn = display_formula(latex, pdf)
         pdf.ln(LINE * FORMULA_GAP)
         top = pdf.get_y()
         if drawn is None:                                  # can't be drawn: show the LaTeX

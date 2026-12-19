@@ -12,7 +12,7 @@ other signs. A break never goes between those, or the letters would fall apart.
 """
 import gzip
 import re
-from functools import cache
+from functools import cache, lru_cache
 
 from markdown_notes.assets import WORDS
 
@@ -113,10 +113,15 @@ def word_breaks(text: str) -> list[str]:
     It picks the cut with the fewest letters left over that aren't in a word, then
     the fewest words (longer words are more likely right: ICU does the same). Letters
     left over, like a name, may still break between their syllables."""
+    return list(cut_words(text))
+
+
+@lru_cache(maxsize=4096)                 # the preview and the PDF cut the same words often
+def cut_words(text: str) -> tuple[str, ...]:
     parts: list[str] = []
     for piece in re.split(f"(?<={ZERO_WIDTH_SPACE})", text):
         parts += words_in(piece)
-    return [part for part in parts if part]
+    return tuple(part for part in parts if part)       # (a tuple: a kept answer can't be changed)
 
 
 def words_in(text: str) -> list[str]:
@@ -124,20 +129,26 @@ def words_in(text: str) -> list[str]:
     longest = dictionary()[1]
     if not longest or not has_khmer(text):
         return syllables(text)
-    # best[i]: the best cut of the first i clusters, as (left-over clusters, words, cuts)
-    best: list[tuple[int, int, list[tuple[int, bool]]]] = [(0, 0, [])]
+    # best[i]: the best cut of the first i clusters, as (left-over clusters, words,
+    # where its last piece starts, whether that piece is a word). Each keeps only its
+    # last piece, not all of them: following "where it starts" back finds the rest.
+    best: list[tuple[int, int, int, bool]] = [(0, 0, 0, False)]
     for end in range(1, len(found) + 1):
-        left, count, cuts = best[end - 1]                  # one cluster that isn't in a word
-        choice = (left + 1, count + 1, [*cuts, (end, False)])
+        left, count = best[end - 1][:2]                    # one cluster that isn't in a word
+        choice = (left + 1, count + 1, end - 1, False)
         for start in range(max(0, end - longest), end):
             piece = "".join(found[start:end])
             if is_word(piece) or not NOT_LETTERS.sub("", piece):   # a word, or just ( or ។
-                left, count, cuts = best[start]
+                left, count = best[start][:2]
                 if (left, count + 1) < choice[:2]:
-                    choice = (left, count + 1, [*cuts, (end, True)])
+                    choice = (left, count + 1, start, True)
         best.append(choice)
+    cuts, end = [], len(found)
+    while end > 0:                                         # the pieces, from the last back
+        cuts.append((end, best[end][3]))
+        end = best[end][2]
     parts, start, loose = [], 0, ""
-    for end, known in best[-1][2]:
+    for end, known in reversed(cuts):
         piece = "".join(found[start:end])
         if known:
             if loose:                                      # letters that aren't a word: by syllables

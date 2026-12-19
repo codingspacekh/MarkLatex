@@ -5,7 +5,6 @@ import customtkinter as ctk
 
 from markdown_notes.assets import KHMER as KHMER_FONT
 from markdown_notes.markup import completion
-from markdown_notes.markup.khmer import KHMER_RUN
 from markdown_notes.views.fonts import add_app_fonts
 from markdown_notes.views.theme import MONO, MUTED, SELECTED, SYNTAX, TEXT
 
@@ -252,13 +251,10 @@ class Editor(ctk.CTkFrame):
 
     def show_highlights(self, spans):
         """spans is a list of (tag, start, end) from markup/highlighter.py."""
-        for tag in SYNTAX["Dark"]:
-            self.textbox.tag_remove(tag, "1.0", "end")
+        for tag in (*SYNTAX["Dark"], "khmer"):
+            self.inner.tag_remove(tag, "1.0", "end")
         for tag, start, end in spans:
-            self.textbox.tag_add(tag, f"1.0 + {start} chars", f"1.0 + {end} chars")
-        self.inner.tag_remove("khmer", "1.0", "end")
-        for run in KHMER_RUN.finditer(self.get_text()):
-            self.inner.tag_add("khmer", f"1.0 + {run.start()} chars", f"1.0 + {run.end()} chars")
+            self.inner.tag_add(tag, f"1.0 + {start} chars", f"1.0 + {end} chars")
 
     def show_match(self, line_number, start, end):
         """Select a search result and scroll to it."""
@@ -278,8 +274,12 @@ class Editor(ctk.CTkFrame):
         return self.get_text(), self.offset(first), self.offset(last)
 
     def offset(self, index):
-        """Turn a tkinter index like "3.5" (line 3, column 5) into a character count."""
-        return len(self.textbox.get("1.0", index))
+        """Turn a tkinter index like "3.5" (line 3, column 5) into a character count
+        (Tk counts them, without copying the text out)."""
+        counted = self.inner.count("1.0", index, "chars")
+        if isinstance(counted, tuple):                  # (older Pythons give a tuple ...
+            counted = counted[0]
+        return counted or 0                             # ... or None for 0)
 
     def apply_change(self, change):
         """Do a Change from markup/format.py: replace some text, then select."""
