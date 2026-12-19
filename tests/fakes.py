@@ -180,6 +180,9 @@ class FakeWindow:
     def apply_preview_font(self, family):
         self.preview_font = family
 
+    def apply_editor_helpers(self, line_numbers, suggestions):
+        self.editor_helpers = (line_numbers, suggestions)
+
     def ask_save(self, name):
         self.asked_about.append(name)
         return self.save_answers.pop(0)

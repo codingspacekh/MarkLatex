@@ -1,0 +1,452 @@
+"""Save a note as a LaTeX document (.tex), for when it must look its very best:
+LaTeX lays out lines, pages and formulas better than we can.
+
+The note is read into blocks (markup/parser.py) and each block is written the
+LaTeX way: a heading becomes \\section*, a list an enumerate, a table a tabular ...
+Formulas are LaTeX already, so they go in as they are. Drawings (```plot) are
+drawn once more, as PDF files, and the .tex file shows them with \\includegraphics.
+
+The file is for XeLaTeX (xelatex note.tex), which can use any font: a Khmer note
+needs that, and the app's Khmer font is copied next to the .tex file for it. The
+pictures, drawings and fonts go in a folder next to it, like note-files/.
+"""
+import re
+import shutil
+from pathlib import Path
+
+from markdown_notes.exporters.base import Exporter
+from markdown_notes.markup import plot
+from markdown_notes.markup.alerts import alert_colors, badge_colors, heading_look
+from markdown_notes.markup.front_matter import (
+    fill_in,
+    is_khmer_digits,
+    split_front_matter,
+    three_parts,
+    today,
+)
+from markdown_notes.markup.khmer import FONT_FOLDER, has_khmer
+from markdown_notes.markup.numbering import list_marker, style_parts
+from markdown_notes.markup.parser import Block, is_web_address, parse, parse_inline
+from markdown_notes.models.note_store import write_text_file
+
+# Characters that mean something to LaTeX, and how to write them as plain letters.
+SPECIAL = {"\\": r"\textbackslash{}", "{": r"\{", "}": r"\}", "$": r"\$", "&": r"\&", "#": r"\#",
+           "%": r"\%", "_": r"\_", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"}
+SPECIAL_LETTER = re.compile(r"[\\{}$&#%_~^]")
+# A list's kind of number, the enumitem way: I. II. III. is \Roman*.
+COUNTERS = {"1": r"\arabic*", "I": r"\Roman*", "i": r"\roman*", "A": r"\Alph*", "a": r"\alph*"}
+HEADINGS = {1: r"\section*", 2: r"\subsection*", 3: r"\subsubsection*", 4: r"\paragraph*",
+            5: r"\subparagraph*", 6: r"\subparagraph*"}
+
+# Khmer inside a formula: LaTeX's maths letters have none, so the words go in \text{}.
+KHMER_LETTER = r"[\u1780-\u17ff\u19e0-\u19ff]"
+KHMER_RUN = re.compile(rf"{KHMER_LETTER}(?:[\u1780-\u17ff\u19e0-\u19ff\u200b ]*{KHMER_LETTER})?")
+MATH_WORDS = re.compile(r"\\(mathrm|mathbf|mathit|mathsf|operatorname)\{([^{}]*)\}")
+TEXT_GROUP = re.compile(r"\\(?:text|textbf|textit|textrm|mbox)\{(?:[^{}]|\{[^{}]*\})*\}")
+# The app's own short ways of writing, the standard LaTeX way.
+ARC = re.compile(r"\\(?:overarc|arc|wideparen|overparen)\s*\{")
+
+KHMER_DIGIT_MACRO = r"""\makeatletter
+\newcommand\khmerdigits[1]{\expandafter\khmer@digits#1\@nil}
+\def\khmer@digits#1{\ifx\@nil#1\else\ifcase#1 ០\or ១\or ២\or ៣\or ៤\or ៥\or ៦\or ៧\or ៨\or ៩\fi
+  \expandafter\khmer@digits\fi}
+\makeatother"""
+
+
+class LatexExporter(Exporter):
+    label = "LaTeX document"
+    extension = ".tex"
+
+    def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
+        path = Path(path)
+        writer = LatexWriter(Path(notes_folder), path)
+        write_text_file(path, writer.document(title, text))
+
+
+def escape(text: str) -> str:
+    """Plain words as LaTeX: 50% -> 50\\%, a_b -> a\\_b."""
+    return SPECIAL_LETTER.sub(lambda found: SPECIAL[found[0]], text)
+
+
+def maths(latex: str) -> str:
+    """A formula the way LaTeX wants it. The app's formulas are LaTeX already; only
+    what the app allows and LaTeX doesn't is changed: Khmer words straight in a
+    formula go in \\text{}, \\arc{AB} becomes \\overset{\\frown}{AB}, and ° becomes ^\\circ."""
+    latex = MATH_WORDS.sub(lambda found: rf"\text{{{found[2]}}}" if has_khmer(found[2]) else found[0], latex)
+    pieces = re.split(f"({TEXT_GROUP.pattern})", latex)   # (the words in \text{} are left alone)
+    latex = "".join(piece if TEXT_GROUP.fullmatch(piece)
+                    else KHMER_RUN.sub(lambda found: rf"\text{{{found[0]}}}", piece) for piece in pieces)
+    latex = ARC.sub(r"\\overset{\\frown}{", latex)
+    return latex.replace("°", r"^{\circ}")
+
+
+def display(latex: str, number: str = "") -> str:
+    """A formula on its own line. Several lines (\\\\) need an environment: aligned at
+    the & signs, or each one in the middle (gathered)."""
+    latex = maths(latex.strip())
+    if "\\\\" in latex and r"\begin" not in latex:
+        kind = "aligned" if "&" in latex else "gathered"
+        latex = rf"\begin{{{kind}}}{latex}\end{{{kind}}}"
+    if number:
+        return f"\\begin{{equation}}\n{latex}\\tag{{{number}}}\n\\end{{equation}}\n"
+    return f"\\[\n{latex}\n\\]\n"
+
+
+class LatexWriter:
+    """Writes one note. It remembers the packages and colours the note needs, so the
+    preamble at the top only has those, and copies pictures into the files folder."""
+
+    def __init__(self, notes_folder: Path, path: Path):
+        self.notes_folder, self.path = notes_folder, path
+        safe = re.sub(r"[^\w-]+", "-", path.stem).strip("-") or "note"
+        self.files_name = f"{safe}-files"                  # a folder name LaTeX reads well
+        self.files = path.parent / self.files_name
+        self.packages: set[str] = set()
+        self.colours: dict[str, str] = {}                  # "#d1242f" -> "colour1"
+        self.drawings = 0
+        self.depth = 0                                     # > 0 inside a list
+        self.settings: dict[str, str] = {}
+
+    # ---------- the whole document
+    def document(self, title: str, text: str) -> str:
+        self.settings, _ = split_front_matter(text)
+        title = self.settings.get("title", title)
+        body = self.blocks(parse(text))
+        margins = self.margins(title)                      # (before the preamble: it adds packages)
+        return self.preamble(title, text) + "\\begin{document}\n" + margins + body + "\\end{document}\n"
+
+    def preamble(self, title: str, text: str) -> str:
+        left = self.settings.get("formulas", "").strip().lower() == "left"
+        lines = ["% Made by Markdown Notes. Compile it with XeLaTeX:  xelatex " + self.path.name,
+                 f"\\documentclass[11pt,a4paper{',fleqn' if left else ''}]{{article}}",
+                 r"\usepackage[margin=2cm]{geometry}",
+                 r"\usepackage{amsmath}",
+                 r"\usepackage{fontspec}",
+                 r"\usepackage{unicode-math}",                # maths that can hold any letter
+                 r"\usepackage{graphicx}",
+                 r"\usepackage{xcolor}",
+                 r"\usepackage{enumitem}",
+                 r"\usepackage{array}"]
+        lines += [rf"\usepackage{{{name}}}" for name in sorted(self.packages)]
+        lines.append(r"\usepackage[hidelinks]{hyperref}")
+        if has_khmer(text) or is_khmer_digits(self.settings):
+            lines += self.khmer_font()
+        if left:
+            lines.append(r"\setlength{\mathindent}{1.5em}")
+        lines += [rf"\definecolor{{{name}}}{{HTML}}{{{colour.lstrip('#').upper()}}}"
+                  for colour, name in self.colours.items()]
+        lines += [r"\setlength{\parindent}{0pt}", r"\setlength{\parskip}{0.5em}",
+                  rf"\hypersetup{{pdftitle={{{escape(title)}}}}}"]
+        return "\n".join(lines) + "\n\n"
+
+    def khmer_font(self) -> list[str]:
+        """Kantumruy Pro, copied from the app next to the .tex file, for every word
+        (it has Latin letters too). XeTeX breaks Khmer lines between words (its ICU
+        knows the words), like the app does."""
+        fonts = self.files / "fonts"
+        fonts.mkdir(parents=True, exist_ok=True)
+        for weight in ("Regular", "Bold"):
+            source = FONT_FOLDER / f"KantumruyPro-{weight}.ttf"
+            if source.is_file():
+                shutil.copyfile(source, fonts / source.name)
+        return [rf"\setmainfont{{KantumruyPro}}[Path=./{self.files_name}/fonts/, Extension=.ttf,"
+                r" UprightFont=*-Regular, BoldFont=*-Bold, Script=Khmer]",
+                '\\XeTeXlinebreaklocale "km"',
+                r"\XeTeXlinebreakskip = 0pt plus 1pt",
+                KHMER_DIGIT_MACRO]
+
+    def colour(self, hex_colour: str) -> str:
+        """The name of a colour, defined in the preamble: "#d1242f" -> "colour1"."""
+        if hex_colour not in self.colours:
+            self.colours[hex_colour] = f"colour{len(self.colours) + 1}"
+        return self.colours[hex_colour]
+
+    # ---------- headers and footers
+    def margins(self, title: str) -> str:
+        """header:, footer:, first-header:, page-start:, page-digits: and logo:, with
+        the fancyhdr package."""
+        settings = self.settings
+        lines = []
+        if settings.get("page-start", "").strip().isdigit():
+            lines.append(rf"\setcounter{{page}}{{{int(settings['page-start'])}}}")
+        if is_khmer_digits(settings):
+            lines.append(r"\renewcommand{\thepage}{\expandafter\khmerdigits\expandafter{\number\value{page}}}")
+        names = ("header", "footer", "first-header", "first-footer", "logo")
+        if not any(settings.get(name) for name in names):
+            return "\n".join(lines) + "\n" if lines else ""
+        self.packages |= {"fancyhdr", "lastpage"}
+        values = {"title": title, "date": today(), **settings}
+        logo = self.logo()
+        lines.append(r"\pagestyle{fancy}")
+        lines += self.page_style(settings.get("header", ""), settings.get("footer", ""), values, logo)
+        if "first-header" in settings or "first-footer" in settings:
+            header = settings.get("first-header", settings.get("header", ""))
+            footer = settings.get("first-footer", settings.get("footer", ""))
+            first_logo = logo if header or "first-header" not in settings else ""
+            lines.append(r"\fancypagestyle{firstpage}{")
+            lines += self.page_style(header, footer, values, first_logo)
+            lines += ["}", r"\thispagestyle{firstpage}"]
+        return "\n".join(lines) + "\n\n"
+
+    def page_style(self, header: str, footer: str, values: dict[str, str], logo: str) -> list[str]:
+        """The \\fancyhead and \\fancyfoot lines of one page style: left | centre | right."""
+        lines = [r"\fancyhf{}"]
+        for which, line, command in (("header", header, r"\fancyhead"), ("footer", footer, r"\fancyfoot")):
+            colour = self.settings.get(f"{which}-color", "").strip().lower()
+            ink = rf"\color{{{self.colour(badge_colors(colour)[0])}}}" if colour else ""
+            parts = list(three_parts(line)) if line else ["", "", ""]
+            if which == "header" and logo:
+                parts[0] = rf"\raisebox{{-0.3\height}}{{\includegraphics[height=7mm]{{{logo}}}}}\ " + \
+                    self.margin_words(parts[0], values)
+            else:
+                parts[0] = self.margin_words(parts[0], values)
+            parts[1], parts[2] = self.margin_words(parts[1], values), self.margin_words(parts[2], values)
+            for place, words in zip("LCR", parts, strict=True):
+                if words:
+                    lines.append(f"{command}[{place}]{{{ink}{words}}}")
+            lines.append(self.rule(which, colour))
+        return lines
+
+    def margin_words(self, text: str, values: dict[str, str]) -> str:
+        """A header's words: {page} and {pages} are LaTeX's own, the rest filled in."""
+        text = fill_in(text, {**values, "page": "\x00page\x00", "pages": "\x00pages\x00"})
+        words = self.inline(text).replace("\x00page\x00", r"\thepage")
+        return words.replace("\x00pages\x00", r"\pageref*{LastPage}")
+
+    def rule(self, which: str, colour: str) -> str:
+        """The line under a header (or over a footer): header-rule: line, double, thick or none."""
+        kind = self.settings.get(f"{which}-rule", "line").strip().lower()
+        command = r"\headrule" if which == "header" else r"\footrule"
+        width = {"none": "0pt", "thick": "1pt"}.get(kind, "0.4pt")
+        ink = rf"\color{{{self.colour(badge_colors(colour)[0])}}}" if colour else ""
+        if kind == "double":
+            return (rf"\renewcommand{{{command}}}{{{{{ink}\hrule height 0.8pt\vspace{{1pt}}"
+                    r"\hrule height 0.4pt}\vspace{-1.2pt}}")
+        name = "headrulewidth" if which == "header" else "footrulewidth"
+        coloured = rf"\renewcommand{{{command}}}{{{{{ink}\hrule height \{name}}}}}"
+        return rf"\renewcommand{{\{name}}}{{{width}}}" + (coloured if ink and kind != "none" else "")
+
+    def logo(self) -> str:
+        """logo: images/logo.png, copied into the files folder; "" if there is none."""
+        name = self.settings.get("logo", "").strip()
+        if not name:
+            return ""
+        source = Path(name).expanduser()
+        source = source if source.is_absolute() else self.notes_folder / source
+        return self.copy(source) if source.is_file() else ""
+
+    def copy(self, source: Path) -> str:
+        """Copy a picture into the files folder; the path to write in the .tex file."""
+        folder = self.files / "pictures"
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / re.sub(r"[^\w.-]+", "-", source.name)
+        shutil.copyfile(source, target)
+        return f"{self.files_name}/pictures/{target.name}"
+
+    # ---------- blocks
+    def blocks(self, blocks: list[Block]) -> str:
+        """Blocks one after another. A formula follows the words above it with no empty
+        line between: in LaTeX an empty line would add a paragraph's space above it."""
+        written = ""
+        for block in blocks:
+            if block.kind == "math":
+                written = written.rstrip("\n") + "\n"
+            written += self.block(block)
+        return written
+
+    def block(self, block: Block) -> str:
+        written = self.block_itself(block)
+        if block.small:                                    # ::: small: small grey words
+            return f"{{\\small\\color{{gray}}\n{written}\\par}}\n\n"
+        return written
+
+    def block_itself(self, block: Block) -> str:
+        if block.kind == "heading":
+            return self.heading(block)
+        if block.kind == "paragraph":
+            return self.inline(block.text) + "\n\n"
+        if block.kind in ("list", "numbered"):
+            return self.list(block)
+        if block.kind == "math":
+            return display(block.text, block.number)
+        if block.kind == "table":
+            return self.table(block)
+        if block.kind == "quote":
+            return self.quote(block)
+        if block.kind == "frame":
+            self.packages.add("tcolorbox")
+            colour = self.colour(badge_colors(block.style)[0])
+            inside = self.blocks(block.blocks)
+            return (f"\\begin{{tcolorbox}}[colback=white, colframe={colour}, sharp corners, "
+                    f"boxrule=0.6pt]\n{inside}\\end{{tcolorbox}}\n\n")
+        if block.kind == "rule":
+            return "\\noindent\\rule{\\linewidth}{0.4pt}\n\n"
+        if block.kind == "pagebreak":
+            return "\\newpage\n\n"
+        if block.kind == "code" and block.language == "plot":
+            return self.drawing(block.text)
+        if block.kind == "code":
+            note = "% A Mermaid diagram: LaTeX can't draw it, so here is its text.\n" \
+                if block.language == "mermaid" else ""
+            code = block.text.replace("\\end{verbatim}", "\\end {verbatim}")
+            return f"{note}\\begin{{verbatim}}\n{code}\n\\end{{verbatim}}\n\n"
+        return ""
+
+    def heading(self, block: Block) -> str:
+        look = heading_look(block.style)
+        words = self.inline(block.text)
+        if look.underline:
+            words = rf"\underline{{{words}}}"
+        back, colour = look.colors()
+        if colour and not look.band:
+            words = rf"\textcolor{{{self.colour(colour)}}}{{{words}}}"
+        if look.band:                                      # ## Lesson {.band}: in a band of colour
+            self.packages.add("tcolorbox")
+            size = {1: r"\LARGE", 2: r"\Large", 3: r"\large"}.get(block.level, "")
+            centre = r"\centering" if look.center else ""
+            ink = rf"\color{{{self.colour(colour)}}}" if colour else ""
+            return (f"\\begin{{tcolorbox}}[colback={self.colour(back)}, colframe={self.colour(back)}, "
+                    f"boxrule=0pt, arc=1mm]\n{centre}{ink}{size}\\bfseries {words}\n\\end{{tcolorbox}}\n\n")
+        command = HEADINGS[block.level]
+        if look.center:
+            return f"{command}{{\\centering {words}}}\n\n"
+        return f"{command}{{{words}}}\n\n"
+
+    def list(self, block: Block) -> str:
+        """- and 1. lists. I. A. a. i. go to enumitem's counters; Khmer ones (ក. ១.)
+        write each item's marker themselves."""
+        if block.kind == "list":
+            environment, options = "itemize", ""
+        else:
+            environment = "enumerate"
+            kind, bracket = style_parts(block.style)
+            counter = COUNTERS.get(kind)
+            mark = ")" if bracket else "."
+            options = f"[label={counter}{mark}, start={block.start}]" if counter else ""
+        lines = [f"\\begin{{{environment}}}{options}"]
+        self.depth += 1
+        for number, item in enumerate(block.items, start=1):
+            khmer = block.kind == "numbered" and not options
+            head = f"\\item[{list_marker(block, number)}]" if khmer else r"\item"
+            lines.append(f"{head} {self.inline(item)}")
+            for inner in block.nested.get(number - 1, []):   # under the item: a new paragraph
+                if inner.kind not in ("list", "numbered", "math"):   # (a list goes straight on,
+                    lines.append("")                           # so VI. ក. stays on one line)
+                lines.append(self.block(inner).rstrip("\n"))
+        self.depth -= 1
+        lines.append(f"\\end{{{environment}}}")
+        return "\n".join(lines) + "\n\n"
+
+    def table(self, block: Block) -> str:
+        """A table. A ::: grid (plain) has no lines; a form (headless) fills the width."""
+        count = max(len(row) for row in block.rows)
+        if block.plain or block.style == "headless":
+            self.packages.add("tabularx")
+            lines = "" if block.plain else "|"
+            columns = lines + lines.join("X" for _ in range(count)) + lines
+            rows = [" & ".join(self.inline(cell) for cell in row) + r" \\" for row in block.rows]
+            rule = [] if block.plain else [r"\hline"]
+            body = "\n".join(rule + [line for row in rows for line in [row, *rule]])
+            return f"\\noindent\\begin{{tabularx}}{{\\linewidth}}{{{columns}}}\n{body}\n\\end{{tabularx}}\n\n"
+        align = [{"left": "l", "center": "c", "right": "r"}.get(side, "l") for side in block.align]
+        align += ["l"] * (count - len(align))
+        rows = []
+        for number, row in enumerate(block.rows):
+            cells = [self.inline(cell) for cell in row]
+            if number == 0:
+                cells = [rf"\textbf{{{cell}}}" if cell else "" for cell in cells]
+            rows.append(" & ".join(cells) + r" \\ \hline")
+        columns = "|" + "|".join(align[:count]) + "|"
+        return f"\\begin{{tabular}}{{{columns}}}\n\\hline\n" + "\n".join(rows) + "\n\\end{tabular}\n\n"
+
+    def quote(self, block: Block) -> str:
+        inside = self.blocks(block.blocks)
+        if not block.alert:
+            return f"\\begin{{quote}}\\itshape\n{inside}\\end{{quote}}\n\n"
+        self.packages.add("tcolorbox")
+        strong, pale = (self.colour(colour) for colour in alert_colors(block.alert))
+        title = self.inline(block.title or block.alert.title())
+        return (f"\\begin{{tcolorbox}}[colback={pale}, colframe={strong}, title={{{title}}}, "
+                f"fonttitle=\\bfseries, boxrule=0.6pt, leftrule=3pt, sharp corners]\n"
+                f"{inside}\\end{{tcolorbox}}\n\n")
+
+    def drawing(self, source: str) -> str:
+        """A ```plot drawing, saved as a PDF file (sharp at any size) and shown with
+        \\includegraphics. place: right puts it beside the words (wrapfigure)."""
+        panels, _ = plot.read(source)
+        if not panels:
+            return ""
+        try:
+            data = plot.render(panels, 300, plot.Colours(False, "#ffffff"), "pdf")
+        except (ValueError, RuntimeError, OverflowError):   # matplotlib refused
+            return ""
+        self.drawings += 1
+        folder = self.files / "drawings"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"drawing-{self.drawings}.pdf").write_bytes(data)
+        name = f"{self.files_name}/drawings/drawing-{self.drawings}.pdf"
+        found = re.search(rb"/MediaBox\s*\[\s*[\d.]+\s+[\d.]+\s+([\d.]+)\s+([\d.]+)\s*\]", data)
+        width = float(found[1]) / 72 * 2.54 if found else 10.0           # cm, as matplotlib drew it
+        side = plot.placement(source)
+        if side and self.depth:                            # wrapfig can't work in a list: at
+            picture = f"\\includegraphics[width={plot.share(source):.2f}\\linewidth]{{{name}}}"   # that side
+            return f"\\hfill{picture}\n\n" if side == "right" else f"\\noindent{picture}\n\n"
+        if side:
+            self.packages.add("wrapfig")
+            share = plot.share(source)
+            return (f"\\begin{{wrapfigure}}{{{side[0]}}}{{{share:.2f}\\linewidth}}\n\\centering\n"
+                    f"\\includegraphics[width=\\linewidth]{{{name}}}\n\\end{{wrapfigure}}\n\n")
+        size = f"width={width:.1f}cm" if width < 16 else r"width=\linewidth"
+        picture = f"\\includegraphics[{size}]{{{name}}}"
+        align = plot.alignment(source)
+        if align == "left":
+            return f"\\noindent{picture}\n\n"
+        if align == "right":
+            return f"\\hfill{picture}\n\n"
+        return f"\\begin{{center}}\n{picture}\n\\end{{center}}\n\n"
+
+    # ---------- words
+    def inline(self, text: str) -> str:
+        """One block's words: bold, italic, code, formulas, links, pictures, badges."""
+        parts = []
+        for span in parse_inline(text.replace("\n", " ")):
+            words = escape(span.text)
+            if span.kind == "bold":
+                parts.append(rf"\textbf{{{words}}}")
+            elif span.kind == "italic":
+                parts.append(rf"\textit{{{words}}}")
+            elif span.kind == "code":
+                parts.append(rf"\texttt{{{words}}}")
+            elif span.kind == "math":
+                parts.append(f"${maths(span.text)}$")
+            elif span.kind == "break":
+                parts.append("\\newline\n")
+            elif span.kind == "link":
+                parts.append(rf"\href{{{escape_address(span.target)}}}{{{words}}}")
+            elif span.kind == "image":
+                parts.append(self.picture(span.text, span.target))
+            elif span.kind == "tag":
+                parts.append(rf"\textcolor{{gray}}{{{words}}}")
+            elif span.kind == "badge":                     # [EASY]{.green}
+                strong, pale = badge_colors(span.target)
+                parts.append(rf"\colorbox{{{self.colour(pale)}}}{{\textcolor{{{self.colour(strong)}}}"
+                             rf"{{\textbf{{{words}}}}}}}")
+            else:                                          # text, and links to other notes
+                parts.append(words)
+        return "".join(parts)
+
+    def picture(self, alt: str, src: str) -> str:
+        """![alt](images/cat.png): the picture, copied into the files folder."""
+        if is_web_address(src):                            # LaTeX can't fetch it: a link instead
+            return rf"\href{{{escape_address(src)}}}{{{escape(alt) or 'picture'}}}"
+        source = self.notes_folder / src
+        if not source.is_file():
+            return f"[{escape(alt)}]"
+        name = self.copy(source)
+        return (f"\\par\\noindent\\includegraphics[width=0.6\\linewidth,height=0.4\\textheight,"
+                f"keepaspectratio]{{{name}}}\\par\n")
+
+
+def escape_address(address: str) -> str:
+    """A web address inside \\href: only % and # need a backslash there."""
+    return address.replace("\\", "/").replace("%", r"\%").replace("#", r"\#")

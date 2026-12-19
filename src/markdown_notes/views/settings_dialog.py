@@ -49,7 +49,19 @@ class SettingsDialog(ctk.CTkToplevel):
                                  command=lambda: presenter.autosave_changed(autosave.get()))
         if settings.autosave:
             autosave.select()
-        autosave.pack(anchor="w", padx=20, pady=16)
+        autosave.pack(anchor="w", padx=20, pady=(16, 6))
+
+        numbers = ctk.CTkSwitch(self, text="Line numbers",
+                                command=lambda: presenter.line_numbers_changed(numbers.get()))
+        if settings.line_numbers:
+            numbers.select()
+        numbers.pack(anchor="w", padx=20, pady=6)
+
+        hints = ctk.CTkSwitch(self, text="Suggest while I type  (Ctrl+Space: any time)",
+                              command=lambda: presenter.suggestions_changed(hints.get()))
+        if settings.suggestions:
+            hints.select()
+        hints.pack(anchor="w", padx=20, pady=(6, 16))
 
         ctk.CTkButton(self, text="Close", width=90, command=self.destroy).pack(pady=(0, 18))
         self.bind("<Escape>", lambda event: self.destroy())

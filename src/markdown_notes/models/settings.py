@@ -18,6 +18,8 @@ class Settings:
     appearance: str = "Dark"           # one of APPEARANCES
     font_size: int = 15
     preview_font: str = ""             # a font family like "Georgia"; "" means the system's font
+    line_numbers: bool = True          # numbers beside the editor's lines
+    suggestions: bool = True           # a list of what could come next, while typing
     pinned: list[str] = field(default_factory=list)     # names of pinned notes
     # Where load() found the file. It isn't a setting, so it is never written into it.
     path: Path | None = field(default=None, repr=False, compare=False)

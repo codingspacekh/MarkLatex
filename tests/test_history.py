@@ -104,6 +104,19 @@ class SettingsPresenterTest(unittest.TestCase):
             self.assertEqual((saved.appearance, saved.font_size, saved.autosave, saved.preview_font),
                              ("Light", 19, False, "Georgia"))
 
+    def test_editor_helpers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            settings = Settings.load(f"{folder}/settings.json")
+            window = FakeWindow()
+            presenter = SettingsPresenter(settings, window)
+            presenter.start()
+            self.assertEqual(window.editor_helpers, (True, True))        # both on at first
+            presenter.line_numbers_changed(0)
+            presenter.suggestions_changed(0)
+            self.assertEqual(window.editor_helpers, (False, False))
+            saved = Settings.load(f"{folder}/settings.json")
+            self.assertEqual((saved.line_numbers, saved.suggestions), (False, False))
+
 
 if __name__ == "__main__":
     unittest.main()

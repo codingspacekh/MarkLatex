@@ -16,6 +16,28 @@ You can also open any Markdown file on your computer with Open (Ctrl+O), or by n
 It opens in a tab like a note, and saving writes it back where it came from.
 To save a note as a .md file somewhere else, with its pictures, use the MD button.
 
+## Writing: line numbers and suggestions
+
+The editor numbers its lines (a long line that wraps keeps one number), and the
+cursor's line number is brighter. While you type, a list of suggestions opens under
+the cursor when something fits:
+
+| Where | Type | Suggests |
+|:------|:-----|:---------|
+| a formula (`$ $`, `$$ $$`) | `\fr`, `\al`, `\begin{` ... | LaTeX: `\frac{}{}`, `\alpha`, `\begin{cases}` ..., with the cursor inside the first `{ }` |
+| plain words | `\new` | `\newpage`, `\pagebreak` |
+| the settings at the top | `for`, then after `formulas:` | the settings' names, and their values (`left`, `double`, `khmer` ...) |
+| a ```` ```plot ```` block | `cur` at a line's start; `da` after a comma | `curve: y = ... for x from -3 to 3` and every kind of line; `dashed`, colours, `label ""`, `x from ... to` |
+| a ```` ```variation ```` block | `f` | its rows: `x:`, `f'(x):`, `f(x):`, `frame` ... |
+| Markdown | ```` ```pl ````, `:::fr`, `> [!W`, `{.ba` | ```` ```plot ````, `::: frame`, `> [!WARNING]`, `{.band}` |
+
+Up and Down choose, Tab or Return puts it in (Return still starts a new line if what
+you typed is already complete), Escape closes the list, and Ctrl+Space opens it
+without typing first. A lone `\` at the end of a line waits, so a line break isn't
+taken for a command. Both can be switched off in Settings. The suggestions come
+from markup/completion.py, which is plain Python like format.py, so it is tested
+with plain strings.
+
 ## Tables and diagrams
 
 A table: a row of names, a line of dashes, then the rows. A `:` in the dashes lines
@@ -397,6 +419,26 @@ leads in to a formula, a box or a table ("So:") stays with it; a small table is 
 split, and a long one repeats its header row on each page. In a narrow column, a grid's answers that don't
 fit on one line go on to the next. The web page asks the browser to do the same when
 it is printed; Chrome and Edge also print its header and footer.
+
+### LaTeX export
+
+The **TeX** button saves the note as a LaTeX document, for when it must look its very
+best or a teacher wants to change it in LaTeX. Compile it with XeLaTeX (it can use any
+font, which Khmer needs):
+
+    xelatex note.tex        (run it twice, so {pages} in a footer is right)
+
+Next to `note.tex` goes a folder, `note-files`, with what the document uses: each
+drawing (```plot and ```variation) as a sharp PDF, the pictures, the logo, and the
+Kantumruy Pro font for a Khmer note. Keep the two together.
+
+Headings, bands, lists (I. A. a. i. ក. ១. and the ones with brackets), formulas (numbered
+ones too, and `formulas: left`), tables, forms, `::: grid`, tips boxes, frames, `::: small`,
+code, `\newpage`, and the header, footer, logo and page settings all come across.
+Formulas go in as you wrote them; only Khmer words straight in a formula are put in
+`\text{}`, and `\arc{AB}` and `°` are written the standard way. Not yet: a drawing beside
+the words inside a list goes at the side under the question instead, `columns:` and
+`font-size:`, header bands, and Mermaid diagrams (their text is kept, as code).
 
 ## Comments
 

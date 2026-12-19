@@ -108,6 +108,11 @@ class MainWindow(ctk.CTk):
         self.editor.set_font_size(size)
         self.preview.set_font(size=size)
 
+    def apply_editor_helpers(self, line_numbers, suggestions):
+        """Line numbers beside the editor, and suggestions while typing: on or off."""
+        self.editor.set_line_numbers(line_numbers)
+        self.editor.set_suggestions(suggestions)
+
     def apply_preview_font(self, family):
         self.preview.set_font(family=family)
 

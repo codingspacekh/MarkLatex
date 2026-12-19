@@ -72,6 +72,7 @@ def build():
         ("PDF", "Export as a PDF  (Ctrl+E)", lambda: exporter.export("pdf")),
         ("HTML", "Export as a web page", lambda: exporter.export("html")),
         ("MD", "Save a copy as a Markdown file", lambda: exporter.export("md")),
+        ("TeX", "Export as a LaTeX document (for XeLaTeX)", lambda: exporter.export("tex")),
     ], side="right")
     window.bind_shortcuts([
         ("s", "Save", editor.save),
