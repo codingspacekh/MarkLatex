@@ -117,6 +117,20 @@ class SettingsPresenterTest(unittest.TestCase):
             saved = Settings.load(f"{folder}/settings.json")
             self.assertEqual((saved.line_numbers, saved.suggestions), (False, False))
 
+    def test_the_panel_opens_and_closes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            window = FakeWindow()
+            presenter = SettingsPresenter(Settings.load(f"{folder}/settings.json"), window)
+            presenter.toggle()
+            self.assertTrue(window.settings_shown)
+            presenter.toggle()                                       # the same key again
+            self.assertFalse(window.settings_shown)
+            presenter.toggle()
+            presenter.hide()                                         # ✕ or Escape
+            self.assertFalse(window.settings_shown)
+            presenter.toggle()                                       # opens, not closes
+            self.assertTrue(window.settings_shown)
+
 
 if __name__ == "__main__":
     unittest.main()

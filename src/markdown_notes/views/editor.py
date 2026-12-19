@@ -46,7 +46,7 @@ class Editor(ctk.CTkFrame):
                                                            # take the focus, which closes the list)
         for key, handler in (("<KeyRelease>", self.typed), ("<Down>", lambda e: self.move(1)),
                              ("<Up>", lambda e: self.move(-1)), ("<Tab>", self.take),
-                             ("<Return>", self.take), ("<Escape>", self.close_list),
+                             ("<Return>", self.take), ("<Escape>", self.escape),
                              ("<Control-space>", lambda e: self.open_list(forced=True)),
                              ("<Button-1>", self.close_list), ("<FocusOut>", self.close_list)):
             self.textbox.bind(key, handler)
@@ -220,6 +220,13 @@ class Editor(ctk.CTkFrame):
         change = completion.accept(self.found, item)
         self.close_list()
         self.apply_change(change)
+
+    def escape(self, event):
+        """Escape closes the suggestions. Only that: "break" keeps it from the window."""
+        if self.found is None:
+            return None                                # not ours: the window may use it
+        self.close_list()
+        return "break"
 
     def close_list(self, event=None):
         self.found = None

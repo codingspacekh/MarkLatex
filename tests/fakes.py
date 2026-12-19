@@ -205,6 +205,9 @@ class FakeWindow:
     def show_settings(self, settings, presenter):
         self.settings_shown = True
 
+    def hide_settings(self):
+        self.settings_shown = False
+
     def apply_appearance(self, mode):
         self.appearance = mode
 

@@ -6,9 +6,9 @@ def editor_helpers(window, settings):
 
 
 class SettingsPresenter:
-    """The Settings window. Every change is used straight away and saved.
+    """The settings panel. Every change is used straight away and saved.
 
-    Each setting has a rule (RULES): how to clean up a value the window sends
+    Each setting has a rule (RULES): how to clean up a value the panel sends
     (a slider gives 19.6, a switch gives 0 or 1), and how the window uses it.
     A new setting is one more line there, not one more method.
     """
@@ -25,17 +25,28 @@ class SettingsPresenter:
     def __init__(self, settings, window):
         self.settings = settings
         self.window = window
+        self.shown = False             # is the panel open?
 
     def start(self):
         """Use the saved settings when the app opens (each way of using them once)."""
         for use in dict.fromkeys(use for _, use in self.RULES.values() if use):
             use(self.window, self.settings)
 
-    def show(self):
-        self.window.show_settings(self.settings, self)
+    def toggle(self):
+        """The ⚙ button or Ctrl+, : open the panel, or close it when it is open."""
+        if self.shown:
+            self.hide()
+        else:
+            self.shown = True
+            self.window.show_settings(self.settings, self)
+
+    def hide(self):
+        """The panel's ✕ button, Escape, or toggle()."""
+        self.shown = False
+        self.window.hide_settings()
 
     def change(self, name, value):
-        """The window changed one setting."""
+        """The panel changed one setting."""
         clean, use = self.RULES[name]
         value = clean(value)
         if value == getattr(self.settings, name):

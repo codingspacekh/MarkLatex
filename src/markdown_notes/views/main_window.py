@@ -13,7 +13,7 @@ from markdown_notes.views.history_dialog import HistoryDialog
 from markdown_notes.views.icon import set_app_icon
 from markdown_notes.views.preview import Preview
 from markdown_notes.views.repaint import one_repaint
-from markdown_notes.views.settings_dialog import SettingsDialog
+from markdown_notes.views.settings_panel import SettingsPanel
 from markdown_notes.views.sidebar import Sidebar
 from markdown_notes.views.status_bar import StatusBar
 from markdown_notes.views.tab_bar import TabBar
@@ -42,7 +42,8 @@ class Command:
 
 
 class MainWindow(ctk.CTk):
-    """The window: the sidebar on the left, tabs and the editor on the right."""
+    """The window: the sidebar on the left, tabs and the editor in the middle,
+    and the settings panel on the right when it is open."""
 
     def __init__(self):
         super().__init__()
@@ -75,6 +76,8 @@ class MainWindow(ctk.CTk):
         self.set_split(self.split)
         self.status = StatusBar(self)
         self.status.grid(row=3, column=1, sticky="ew")
+        self.settings_panel = None            # made the first time Settings is opened
+        self.bind("<Escape>", self.escape)
 
     def add_commands(self, commands):
         """Each Command's toolbar button (with its shortcut in the tooltip) and its key."""
@@ -116,7 +119,20 @@ class MainWindow(ctk.CTk):
         dialogs.show_info(self, title, message)
 
     def show_settings(self, settings, presenter):
-        SettingsDialog(self, settings, presenter)
+        if self.settings_panel is None:
+            self.settings_panel = SettingsPanel(self, presenter)
+        self.settings_panel.show_values(settings)
+        self.settings_panel.grid(row=0, column=2, rowspan=4, sticky="ns")
+
+    def hide_settings(self):
+        if self.settings_panel is not None:
+            self.settings_panel.grid_remove()
+
+    def escape(self, event):
+        """Escape closes the settings panel. (When the suggestions list is open, the
+        editor takes Escape first and closes only the list.)"""
+        if self.settings_panel is not None and self.settings_panel.winfo_ismapped():
+            self.settings_panel.presenter.hide()
 
     def show_history(self, name, versions, presenter):
         HistoryDialog(self, name, versions, presenter)

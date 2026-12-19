@@ -70,7 +70,7 @@ def build():
         Command("Add a picture", editor.add_image, button="Picture"),
         Command("Add a logo to the header of every PDF page", editor.add_logo, button="Logo"),
         # side="right" packs from the right edge: the first is the one at the edge
-        Command("Settings", options.show, key="comma", button="⚙", side="right"),
+        Command("Show or hide settings", options.toggle, key="comma", button="⚙", side="right"),
         Command("Older versions of this note", versions.show, button="History", side="right"),
         Command("Show or hide the preview", preview.toggle, key="p", button="Preview", side="right"),
         Command("Export as a PDF", lambda: exporter.export("pdf"), key="e", button="PDF", side="right"),
