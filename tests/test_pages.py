@@ -6,7 +6,7 @@ from pathlib import Path
 
 from markdown_notes.exporters import EXPORTERS
 from markdown_notes.exporters.html_exporter import css_content
-from markdown_notes.exporters.pdf_exporter import NotesPDF, page_breaks
+from markdown_notes.exporters.pdf_exporter import NotesPDF, beside_side, bold_words, flows_beside, page_breaks
 from markdown_notes.markup.front_matter import fill_in, split_front_matter, three_parts
 from markdown_notes.markup.highlighter import find_spans
 from markdown_notes.markup.parser import parse
@@ -148,3 +148,53 @@ class PagesOnTheWebPageTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BesideTest(unittest.TestCase):
+    """place: right in a plot block: the words after it go beside it."""
+
+    def test_bold_around_formulas(self):
+        self.assertEqual(bold_words("Result 2: $a^2$ always"), "**Result 2:** $a^2$ **always**")
+        self.assertEqual(bold_words("Tip"), "**Tip**")
+
+    def test_what_goes_beside(self):
+        drawing, words, heading = parse("```plot\nplace: right\nline: (0, 0) (1, 1)\n```\n\nWords\n\n## Next")
+        self.assertEqual(beside_side(drawing, NotesPDF()), "right")
+        self.assertEqual(beside_side(drawing, NotesPDF(columns=2)), "")      # no room in a column
+        self.assertTrue(flows_beside(words))
+        self.assertFalse(flows_beside(heading))
+
+    def test_room_is_made_then_given_back(self):
+        pdf = NotesPDF()
+        pdf.add_page()
+        width, top = pdf.epw, pdf.get_y()
+        pdf.make_room("right", 60, top + 50)
+        self.assertAlmostEqual(pdf.epw, width - 60 - NotesPDF.GAP / 2)
+        pdf.set_y(top + 20)
+        pdf.past_beside()                                   # still beside it
+        self.assertLess(pdf.epw, width)
+        pdf.end_beside()                                    # a heading: under the drawing
+        self.assertAlmostEqual(pdf.epw, width)
+        self.assertAlmostEqual(pdf.get_y(), top + 50)
+        pdf.make_room("left", 60, top + 100)
+        pdf.add_page()                                      # a new page: the full width
+        self.assertAlmostEqual(pdf.epw, width)
+        self.assertIsNone(pdf.beside)
+
+    def test_a_pdf_with_words_beside_a_drawing(self):
+        text = ("```plot\nplace: right\ncircle: (0, 0) radius 1\n```\n\n"
+                + "Words beside it. " * 40 + "\n\n## Next")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "beside.pdf"
+            EXPORTERS["pdf"].export("Beside", text, folder, path)
+            self.assertGreater(path.stat().st_size, 1000)
+
+
+class WebArcTest(unittest.TestCase):
+
+    def test_katex_knows_the_wide_arc(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "arc.html"
+            EXPORTERS["html"].export("Arc", "$\\arc{AB}$", folder, path)
+            page = path.read_text()
+        self.assertIn('"\\\\arc": "\\\\overgroup{#1}"', page)     # \\arc in the page: \arc in JavaScript

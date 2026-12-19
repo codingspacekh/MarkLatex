@@ -58,7 +58,9 @@ def block_html(block: Block) -> str:
         return '<div class="page-break"></div>'
     if block.kind == "code" and block.language == "plot" and (svg := plot.svg_data(block.text)):
         picture = base64.b64encode(svg.encode("utf-8")).decode("ascii")   # SVG: sharp at any zoom
-        return f'<figure class="plot"><img alt="drawing" src="data:image/svg+xml;base64,{picture}"></figure>'
+        place = f" plot-{side}" if (side := plot.placement(block.text)) else ""   # beside the words
+        image = f'<img alt="drawing" src="data:image/svg+xml;base64,{picture}">'
+        return f'<figure class="plot{place}">{image}</figure>'
     if block.kind == "code":
         code = escape(block.text, quote=False)
         if block.language == "mermaid":                   # a diagram: the page draws it (Mermaid)

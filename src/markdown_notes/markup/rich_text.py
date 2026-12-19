@@ -120,7 +120,10 @@ def quote_runs(block: Block) -> list[Run | Table]:
         return quoted + [Run("\n", ("gap",))]
     kind = (f"alert_{block.alert}",)
     title = ("alert_title",) + kind + (f"alert_title_{block.alert}",)
-    runs: list[Run | Table] = [Run(block.title + "\n", title)]
+    runs: list[Run | Table] = []
+    for piece in heading_runs(block.title, "alert_title"):   # its words, and any $formula$ in them
+        extra = tuple("code" if tag == "alert_title_code" else tag for tag in piece.tags[1:])
+        runs.append(Run(piece.text, title + extra))
     for run in block_runs(block.blocks):
         run = inside_box(retag(run, ALERT_TAGS))
         runs.append(run if isinstance(run, Table) else Run(run.text, run.tags + kind, run.target))

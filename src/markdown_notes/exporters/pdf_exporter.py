@@ -99,12 +99,21 @@ class PdfExporter(Exporter):
         html = HtmlWriter(pdf, notes_folder, self)
         blocks = parse(body)
         for number, block in enumerate(blocks):
-            if drawn_here(block):
+            if pdf.beside is not None and not flows_beside(block):
+                html.flush()
+                pdf.end_beside()                           # it goes under the drawing
+            if beside_side(block, pdf):                    # place: right: words go beside it
+                html.flush()
+                FormulaWriter(pdf, html).beside(block, beside_side(block, pdf))
+            elif drawn_here(block):
                 html.flush()
                 following = blocks[number + 1] if number + 1 < len(blocks) else None
                 FormulaWriter(pdf, html).write(block, following)
             else:
                 html.waiting.append(block)
+            if pdf.beside is not None:                     # beside a drawing: one block at a time,
+                html.flush()                               # to see when the words get past it
+                pdf.past_beside()
         html.flush()
         values = {"title": title, "date": today(), **settings}
         headers_and_footers(pdf, settings.get("header", ""), settings.get("footer", ""), values)
@@ -154,6 +163,22 @@ class HtmlWriter:
         self.flush()
 
 
+def beside_side(block: Block, pdf: FPDF) -> str:
+    """ "right" or "left" for a ```plot block with place: right, when there is room
+    for words beside it (one column); else ""."""
+    if block.kind != "code" or block.language != "plot" or block.nested:
+        return ""
+    if not isinstance(pdf, NotesPDF) or pdf.columns > 1:
+        return ""
+    return plot.placement(block.text)
+
+
+def flows_beside(block: Block) -> bool:
+    """Words that can go beside a drawing: paragraphs and lists. A heading, table,
+    another drawing ... starts under it."""
+    return block.kind in ("paragraph", "list", "numbered") and not block.nested
+
+
 def drawn_here(block: Block) -> bool:
     """Words, formulas, tables, quotes, code and rules are laid out by this file.
     A paragraph with a picture goes in as HTML, which fpdf2 draws well."""
@@ -163,6 +188,19 @@ def drawn_here(block: Block) -> bool:
         return False
     lines = block.items if block.kind in ("list", "numbered") else [block.text]
     return not any(span.kind == "image" for line in lines for span in parse_inline(line))
+
+
+def bold_words(text: str) -> str:
+    """The text in **bold**, but not its $formulas$: "**Result:** $a^2$" (bold around a
+    formula would leave it as its LaTeX)."""
+    parts = []
+    for part in re.split(r"(\$[^$]+\$)", text):
+        found = re.fullmatch(r"(\s*)(.*?)(\s*)", part, re.DOTALL)
+        if part.startswith("$") or found is None or not found[2]:
+            parts.append(part)
+        else:
+            parts.append(f"{found[1]}**{found[2]}**{found[3]}")
+    return "".join(parts)
 
 
 def has_formulas(block: Block) -> bool:
@@ -270,6 +308,23 @@ class FormulaWriter:
         pdf.ln(LINE * 0.3)
         return True
 
+    def beside(self, block: Block, side: str) -> None:
+        """A ```plot block with place: right: the drawing at that side, at most 40% of
+        the width, and the words after it go beside it (NotesPDF.make_room)."""
+        pdf = self.pdf
+        drawn = plot.draw(block.text, dpi=DPI)
+        if drawn is None or not isinstance(pdf, NotesPDF):
+            self.write(block)
+            return
+        width = min(drawn.width * MM / DPI, pdf.epw * 0.4)
+        height = width * drawn.height / drawn.width
+        if pdf.get_y() + height > pdf.page_break_trigger and not at_page_top(pdf):
+            next_area(pdf)
+        top = pdf.get_y() + LINE * 0.2
+        left = pdf.l_margin + pdf.epw - width if side == "right" else pdf.l_margin
+        pdf.image(io.BytesIO(drawn.data), x=left, y=top, w=width, h=height)
+        pdf.make_room(side, width, top + height + LINE * 0.5)
+
     def least(self, block: Block | None) -> float:
         """Roughly how much of the block must fit under a heading (mm): its first
         two lines, the top of a table, a whole formula ..."""
@@ -365,7 +420,7 @@ class FormulaWriter:
         saved = self.indent, self.italic, self.color
         self.indent += 5
         if block.alert:
-            self.lines([f"**{block.title}**"], indent=self.indent, color=rgb(strong))
+            self.lines([bold_words(block.title)], indent=self.indent, color=rgb(strong))
             self.pdf.ln(-LINE * 0.25)
         else:
             self.italic, self.color = True, MUTED               # grey, like the preview
@@ -443,6 +498,36 @@ class NotesPDF(FPDF):
         self.page_left, self.page_right = self.l_margin, self.r_margin
         self.ends: dict[tuple[int, int], float] = {}   # (page, column) -> how far down it went
         self.typefaces = BUILT_IN               # (FPDF has a .fonts of its own)
+        # A drawing with words beside it: (page, column, its bottom, the margins before)
+        self.beside: tuple[int, int, float, float, float] | None = None
+
+    def make_room(self, side: str, width: float, bottom: float) -> None:
+        """Words go beside a drawing, width wide, until they get below bottom."""
+        self.beside = (self.page, self.column, bottom, self.l_margin, self.r_margin)
+        if side == "right":
+            self.set_right_margin(self.r_margin + width + self.GAP / 2)
+        else:
+            self.set_left_margin(self.l_margin + width + self.GAP / 2)
+        self.set_x(self.l_margin)
+
+    def end_beside(self, below: bool = True) -> None:
+        """The full width again; below: also go under the drawing."""
+        if self.beside is None:
+            return
+        page, column, bottom, left, right = self.beside
+        self.beside = None
+        self.set_left_margin(left)
+        self.set_right_margin(right)
+        if below and (page, column) == (self.page, self.column):
+            self.set_y(max(self.get_y(), bottom))
+        self.set_x(self.l_margin)
+
+    def past_beside(self) -> None:
+        """If the words have gone below the drawing (or to the next page), the full width again."""
+        if self.beside is not None:
+            page, column, bottom = self.beside[:3]
+            if (page, column) != (self.page, self.column) or self.get_y() >= bottom:
+                self.end_beside(below=False)
 
     @property
     def column_width(self) -> float:
@@ -458,6 +543,7 @@ class NotesPDF(FPDF):
 
     def next_area(self) -> None:
         """Go on in the next column, or on a new page after the last one."""
+        self.end_beside(below=False)
         if self.column + 1 < self.columns:
             self.ends[(self.page, self.column)] = self.get_y()
             self.use_column(self.column + 1)
@@ -477,6 +563,7 @@ class NotesPDF(FPDF):
     def add_page(self, *args, **kwargs) -> None:  # type: ignore[no-untyped-def, override]
         if self.page:
             self.ends[(self.page, self.column)] = self.get_y()
+        self.end_beside(below=False)                      # a new page has its full width
         if self.columns > 1:
             self.use_column(0)
         super().add_page(*args, **kwargs)

@@ -240,6 +240,9 @@ class Preview(ctk.CTkFrame):
         base = run.tags[0]                       # p, li, h1, quote, td, math_block, equation ...
         colors = PREVIEW[ctk.get_appearance_mode()]
         color = colors["muted"] if base in ("quote", "quote_li") else colors["text"]
+        if base == "alert_title":                # in an alert's title: the title's colour
+            kind = next(tag for tag in run.tags if tag.startswith("alert_title_"))
+            color = self.text.tag_cget(kind, "foreground") or color
         font = tkfont.Font(font=self.text.tag_cget(base, "font") or self.text.tag_cget("p", "font"))
         # LaTeX's letters are smaller than most fonts' at the same size, so formulas are
         # drawn 1.2 times bigger to match the words (GitHub's KaTeX uses 1.21).

@@ -18,6 +18,7 @@ are kept on disk, so a note opened again needs no LaTeX read at all.
 """
 import hashlib
 import io
+import math
 import re
 import warnings
 from dataclasses import dataclass
@@ -56,6 +57,10 @@ LONE_PLUS = re.compile(r"\^\+")                           # e^+          ->  e^{
 DEGREE = re.compile(r"(?:\{\})?\^(?:\\circ\b|\{\\circ\})|°")   # 90^\circ, {}^\circ C, °  ->  \degree
 PMOD = re.compile(r"\\pmod\{([^{}]*)\}")       # a \equiv b \pmod{n}  ->  a \equiv b (mod n)
 COMMAND = re.compile(r"\\[a-zA-Z]+")
+# The arc over two letters, AB (an arc of a circle). mathtext has no wide arc, so it is
+# laid out as a double overline, and the two bars are then drawn as one arc (arc_ink).
+ARC = re.compile(r"\\(?:overset\s*\{\\frown\}|overarc|arc|wideparen|overparen)\s*\{")
+ARC_MARK = r"\overline{\overline{"
 # Words in a formula: \textbf{To boldly go}. mathtext has the \math... kind instead, which
 # skips spaces, so they become "\ " (a space that stays).  No small caps: plain.
 TEXT_STYLES = {"textbf": "mathbf", "textit": "mathit", "emph": "mathit", "textrm": "mathrm",
@@ -72,9 +77,26 @@ class Formula:
     depth: int                  # how far it goes below the line the text sits on (like the 1 in x₁)
 
 
-def mathtext_latex(latex: str, display: bool) -> str:
+def with_arcs(latex: str, wide: bool) -> str:
+    """\\arc{AB} (or \\overset{\\frown}{AB}, \\overarc, \\wideparen ...) as the double overline
+    that arc_ink draws as one wide arc; or, not wide, as mathtext's own small arc."""
+    at = 0
+    while (found := ARC.search(latex, at)) is not None:
+        depth, end = 1, found.end()
+        while end < len(latex) and depth:              # the } that closes it
+            depth += {"{": 1, "}": -1}.get(latex[end], 0)
+            end += 1
+        inside = latex[found.end():end - 1]
+        drawn = ARC_MARK + inside + "}}" if wide else r"\overset{\frown}{" + inside + "}"
+        latex = latex[:found.start()] + drawn + latex[end:]
+        at = found.start() + len(drawn) - len(inside) - (2 if wide else 1)   # then look inside it
+    return latex
+
+
+def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     """Our LaTeX in words mathtext knows. A formula on its own line (display) gets
     full-size fractions, like LaTeX's \\displaystyle, which mathtext doesn't have."""
+    latex = with_arcs(latex, wide=wide_arcs)
     display = display or r"\displaystyle" in latex
     def swap(match: re.Match[str]) -> str:
         command = match[0]
@@ -151,7 +173,7 @@ def use_cache_folder(folder: Path | None) -> None:
 def ink(latex: str, size: float, dpi: int, display: bool) -> Ink | None:
     """The formula's ink, from the cache folder if it is there. None if mathtext
     can't read it."""
-    latex = mathtext_latex(latex, display)
+    original, latex = latex, mathtext_latex(latex, display)
     if not latex:
         return None
     try:
@@ -174,14 +196,71 @@ def ink(latex: str, size: float, dpi: int, display: bool) -> Ink | None:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")      # a formula with no height warns while drawing
-            drawn = mathtext.MathTextParser("agg").parse(f"${latex}$", dpi=dpi, prop=prop, antialiased=True)
+            arcs = arc_ink(latex, prop, dpi) if ARC_MARK in latex else None
+            if arcs is None:                     # no arcs, or mathtext changed: its own small arc
+                plain = mathtext_latex(original, display, wide_arcs=False)
+                drawn = mathtext.MathTextParser("agg").parse(f"${plain}$", dpi=dpi, prop=prop,
+                                                             antialiased=True)
+                arcs = Ink(Image.fromarray(numpy.asarray(drawn.image)), round(drawn.depth))
+            found = arcs
     except (ValueError, RuntimeError, ZeroDivisionError):   # LaTeX that mathtext can't read
         return None
-    mask = Image.fromarray(numpy.asarray(drawn.image))     # one byte a pixel: a grey picture
-    found = Ink(mask, round(drawn.depth))
     if file is not None:
         save_ink(found, file)
     return found
+
+
+def arc_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-untyped-def]
+    """The formula, with each double overline (see ARC) drawn as one arc.
+
+    mathtext lays the formula out (glyphs and bars), then draws it. Here the same is
+    done in two steps, so the bars' places are known: the two bars of a double
+    overline are rubbed out and an arc is drawn from the bottom one's ends up to the
+    top one. This uses matplotlib's inner workings, which can change: if they do,
+    None, and the formula is drawn with the small arc instead."""
+    try:
+        import numpy
+        from matplotlib import _mathtext
+        from matplotlib.backends import backend_agg
+        from matplotlib.mathtext import MathTextParser
+        fontset = MathTextParser._font_type_mapping[prop.get_math_fontfamily()](   # type: ignore[attr-defined]
+            prop, backend_agg.get_hinting_flag())
+        box = _mathtext.Parser().parse(f"${latex}$", fontset, prop.get_size_in_points(), dpi)
+        output = _mathtext.ship(box)
+        raster = output.to_raster(antialiased=True)
+        # where to_raster put the formula's top left corner (the same sums as it does)
+        left = min([*[x + info.metrics.xmin for x, y, info in output.glyphs],
+                    *[x for x, y, w, h in output.rects], 0]) - 1
+        top = min([*[y - info.metrics.ymax for x, y, info in output.glyphs],
+                   *[y for x, y, w, h in output.rects], 0]) - 1
+        image = numpy.array(raster.image)
+    except (ImportError, AttributeError, KeyError, TypeError):
+        return None
+    bars = sorted(output.rects, key=lambda rect: rect[1])
+    for upper in bars:
+        lower = next((bar for bar in bars if bar is not upper and abs(bar[0] - upper[0]) < 0.01
+                      and abs(bar[2] - upper[2]) < 0.01 and 0 < bar[1] - upper[1] < 6 * (upper[3] + 1)), None)
+        if lower is None:
+            continue
+        x0, x1 = math.floor(upper[0] - left), math.ceil(upper[0] + upper[2] - left) + 1
+        y0, y1 = int(upper[1] - top), int(lower[1] - top) + max(int(lower[3]) - 1, 0) + 1
+        # rub out the two bars (a pixel more above and at the sides: mathtext rounds its bars'
+        # places a little differently from these sums; not below, where the letters are)
+        image[max(y0 - 1, 0):y1, max(x0 - 1, 0):x1 + 1] = 0
+        image[y0:y1, x0:x1] = numpy.maximum(image[y0:y1, x0:x1], arc_picture(x1 - x0, y1 - y0, upper[3]))
+    return Ink(Image.fromarray(image), round(raster.depth))
+
+
+def arc_picture(width: int, height: int, thickness: float):  # type: ignore[no-untyped-def]
+    """An arc (the top of an ellipse) filling width x height pixels, drawn 4 times bigger
+    and shrunk, so its edges are smooth."""
+    import numpy
+    from PIL import ImageDraw
+    big = Image.new("L", (width * 4, height * 4), 0)
+    pen = max(round(thickness * 4), 3)
+    ImageDraw.Draw(big).arc((pen // 2, pen // 2, width * 4 - pen // 2 - 1, height * 8 - pen), 180, 360,
+                            fill=255, width=pen)
+    return numpy.asarray(big.resize((width, height), Image.Resampling.BOX))
 
 
 def cache_file(key: str) -> Path | None:

@@ -390,3 +390,86 @@ class ColumnsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MeetTest(unittest.TestCase):
+    """meet: two lines, a line through a point at an angle, a line and a circle, two circles."""
+
+    def names(self, source: str) -> dict:  # type: ignore[type-arg]
+        names: dict = {}  # type: ignore[type-arg]
+        for line in source.strip().split("\n"):
+            found = plot.DEFINITION.match(line)
+            plot.define(found[1], found[2], names)
+        return names
+
+    def near(self, a, b) -> None:  # type: ignore[no-untyped-def]
+        self.assertAlmostEqual(a[0], b[0], places=6)
+        self.assertAlmostEqual(a[1], b[1], places=6)
+
+    def test_a_line_at_an_angle(self):
+        names = self.names("B = (0, 0)\nD = meet B at 45°, (2, 0) (2, 5)")
+        self.near(names["D"], (2, 2))
+
+    def test_a_line_and_a_circle_nearest_first(self):
+        names = self.names("O = (0, 0)\nP = (3, 0)\n"
+                           "A, B = meet P O, circle O radius 1\nC = meet P O, circle O radius 1")
+        self.near(names["A"], (1, 0))                        # nearest P first
+        self.near(names["B"], (-1, 0))
+        self.near(names["C"], (1, 0))                        # one name: the first
+
+    def test_two_circles(self):
+        names = self.names("X, Y = meet circle (0, 0) radius 5, circle (6, 0) through (1, 0)")
+        self.near(names["X"], (3, 4))                        # on the left of the way from 1st to 2nd
+        self.near(names["Y"], (3, -4))
+
+    def test_things_that_do_not_meet(self):
+        for source in ("A = meet (0, 0) (1, 0), circle (0, 5) radius 1",
+                       "A = meet circle (0, 0) radius 1, circle (5, 0) radius 1",
+                       "A = meet (0, 0) (1, 0), (0, 1) (1, 1)",
+                       "A = meet (0, 0) (1, 0)"):
+            with self.subTest(source), self.assertRaises(plot.PlotError):
+                self.names(source)
+
+
+class SquaredPaperTest(unittest.TestCase):
+
+    def painted(self, source: str):  # type: ignore[no-untyped-def]
+        from matplotlib.figure import Figure
+        panels, problems = plot.read(source)
+        self.assertEqual(problems, [])
+        axes = Figure().subplots()
+        plot.Painter(axes, panels[0], plot.Colours(False, "#ffffff")).paint()
+        return panels[0], axes
+
+    def test_squares_are_lines_under_what_comes_after(self):
+        panel, axes = self.painted("axes: x, y\nsquares: (0, 0) (4, 2)\n"
+                                   "polygon: (0, 0) (4, 0) (0, 2), fill pale red")
+        self.assertEqual(len(axes.lines), 5 + 3)           # 5 lines down, 3 across
+        self.assertTrue(plot.keeps_shape(panel))            # squares stay square
+        self.assertLess(max(line.get_zorder() for line in axes.lines[:8]), axes.patches[0].get_zorder())
+
+    def test_numbers_on_the_axes(self):
+        _, axes = self.painted("axes: x, y, numbers 2\npoint: (6, 4)")
+        texts = {text.get_text() for text in axes.texts}
+        self.assertTrue({"2", "4", "6", "0"} <= texts)
+        self.assertNotIn("1", texts)
+
+    def test_a_nice_step(self):
+        self.assertEqual(plot.nice_step(10), 2)
+        self.assertEqual(plot.nice_step(100), 20)
+        self.assertEqual(plot.nice_step(3), 0.5)
+        self.assertEqual(plot.number_text(-2.5), "−2.5")
+
+
+class PlaceTest(unittest.TestCase):
+
+    def test_placed_beside_the_words(self):
+        self.assertEqual(plot.placement("place: right\nline: (0, 0) (1, 1)"), "right")
+        self.assertEqual(plot.placement("line: (0, 0) (1, 1)\nPlace: Left"), "left")
+        self.assertEqual(plot.placement("line: (0, 0) (1, 1)"), "")
+        self.assertEqual(plot.read("place: right\nline: (0, 0) (1, 1)")[1], [])
+        self.assertIn("right or left", plot.read("place: up\nline: (0, 0) (1, 1)")[1][0])
+
+    def test_the_web_page_floats_it(self):
+        html = to_html("```plot\nplace: right\nline: (0, 0) (1, 1)\n```")
+        self.assertIn('class="plot plot-right"', html)

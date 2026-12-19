@@ -58,7 +58,9 @@ in brackets (x, y), then words that say how it looks:
 
 | Line | Draws |
 |:-----|:------|
-| `axes: x "name", y "name"` | the two axes of a graph, with their names |
+| `axes: x "name", y "name"` | the two axes of a graph, with their names (add `numbers`, or `numbers 2`, for numbers along them) |
+| `squares: (corner) (corner)` | squared paper, a line every 1 (`every 2` ...); write it first, so it goes under the rest |
+| `place: right` | the drawing at the right (or `left`) of the words after it, in the PDF and web page |
 | `curve: y = ... for x from a to b` | a graph of a formula: `x^2`, `3 sin(2x)`, `e^(-x)`, `sqrt(x)`, `ln(x)` ... |
 | `line:` `arrow:` (2 points) | a straight line; an arrow (`both ends` for ↔) |
 | `path:` `wire:` `polygon:` (many points) | lines joined up (`smooth` to curve them); a closed shape |
@@ -110,12 +112,20 @@ also be worked out from points named before it:
 | `6 from A towards B` | 6 along the line from A to B |
 | `5 from O at 40°` | 5 from O, at 40° (anticlockwise from the right) |
 | `foot of C on A B` | where the perpendicular from C meets the line AB |
-| `meet A B, C D` | where the lines AB and CD cross |
+| `meet A B, C D` | where the lines AB and CD cross (a line can also be `B at 60°`: through B, at 60°) |
+| `meet P B, circle O radius 5` | where the line PB cuts the circle: the point nearest P first (`A, A2 = ...` for both) |
+| `meet circle O radius 5, circle P through Q` | where two circles cross |
 | `centre of A B C` `incentre of A B C` `centroid of A B C` | the centre of the circle through them; of the circle inside; the middle |
 | `tangent from P to circle O radius 5` | where a tangent from P touches the circle (`tangents`, and two names, for both: `S, T = ...`) |
 | `A + (2, 3)` | A moved 2 right and 3 up |
 
-Numbers can be in degrees anywhere: `cos(60°)`, `(0, 5 tan(72°))`.
+Numbers can be in degrees anywhere: `cos(60°)`, `(0, 5 tan(72°))`. When a line gives
+more points than names, the names go to the first points.
+
+A drawing with `place: right` goes at the right of the words that come after it, like
+a question with its figure beside it: put the ```` ```plot ```` block before the question.
+The words go beside it until they get past it; a heading, a table or a box starts under
+it. In a PDF with two columns, and in the preview, it stays on its own line.
 A line that can't be drawn is named under the drawing (`plot: line 3: ...`), and the
 rest is still drawn. A `#` line is a comment.
 
@@ -134,6 +144,8 @@ The LaTeX ways work too: `\(A = \pi r^2\)` in a sentence, and `\[ ... \]` on lin
 its own. A formula in `\begin{equation} ... \end{equation}` gets a number at the right
 side, (1), (2), ... like in LaTeX. `\begin{equation*}` or `\nonumber` gives it none, and
 `\tag{A}` gives it its own. Words in a formula can be `\textbf{bold}` or `\textit{italic}`.
+An arc over letters, `\arc{AB}` (or `\overset{\frown}{AB}`), is as wide as they are. A
+formula can be in the title of a box: `> [!IMPORTANT] Pythagoras: $a^2 + b^2 = c^2$`.
 
 Rows and columns work too: matrices (`matrix`, `pmatrix`, `bmatrix`, `Bmatrix`,
 `vmatrix` for a determinant, `Vmatrix`), systems of equations (`cases`), lines lined

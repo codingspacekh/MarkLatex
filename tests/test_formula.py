@@ -111,5 +111,38 @@ class InkTest(unittest.TestCase):
                 formula.use_cache_folder(None)
 
 
+class ArcTest(unittest.TestCase):
+    """\\arc{AB}: an arc as wide as AB, which mathtext doesn't have."""
+
+    def top_row(self, latex: str) -> list[int]:
+        """The columns with ink in the formula's top row."""
+        found = ink(latex, 30, 100, False)
+        top = next(y for y in range(found.mask.height)
+                   if any(found.mask.getpixel((x, y)) > 128 for x in range(found.mask.width)))
+        return [x for x in range(found.mask.width) if found.mask.getpixel((x, top)) > 128]
+
+    def test_the_ways_to_write_it(self):
+        for latex in (r"\arc{AB}", r"\overset{\frown}{AB}", r"\overarc{AB}", r"\wideparen{AB}"):
+            with self.subTest(latex):
+                self.assertEqual(formula.with_arcs(latex, wide=True), r"\overline{\overline{AB}}")
+        self.assertEqual(formula.with_arcs(r"\arc{A_{1}B} + 1", wide=False), r"\overset{\frown}{A_{1}B} + 1")
+
+    def test_an_arc_is_round_on_top(self):
+        bar, arc = self.top_row(r"\overline{ABC}"), self.top_row(r"\arc{ABC}")
+        self.assertGreater(len(arc), 0)
+        self.assertLess(len(arc), len(bar) / 2)              # only its middle is at the top
+        self.assertGreater(len(bar), 40)
+
+    def test_drawn_the_small_way_if_matplotlib_changes(self):
+        saved = formula.arc_ink
+        formula.arc_ink = lambda latex, prop, dpi: None
+        try:
+            ink.cache_clear()
+            self.assertIsNotNone(ink(r"\arc{AB}", 15, 72, False))
+        finally:
+            formula.arc_ink = saved
+            ink.cache_clear()
+
+
 if __name__ == "__main__":
     unittest.main()

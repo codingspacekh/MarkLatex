@@ -17,13 +17,17 @@ MERMAID = """<script type="module">
 """
 
 # KaTeX draws every formula: the LaTeX in each class="math" element. It also comes from
-# the internet; without a connection the LaTeX itself is shown.
+# the internet; without a connection the LaTeX itself is shown. An arc over AB (\arc{AB})
+# is KaTeX's \overgroup.
 KATEX = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.css">
 <script type="module">
   import katex from "https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.mjs";
   for (const element of document.querySelectorAll(".math")) {
-    katex.render(element.textContent, element,
-                 { displayMode: element.classList.contains("display"), throwOnError: false });
+    const latex = element.textContent.replace(/\\\\overset\\s*\\{\\\\frown\\}/g, "\\\\arc");   // wide
+    katex.render(latex, element,
+                 { displayMode: element.classList.contains("display"), throwOnError: false,
+                   macros: { "\\\\arc": "\\\\overgroup{#1}", "\\\\overarc": "\\\\overgroup{#1}",
+                             "\\\\wideparen": "\\\\overgroup{#1}", "\\\\overparen": "\\\\overgroup{#1}" } });
   }
 </script>
 """
@@ -73,6 +77,11 @@ PAGE = """<!DOCTYPE html>
   .page-break {{ border-top: 1px dashed #d0d7de; margin: 24px 0; }}
   figure.plot {{ margin: 16px 0; text-align: center; }}
   figure.plot img {{ max-width: 100%; }}
+  /* place: right in a plot block: the drawing beside the words that follow it */
+  figure.plot-right {{ float: right; width: 40%; margin: 4px 0 8px 20px; }}
+  figure.plot-left {{ float: left; width: 40%; margin: 4px 20px 8px 0; }}
+  h1, h2, h3, h4, hr, .page-break, figure.plot:not(.plot-right):not(.plot-left) {{ clear: both; }}
+  .markdown-alert, pre, div.math {{ display: flow-root; }}   /* beside it, not under it */
   /* Printing (or saving as PDF from the browser): pages like a word processor's. */
   @media print {{
     body {{ margin: 0 auto; }}

@@ -108,3 +108,12 @@ class QuoteRunsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AlertTitleTest(unittest.TestCase):
+
+    def test_a_formula_in_a_title_is_a_formula(self):
+        runs = to_runs("> [!IMPORTANT] Result 2. Pythagoras: $a^2 + b^2 = c^2$ always\n> Proof.")
+        self.assertEqual([(run.text, "math" in run.tags) for run in runs[:3]],
+                         [("Result 2. Pythagoras: ", False), ("a^2 + b^2 = c^2", True), (" always\n", False)])
+        self.assertTrue(all("alert_title_important" in run.tags for run in runs[:3]))

@@ -267,6 +267,16 @@ def read_labels(item: Item, rest: str, names: Names) -> None:
 
 def read_part(item: Item, part: str) -> None:
     """One comma-separated part: points, a formula, "text", or words like orange."""
+    if item.kind == "axes" and (numbered := re.fullmatch(r"numbers(?:\s+(.+))?", part)):
+        item.words.append("numbers")                       # axes: ..., numbers (or numbers 2: every 2)
+        if numbered[1]:
+            item.numbers.append(value(numbered[1]))
+        return
+    if item.kind == "place":                               # place: right
+        if part not in ("right", "left"):
+            raise PlotError(f"a drawing can be placed right or left of the words, not {part!r}")
+        item.words.append(part)
+        return
     if item.kind == "axes":                                # axes: x "t", y "v"
         if not (axis := AXIS.fullmatch(part)):
             raise PlotError(f'axes are named like this: axes: x "t", y "v" (not {part!r})')
@@ -365,7 +375,7 @@ KINDS = {
     "marks": (2, 2), "grid": (2, 2), "ring": (1, 1), "resistor": (2, 2), "cell": (2, 2),
     "legend": (0, 0), "panels": (0, 0), "panel": (0, 0),
     "label": (1, 999), "length": (2, 2), "right angle": (3, 3), "ticks": (2, 999),
-    "arc": (1, 3), "sector": (1, 3),
+    "arc": (1, 3), "sector": (1, 3), "squares": (2, 2), "place": (0, 0),
 }
 
 
@@ -432,13 +442,15 @@ def define(left: str, right: str, names: Names) -> None:
     """A = (1, 2), M = midpoint A B, S, T = tangents from P to circle O radius 5 ..."""
     targets = [name.strip() for name in left.split(",")]
     found = construct(with_points(right, names), right.strip())
-    if len(found) != len(targets):
+    if len(found) < len(targets):                          # fewer names: the first point(s)
         raise PlotError(f"{right.strip()!r} gives {len(found)} point(s), not {len(targets)}")
-    names.update(zip(targets, found, strict=True))
+    names.update(zip(targets, found[:len(targets)], strict=True))
 
 
 def construct(text: str, original: str) -> list[Point]:
     """The point(s) a definition's right side gives. text has its names as (x, y)."""
+    if (meeting := re.match(r"\s*meet\b", text)) is not None:
+        return meet_of(text[meeting.end():], original)
     groups, rest = bracketed(text)
     ps = [point(group)[0] for group in groups]
     words = " ".join(rest.replace(",", " ").replace(" circle ", " ").split())
@@ -449,8 +461,6 @@ def construct(text: str, original: str) -> list[Point]:
         return [middle(*ps)]
     if words in ("foot of on", "foot on") and count == 3:  # foot of C on A B: the perpendicular from C
         return [foot(*ps)]
-    if words in ("meet", "meet and") and count == 4:       # meet A C, B D: where the two lines cross
-        return [meet(*ps)]
     if words == "+" and count == 2:                        # A + (2, 3)
         return [(ps[0][0] + ps[1][0], ps[0][1] + ps[1][1])]
     if (centre := re.fullmatch(r"(circumcentre|circumcenter|centre|center|incentre|incenter|centroid) of",
@@ -479,6 +489,80 @@ def construct(text: str, original: str) -> list[Point]:
         return both if tangents[1] == "tangents" else both[:1]   # one tangent: the anticlockwise one
     raise PlotError(f"can't work out a point from {original!r}: try (x, y), midpoint A B, foot of C on A B, "
                     "meet A B, C D, on A B at 1/3, 5 from O at 40°, centre of A B C ...")
+
+
+def placement(source: str) -> str:
+    """ "right" or "left" if the block says place: right (beside the words), else ""."""
+    found = re.search(r"^\s*place\s*:\s*(right|left)\s*$", source, re.MULTILINE | re.IGNORECASE)
+    return found[1].lower() if found else ""
+
+
+def meet_of(text: str, original: str) -> list[Point]:
+    """Where two lines, a line and a circle, or two circles meet: meet A B, C D /
+    meet B at 60°, A C / meet P B, circle O radius 5 / meet circle A radius 3, circle B through C.
+    A line and a circle: the point nearest the line's first point first.
+    Two circles: the one on the left of the way from the first centre to the second first."""
+    parts = split_top(text)
+    if len(parts) != 2:
+        raise PlotError(f"meet needs two things, split by a comma: {original!r}")
+    first, second = (shape_of(part, original) for part in parts)
+    if first[0] == "circle" and second[0] == "line":
+        first, second = second, first
+    if first[0] == "line" and second[0] == "line":
+        return [meet(first[1], first[2], second[1], second[2])]
+    if first[0] == "line":
+        found = line_and_circle(first[1], first[2], second[1], second[2])
+        if not found:
+            raise PlotError(f"the line misses the circle: {original!r}")
+        return sorted(found, key=lambda p: math.dist(p, first[1]))
+    found = two_circles(first[1], first[2], second[1], second[2])
+    if not found:
+        raise PlotError(f"the circles don't meet: {original!r}")
+    return found
+
+
+def shape_of(part: str, original: str) -> tuple:  # type: ignore[type-arg]
+    """("line", a point, another point on it) or ("circle", centre, radius)."""
+    groups, rest = bracketed(part)
+    ps = [point(group)[0] for group in groups]
+    words = " ".join(rest.split())
+    if not words and len(ps) == 2:                         # A B
+        return ("line", ps[0], ps[1])
+    if (at := re.fullmatch(r"at (.+)", words)) and len(ps) == 1:    # B at 60°: a line through B
+        turn = degrees(at[1])
+        return ("line", ps[0], (ps[0][0] + math.cos(turn), ps[0][1] + math.sin(turn)))
+    if (size := re.fullmatch(r"circle radius (.+)", words)) and len(ps) == 1:
+        return ("circle", ps[0], value(size[1]))
+    if words == "circle through" and len(ps) == 2:
+        return ("circle", ps[0], math.dist(ps[0], ps[1]))
+    raise PlotError(f"in {original!r}, {part.strip()!r} is not a line (A B, or B at 60°) "
+                    "or a circle (circle O radius 5, circle O through A)")
+
+
+def line_and_circle(a: Point, b: Point, centre: Point, size: float) -> list[Point]:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    fx, fy = a[0] - centre[0], a[1] - centre[1]
+    qa, qb, qc = dx * dx + dy * dy, 2 * (fx * dx + fy * dy), fx * fx + fy * fy - size * size
+    if qa == 0:
+        raise PlotError("a line needs two different points")
+    inside = qb * qb - 4 * qa * qc
+    if inside < -1e-12:
+        return []
+    root = math.sqrt(max(inside, 0))
+    return [(a[0] + dx * t, a[1] + dy * t) for t in {(-qb - root) / (2 * qa), (-qb + root) / (2 * qa)}]
+
+
+def two_circles(c1: Point, r1: float, c2: Point, r2: float) -> list[Point]:
+    distance = math.dist(c1, c2)
+    if distance == 0 or distance > r1 + r2 + 1e-12 or distance < abs(r1 - r2) - 1e-12:
+        return []
+    along = (r1 * r1 - r2 * r2 + distance * distance) / (2 * distance)
+    across = math.sqrt(max(r1 * r1 - along * along, 0))
+    ux, uy = (c2[0] - c1[0]) / distance, (c2[1] - c1[1]) / distance
+    base = (c1[0] + ux * along, c1[1] + uy * along)
+    left = (base[0] - uy * across, base[1] + ux * across)
+    right = (base[0] + uy * across, base[1] - ux * across)
+    return [left] if across < 1e-12 else [left, right]
 
 
 def middle(a: Point, b: Point) -> Point:
@@ -672,7 +756,7 @@ def render(panels: list[Panel], dpi: int, colours: Colours, kind: str) -> bytes:
     with rc_context(settings), warnings.catch_warnings():
         warnings.simplefilter("ignore")
         width = WIDTH if len(panels) == 1 else min(6.5, 2.4 * len(panels))
-        if len(panels) == 1 and not is_graph(panels[0]):   # a tall drawing gets narrower instead
+        if len(panels) == 1 and keeps_shape(panels[0]):    # a tall drawing gets narrower instead
             left, right, bottom, top = bounds(panels[0].items)
             width = min(WIDTH, max(0.8, TALLEST * (right - left) / max(top - bottom, 1e-9)))
         each = width / len(panels)
@@ -689,9 +773,25 @@ def is_graph(panel: Panel) -> bool:
     return any(item.kind == "axes" for item in panel.items)
 
 
+def keeps_shape(panel: Panel) -> bool:
+    """A drawing, or a graph on squared paper (its squares stay square)."""
+    return not is_graph(panel) or any(item.kind == "squares" for item in panel.items)
+
+
+def nice_step(span: float) -> float:
+    """A step of 1, 2 or 5 (times 10, 100 ... or 0.1 ...) giving about 8 numbers on an axis."""
+    rough = max(span, 1e-9) / 8
+    size = 10 ** math.floor(math.log10(rough))
+    return next(size * step for step in (1, 2, 5, 10) if size * step >= rough)
+
+
+def number_text(x: float) -> str:
+    return f"{round(x, 9):g}".replace("-", "−")
+
+
 def panel_height(panel: Panel, width: float, panels: int) -> float:
     """A graph is half as tall as it is wide; a drawing keeps its own shape."""
-    if is_graph(panel):
+    if not keeps_shape(panel):
         return width * (0.5 if panels == 1 else 0.8)
     left, right, bottom, top = bounds(panel.items)
     tallest = TALLEST if panels == 1 else width * 0.9          # a tall drawing on its own keeps its shape
@@ -835,7 +935,7 @@ class Painter:
         axes.set_xlim(self.view[0], self.view[1])
         axes.set_ylim(self.view[2], self.view[3])
         axes.axis("off")
-        if not graph:
+        if keeps_shape(panel):
             axes.set_aspect("equal", adjustable="box")    # a circle stays round
 
     def paint(self) -> None:
@@ -923,11 +1023,44 @@ class Painter:
         style = {"color": ink, "linewidth": 1.0}
         self.arrow((max(left, min(0, right)), 0), (right, 0), style)
         self.arrow((0, max(bottom, min(0, top))), (0, top), style)
-        names = dict(word.split("=", 1) for word in item.words)
+        names = dict(word.split("=", 1) for word in item.words if "=" in word)
+        if "numbers" in item.words:
+            self.axis_numbers(item)
         self.axes.annotate(names.get("x", ""), (right, 0), xytext=(0, -5), textcoords="offset points",
                            ha="right", va="top", style="italic")
         self.axes.annotate(names.get("y", ""), (0, top), xytext=(4, 0), textcoords="offset points",
                            ha="left", va="top", style="italic")
+
+    def axis_numbers(self, item: Item) -> None:
+        """A number at each step along both axes, with a little mark, and 0 once."""
+        left, right, bottom, top = bounds(self.panel.items)
+        small = {"fontsize": TEXT_SIZE * 0.8, "color": self.colours.ink, "textcoords": "offset points"}
+        mark = {"color": self.colours.ink, "lw": 0.8, "zorder": self.z("mark")}
+        size = 0.012 * self.span
+        x_step = item.numbers[0] if item.numbers else nice_step(right - left)
+        y_step = item.numbers[0] if item.numbers else nice_step(top - bottom)
+        for k in range(math.ceil(left / x_step - 1e-9), math.floor(right / x_step + 1e-9) + 1):
+            if k:
+                self.axes.plot([k * x_step] * 2, [-size, size], **mark)
+                self.axes.annotate(number_text(k * x_step), (k * x_step, 0), xytext=(0, -3), ha="center",
+                                   va="top", **small)
+        for k in range(math.ceil(bottom / y_step - 1e-9), math.floor(top / y_step + 1e-9) + 1):
+            if k:
+                self.axes.plot([-size, size], [k * y_step] * 2, **mark)
+                self.axes.annotate(number_text(k * y_step), (0, k * y_step), xytext=(-3, 0), ha="right",
+                                   va="center", **small)
+        self.axes.annotate("0", (0, 0), xytext=(-3, -3), ha="right", va="top", **small)
+
+    def draw_squares(self, item: Item) -> None:
+        """Squared paper: thin lines every step (every 2 ...), under what is written after it."""
+        step = item.numbers[0] if item.numbers else 1.0
+        (x0, y0), (x1, y1) = item.points
+        x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
+        style = {"color": self.colours.of(item.color or "pale grey"), "lw": 0.6, "zorder": self.z("shape")}
+        for k in range(round((x1 - x0) / step) + 1):
+            self.axes.plot([x0 + k * step] * 2, [y0, y1], **style)
+        for k in range(round((y1 - y0) / step) + 1):
+            self.axes.plot([x0, x1], [y0 + k * step] * 2, **style)
 
     def draw_curve(self, item: Item) -> None:
         low, high = self.view[2], self.view[3]
