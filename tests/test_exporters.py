@@ -6,7 +6,8 @@ from PIL import Image
 
 from markdown_notes.exporters import EXPORTERS
 from markdown_notes.exporters.base import Exporter
-from markdown_notes.exporters.pdf_exporter import plain_table_cells
+from markdown_notes.exporters.pdf_exporter import has_formulas, plain_table_cells
+from markdown_notes.markup.parser import parse
 from markdown_notes.models.note_store import NoteStore
 from markdown_notes.models.workspace import Workspace
 from markdown_notes.presenters.export_presenter import ExportPresenter
@@ -60,6 +61,28 @@ class ExporterTest(unittest.TestCase):
         page = path.read_text(encoding="utf-8")
         self.assertIn('<pre class="mermaid">', page)
         self.assertIn("mermaid.initialize", page)
+
+    def test_html_draws_formulas_only_when_there_are_some(self):
+        path = self.folder / "trip.html"
+        EXPORTERS["html"].export("Trip", NOTE, self.folder, path)
+        self.assertNotIn("katex", path.read_text(encoding="utf-8"))
+        EXPORTERS["html"].export("Trip", "Area: $\\pi r^2$", self.folder, path)
+        self.assertIn("katex.render", path.read_text(encoding="utf-8"))
+
+    def test_pdf_with_formulas(self):
+        path = self.folder / "maths.pdf"
+        note = ("# Area $\\pi r^2$\n\nThe area is $A = \\pi r^2$, and **so**.\n\n"
+                "$$\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n$$\n\n"
+                "- a list $x_1$\n\n> a quote $y$\n\n$\\begin{matrix} a \\end{matrix}$ can't be drawn\n\n"
+                "| x | $x^2$ |\n|---|---|\n| 2 | 4 |")
+        EXPORTERS["pdf"].export("Maths", note, self.folder, path)
+        self.assertEqual(path.read_bytes()[:5], b"%PDF-")
+        self.assertIn(b"/Image", path.read_bytes())           # the formulas are pictures
+
+    def test_which_blocks_have_formulas(self):
+        [heading, paragraph, plain, table] = parse("# $x$\n\nThe $y$\n\nno maths\n\n| $z$ |\n|---|")
+        self.assertEqual([has_formulas(b) for b in (heading, paragraph, plain, table)],
+                         [True, True, False, False])          # a table goes in as HTML
 
     def test_pdf_with_a_table(self):
         path = self.folder / "scores.pdf"

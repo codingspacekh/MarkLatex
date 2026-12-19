@@ -1,0 +1,31 @@
+import unittest
+
+from markdown_notes.markup.formula import draw, mathtext_latex, png_size
+
+
+class FormulaTest(unittest.TestCase):
+
+    def test_a_formula_becomes_a_picture(self):
+        drawn = draw("x_i^2", 15, "#000000")
+        self.assertEqual(drawn.png[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(png_size(drawn.png), (drawn.width, drawn.height))
+        self.assertGreater(drawn.depth, 0)                     # the i hangs below the line
+
+    def test_sharper_is_bigger(self):
+        small, sharp = draw("x^2", 12, "#000000", dpi=72), draw("x^2", 12, "#000000", dpi=288)
+        self.assertAlmostEqual(sharp.width / small.width, 4, delta=0.5)
+
+    def test_latex_mathtext_does_not_know(self):
+        self.assertEqual(mathtext_latex(r"a \le b \ge c", display=False), r"a \leq b \geq c")
+        self.assertIsNotNone(draw(r"a \le b", 15, "#000000"))
+        self.assertIsNone(draw(r"\begin{matrix} a \end{matrix}", 15, "#000000"))
+        self.assertIsNone(draw(r"\frac{a}{", 15, "#000000"))   # broken LaTeX
+        self.assertIsNone(draw("   ", 15, "#000000"))
+
+    def test_display_formulas_get_full_size_fractions(self):
+        self.assertEqual(mathtext_latex(r"\displaystyle \frac{a}{b}", display=True), r"\dfrac{a}{b}")
+        self.assertEqual(mathtext_latex(r"\frac{a}{b}", display=False), r"\frac{a}{b}")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -14,6 +14,7 @@ RULE = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")          # ---  or  ***  or  __
 BULLET = re.compile(r"^\s*[-*+]\s+(.*)$")
 NUMBERED = re.compile(r"^\s*\d+[.)]\s+(.*)$")
 FENCE = "```"
+MATH_FENCE = "$$"               # $$ on its own line starts (and ends) a formula on its own line
 # One cell of the line under a table's header: dashes, with a : at the side to line up to.
 DELIMITER_CELL = re.compile(r"^\s*:?-+:?\s*$")
 PIPE = re.compile(r"(?<!\\)\|")                        # a | that isn't written as \|
@@ -24,9 +25,14 @@ PIPE = re.compile(r"(?<!\\)\|")                        # a | that isn't written 
 # is a heading, and "C#" or "&#39;" have something stuck in front, so they don't count.
 TAG = r"(?<![\w#&])#(?P<tag_name>[^\W\d_][\w-]*)"
 WIKILINK = r"\[\[(?P<wiki_name>[^\[\]\n]+)\]\]"
+# A formula in a sentence: $x^2$. So that "it costs $5 and $10" stays text, like on
+# GitHub: no space just inside the $ signs, and no digit straight after the closing $.
+MATH = r"(?<![\\$])\$(?P<math_text>[^\s$](?:[^$\n]*?[^\s\\$])?)\$(?![\d$])"
 
 INLINE = re.compile(
     r"(?P<code>`(?P<code_text>[^`]+)`)"
+    r"|(?P<dollar>\\\$)"                                 # \$ is just a dollar sign
+    rf"|(?P<math>{MATH})"
     rf"|(?P<wikilink>{WIKILINK})"
     r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
     r"|(?P<link>\[(?P<label>[^\]]+)\]\((?P<href>[^)\s]+)\))"
@@ -38,8 +44,8 @@ INLINE = re.compile(
 
 @dataclass
 class Block:
-    kind: str                   # heading, paragraph, list, numbered, quote, code, rule, table
-    text: str = ""              # the words (for code: the code itself)
+    kind: str                   # heading, paragraph, list, numbered, quote, code, rule, table, math
+    text: str = ""              # the words (for code: the code itself; for math: the LaTeX)
     level: int = 0              # 1 to 6, for headings
     items: list[str] = field(default_factory=list)  # for list and numbered
     language: str = ""          # for code: what follows ``` like "python" or "mermaid"
@@ -49,7 +55,7 @@ class Block:
 
 @dataclass
 class Span:
-    kind: str                   # text, bold, italic, code, link, image, wikilink, tag
+    kind: str                   # text, bold, italic, code, math, link, image, wikilink, tag
     text: str                   # what is shown (for an image: the alt text)
     target: str = ""            # where a link goes, or the image file
 
@@ -61,7 +67,8 @@ def is_web_address(address: str) -> bool:
 
 def starts_block(line: str) -> bool:
     """True if this line starts something new, so a paragraph must stop."""
-    return bool(line.startswith((FENCE, ">")) or HEADING.match(line) or RULE.match(line)
+    return bool(line.startswith((FENCE, ">")) or line.strip().startswith(MATH_FENCE)
+                or HEADING.match(line) or RULE.match(line)
                 or BULLET.match(line) or NUMBERED.match(line))
 
 
@@ -107,6 +114,31 @@ def parse_table(lines: list[str], i: int) -> tuple[Block, int]:
     return Block("table", rows=rows, align=align), i
 
 
+def parse_math(lines: list[str], i: int) -> tuple[Block, int] | None:
+    """A formula on its own line(s), from a line starting with $$ to one ending with $$:
+
+        $$                                  $$ x = \\frac{1}{2} $$
+        x = \\frac{1}{2}            or
+        $$
+
+    The block and the number of the line after it, or None if no $$ closes it
+    (then it is just text, so a stray $$ can't swallow the rest of the note)."""
+    first = lines[i].strip()[len(MATH_FENCE):]
+    if first.endswith(MATH_FENCE):                         # all on one line
+        latex = first[:-len(MATH_FENCE)].strip()
+        return (Block("math", latex), i + 1) if latex else None
+    found = [first]
+    for j in range(i + 1, len(lines)):
+        line = lines[j].rstrip()
+        if line.endswith(MATH_FENCE):
+            found.append(line[:-len(MATH_FENCE)])
+            return Block("math", "\n".join(found).strip()), j + 1
+        if not line.strip():
+            return None                                    # a blank line: it never closed
+        found.append(line)
+    return None
+
+
 def parse(text: str) -> list[Block]:
     """Split Markdown text into blocks."""
     lines = text.replace("\r\n", "\n").split("\n")
@@ -125,6 +157,9 @@ def parse(text: str) -> list[Block]:
             i += 1                                         # skip the closing ```
         elif not line.strip():                             # blank lines only separate
             i += 1
+        elif line.strip().startswith(MATH_FENCE) and (found := parse_math(lines, i)):
+            block, i = found
+            blocks.append(block)
         elif match := HEADING.match(line):
             blocks.append(Block("heading", match[2], level=len(match[1])))
             i += 1
@@ -167,6 +202,10 @@ def parse_inline(text: str) -> list[Span]:
             spans.append(Span("text", text[position:match.start()]))
         if match["code"]:
             spans.append(Span("code", match["code_text"]))
+        elif match["dollar"]:
+            spans.append(Span("text", "$"))
+        elif match["math"]:
+            spans.append(Span("math", match["math_text"]))
         elif match["wikilink"]:
             name = match["wiki_name"].strip()
             spans.append(Span("wikilink", name, name))

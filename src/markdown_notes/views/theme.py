@@ -30,10 +30,10 @@ DROPDOWN = {
 SYNTAX = {
     "Dark": {"heading": "#5eb1ff", "bold": "#ffb86c", "italic": "#f1fa8c", "code": "#7ee787",
              "codeblock": "#7ee787", "link": "#d2a8ff", "list": "#ff7b72", "quote": "#8b949e",
-             "tag": "#39c5cf", "wikilink": "#d2a8ff"},
+             "tag": "#39c5cf", "wikilink": "#d2a8ff", "math": "#79c0ff"},
     "Light": {"heading": "#0550ae", "bold": "#953800", "italic": "#7d4e00", "code": "#116329",
               "codeblock": "#116329", "link": "#8250df", "list": "#cf222e", "quote": "#57606a",
-              "tag": "#1b7c83", "wikilink": "#8250df"},
+              "tag": "#1b7c83", "wikilink": "#8250df", "math": "#0a3069"},
 }
 
 PREVIEW = {

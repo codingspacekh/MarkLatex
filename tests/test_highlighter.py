@@ -17,6 +17,10 @@ class HighlighterTest(unittest.TestCase):
         self.assertEqual(found("#school, see [[Science homework]]"),
                          [("tag", "#school"), ("wikilink", "[[Science homework]]")])
 
+    def test_formulas(self):
+        self.assertEqual(found("costs $5, area $\\pi r^2$"), [("math", "$\\pi r^2$")])
+        self.assertEqual(found("$$\nx = 1\n$$"), [("math", "$$\nx = 1\n$$")])
+
     def test_bold_and_italic(self):
         self.assertEqual(found("**big** and *small*"),
                          [("italic", "*small*"), ("bold", "**big**")])

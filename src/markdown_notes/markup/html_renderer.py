@@ -18,6 +18,8 @@ def inline_html(text: str) -> str:
             parts.append(f"<em>{words}</em>")
         elif span.kind == "code":
             parts.append(f"<code>{words}</code>")
+        elif span.kind == "math":                         # the web page draws it (KaTeX)
+            parts.append(f'<span class="math">{words}</span>')
         elif span.kind == "link":
             parts.append(f'<a href="{escape(span.target)}">{words}</a>')
         elif span.kind == "wikilink":                     # a link to another exported note
@@ -58,6 +60,8 @@ def block_html(block: Block) -> str:
         return f"<pre><code{language}>{code}\n</code></pre>"
     if block.kind == "table":
         return table_html(block)
+    if block.kind == "math":
+        return f'<div class="math display">{escape(block.text, quote=False)}</div>'
     if block.kind == "quote":
         return f"<blockquote>\n<p>{inline_html(block.text)}</p>\n</blockquote>"
     if block.kind in ("list", "numbered"):

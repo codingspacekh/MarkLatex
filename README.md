@@ -41,6 +41,23 @@ The ☰ button (`Ctrl+\`) hides the list of notes, for more room to write.
 Drag the bar between the editor and the preview to give one of them more room;
 double-click it to make them the same width again.
 
+## Formulas
+
+Write LaTeX between dollar signs: `$A = \pi r^2$` in a sentence, or on lines of its own:
+
+    $$
+    x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+    $$
+
+"It costs $5 and $10" stays text, like on GitHub: a formula has no space just inside
+its $ signs, and no digit straight after the closing $. `\$` is always a dollar sign.
+
+The preview and the PDF draw formulas with matplotlib. It knows most everyday LaTeX
+(fractions, roots, powers, sums, integrals, Greek letters) but not all of it: a formula
+it can't draw, like a matrix, shows as its LaTeX, in red in the preview. In the PDF,
+a formula inside a table also shows as its LaTeX. The web page draws every formula
+with KaTeX, loaded from the internet when the page opens.
+
 ## Test
 
     pip install -e ".[dev]"     # once: the test extras, the linter and the type checker

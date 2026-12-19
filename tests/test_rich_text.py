@@ -45,6 +45,12 @@ class RichTextTest(unittest.TestCase):
         self.assertEqual([run.tags for run in runs],
                          [("caption",), ("codeblock", "gap_above", "gap_below"), ("gap",)])
 
+    def test_formulas(self):
+        self.assertIn(Run("x^2", ("p", "math")), to_runs("Then $x^2$."))
+        self.assertEqual(to_runs("$$\nx^2\n$$"), [Run("x^2", ("math_block",)), Run("\n", ("math_block",))])
+        self.assertEqual(to_runs("# Area $\\pi r^2$"),
+                         [Run("Area ", ("h1",)), Run("\\pi r^2", ("h1", "math")), Run("\n", ("h1",))])
+
     def test_space_only_around_a_code_block_not_between_its_lines(self):
         runs = to_runs("```\none\ntwo\nthree\n```")
         self.assertEqual([(run.text, run.tags) for run in runs],

@@ -1,3 +1,4 @@
+import io
 import tkinter as tk
 import webbrowser
 from tkinter import font as tkfont
@@ -5,6 +6,7 @@ from tkinter import font as tkfont
 import customtkinter as ctk
 from PIL import Image, ImageTk
 
+from markdown_notes.markup import formula
 from markdown_notes.markup.rich_text import Table
 from markdown_notes.markup.table_layout import lay_out
 from markdown_notes.views.theme import MONO, PREVIEW
@@ -27,6 +29,7 @@ class Preview(ctk.CTkFrame):
         self.presenter = None
         self.targets = {}                    # tag name -> link address
         self.pictures = {}                   # path -> PhotoImage, so they load only once
+        self.formulas = {}                   # (latex, size, colour, display) -> PhotoImage
         self.size = 15                       # text size in pixels
         self.family = ""                     # font family; "" means the system's font
         self.runs = None                     # what is shown now
@@ -53,7 +56,7 @@ class Preview(ctk.CTkFrame):
         if family is not None:
             self.family = family
         self.make_tags()
-        self.lay_out_again()                 # wider letters need wider columns
+        self.redraw()                        # wider letters need wider columns, bigger formulas
 
     def font_family(self):
         return self.family or tkfont.nametofont("TkDefaultFont").actual("family")
@@ -93,6 +96,8 @@ class Preview(ctk.CTkFrame):
             "tag": dict(),
             "wikilink": dict(),
             "backlinks": dict(font=font(0.9), spacing1=24),
+            "math_block": dict(justify="center", spacing1=8, spacing3=12),
+            "math_error": dict(font=(MONO, -(size - 1))),
             "image": dict(),
             "muted": dict(),
         }
@@ -116,6 +121,8 @@ class Preview(ctk.CTkFrame):
         self.text.tag_configure("wikilink", foreground=colors["wikilink"])
         for tag in ("code", "codeblock"):
             self.text.tag_configure(tag, background=colors["code_background"])
+        self.text.tag_configure("math_error", foreground=colors["accent"])
+        self.redraw()                        # formulas are pictures: draw them in the new colour
 
     # ---------- called by the presenter ----------
     def show_runs(self, runs):
@@ -137,6 +144,9 @@ class Preview(ctk.CTkFrame):
         """name: a tag of its own, if the run is a link (to find where it goes)."""
         if "image" in run.tags:
             self.insert_picture(run)
+            return
+        if ("math" in run.tags or "math_block" in run.tags) and run.text != "\n":
+            self.insert_formula(run)
             return
         tags = run.tags + extra_tags
         if run.target:                           # remember where this piece of link goes
@@ -169,6 +179,55 @@ class Preview(ctk.CTkFrame):
         self.job = None
         if self.runs and any(isinstance(run, Table) for run in self.runs):
             self.show_runs(self.runs)
+
+    def redraw(self):
+        """Show the same runs again, after the colours or the font changed."""
+        if self.runs:
+            self.show_runs(self.runs)
+
+    # ---------- formulas ----------
+    def insert_formula(self, run):
+        """Draw the LaTeX as a picture (markup/formula.py). In a sentence its baseline
+        sits on the text's baseline; a formula on its own line is centred."""
+        display = "math_block" in run.tags
+        base = "math_block" if display else run.tags[0]           # p, li, h1, quote ...
+        colors = PREVIEW[ctk.get_appearance_mode()]
+        color = colors["muted"] if base == "quote" else colors["text"]
+        font = tkfont.Font(font=self.text.tag_cget(base, "font") or self.text.tag_cget("p", "font"))
+        size = self.size * (1.25 if display else 1) * self.font_scale(base)
+        picture = self.formula_picture(run.text, size, color, display, font)
+        if picture is None:                  # LaTeX mathtext can't draw: show it, in red
+            marks = "$$" if display else "$"
+            self.text.insert("end", f"{marks}{run.text}{marks}", (base, "math_error"))
+            return
+        start = self.text.index("end-1c")
+        self.text.image_create("end", image=picture, align="center", padx=1)
+        self.text.tag_add(base, start)       # so a formula on its own line is centred
+
+    def font_scale(self, tag):
+        """1.7 for h1, 1.0 for normal text ..."""
+        scales = {"h1": 1.7, "h2": 1.35, "h3": 1.15, "caption": 0.85, "backlinks": 0.9}
+        return scales.get(tag, 1.0)
+
+    def formula_picture(self, latex, size, color, display, font):
+        key = (latex, round(size), color, display)
+        if key not in self.formulas:
+            drawn = formula.draw(latex, round(size), color, display=display)
+            self.formulas[key] = None if drawn is None else self.on_baseline(drawn, font)
+        return self.formulas[key]
+
+    def on_baseline(self, drawn, font):
+        """tkinter can only centre a picture on the line, not put it on the baseline.
+        So add see-through space above or below the formula until "centred" and
+        "on the baseline" are the same place: the formula then reaches as far above
+        and below the line's middle as the text does."""
+        above, below = drawn.height - drawn.depth, drawn.depth
+        text_above, text_below = font.metrics("ascent"), font.metrics("descent")
+        extra = (above - below) - (text_above - text_below)
+        with Image.open(io.BytesIO(drawn.png)) as image:
+            padded = Image.new("RGBA", (image.width, image.height + abs(extra)), (0, 0, 0, 0))
+            padded.paste(image, (0, 0 if extra > 0 else -extra))   # extra > 0: space below
+            return ImageTk.PhotoImage(padded)
 
     def insert_picture(self, run):
         picture = self.load_picture(run.target)

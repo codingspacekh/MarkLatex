@@ -53,6 +53,23 @@ def inline_runs(text: str, base: str) -> list[Run]:
     return runs
 
 
+def heading_runs(text: str, tag: str) -> list[Run]:
+    """A heading is all one style, so **bold** or a link in it is just its words.
+    Only a formula stays a formula."""
+    runs: list[Run] = []
+    words = ""
+    for span in parse_inline(text):
+        if span.kind == "math":
+            if words:
+                runs.append(Run(words, (tag,)))
+            runs.append(Run(span.text, (tag, "math")))
+            words = ""
+        else:
+            words += span.text
+    runs.append(Run(words + "\n", (tag,)))
+    return runs
+
+
 def with_gaps(lines: list[str], tags: tuple[str, ...]) -> list[Run]:
     """One run per line, with space above the first line and below the last.
     (A tag's spacing goes on every line it touches, so it can't do this by itself.)"""
@@ -67,14 +84,16 @@ def to_runs(text: str) -> list[Run | Table]:
     runs: list[Run | Table] = []
     for block in parse(text):
         if block.kind == "heading":
-            level = min(block.level, 3)                  # h4, h5, h6 look like h3
-            words = "".join(span.text for span in parse_inline(block.text))
-            runs.append(Run(words + "\n", (f"h{level}",)))
+            tag = f"h{min(block.level, 3)}"              # h4, h5, h6 look like h3
+            runs += heading_runs(block.text, tag)
         elif block.kind == "code":
             if block.language == "mermaid":              # the preview can't draw it, so say where
                 runs.append(Run(DIAGRAM_CAPTION, ("caption",)))
             runs += with_gaps(block.text.split("\n"), ("codeblock",))
             runs.append(Run("\n", ("gap",)))            # so the next paragraph doesn't touch it
+        elif block.kind == "math":                       # a formula on its own line
+            runs.append(Run(block.text, ("math_block",)))
+            runs.append(Run("\n", ("math_block",)))
         elif block.kind == "table":
             rows = [[inline_runs(cell.replace("\t", " "), "th" if number == 0 else "td") for cell in row]
                     for number, row in enumerate(block.rows)]      # row 0 is the header

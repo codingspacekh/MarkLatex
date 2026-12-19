@@ -14,6 +14,18 @@ MERMAID = """<script type="module">
 </script>
 """
 
+# KaTeX draws every formula: the LaTeX in each class="math" element. It also comes from
+# the internet; without a connection the LaTeX itself is shown.
+KATEX = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.css">
+<script type="module">
+  import katex from "https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.mjs";
+  for (const element of document.querySelectorAll(".math")) {
+    katex.render(element.textContent, element,
+                 { displayMode: element.classList.contains("display"), throwOnError: false });
+  }
+</script>
+"""
+
 PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -33,6 +45,7 @@ PAGE = """<!DOCTYPE html>
   th, td {{ border: 1px solid #d0d7de; padding: 6px 13px; }}
   th {{ background: #f0f2f4; }}
   pre.mermaid {{ background: none; text-align: center; }}
+  div.math {{ text-align: center; margin: 16px 0; overflow-x: auto; }}
 </style>
 </head>
 <body>
@@ -49,6 +62,8 @@ class HtmlExporter(Exporter):
     def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
         body = self.fix_image_paths(to_html(text), notes_folder, self.embed)
         scripts = MERMAID if 'class="mermaid"' in body else ""     # only pages with diagrams
+        if 'class="math' in body:                                  # or with formulas
+            scripts += KATEX
         page = PAGE.format(title=escape(title), body=body, scripts=scripts)
         Path(path).write_text(page, encoding="utf-8")
 

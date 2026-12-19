@@ -98,6 +98,42 @@ class CompareWithLibraryTest(unittest.TestCase):
         self.assertTrue(to_html(text).startswith("<p>Scores:</p>\n<table>"))
 
 
+class MathTest(unittest.TestCase):
+
+    def spans(self, text):
+        return [(span.kind, span.text) for span in parse_inline(text)]
+
+    def test_a_formula_in_a_sentence(self):
+        self.assertEqual(self.spans("Area: $\\pi r^2$."),
+                         [("text", "Area: "), ("math", "\\pi r^2"), ("text", ".")])
+
+    def test_money_is_not_a_formula(self):
+        self.assertEqual(self.spans("It costs $5 and $10."), [("text", "It costs $5 and $10.")])
+        self.assertEqual(self.spans("$ x $"), [("text", "$ x $")])        # spaces inside
+        self.assertEqual(self.spans("from $2$3"), [("text", "from $2$3")])  # a digit after
+
+    def test_a_dollar_sign_written_with_a_backslash(self):
+        self.assertEqual("".join(text for _, text in self.spans("\\$5")), "$5")
+
+    def test_no_bold_or_italic_inside_a_formula(self):
+        self.assertEqual(self.spans("$a*b*c$"), [("math", "a*b*c")])
+
+    def test_a_formula_on_its_own_lines(self):
+        self.assertEqual([(b.kind, b.text) for b in parse("$$\nx = 1\ny = 2\n$$")],
+                         [("math", "x = 1\ny = 2")])
+        self.assertEqual([(b.kind, b.text) for b in parse("Before\n$$ x $$\nAfter")],
+                         [("paragraph", "Before"), ("math", "x"), ("paragraph", "After")])
+
+    def test_a_stray_double_dollar_is_text(self):
+        kinds = [b.kind for b in parse("$$\nnever closed\n\nnext")]
+        self.assertEqual(kinds, ["paragraph", "paragraph"])
+        self.assertEqual(parse("$$$$")[0].kind, "paragraph")
+
+    def test_html_for_formulas(self):
+        self.assertEqual(to_html("$x < 1$"), '<p><span class="math">x &lt; 1</span></p>')
+        self.assertEqual(to_html("$$\nx\n$$"), '<div class="math display">x</div>')
+
+
 class TableTest(unittest.TestCase):
 
     def test_a_table(self):
