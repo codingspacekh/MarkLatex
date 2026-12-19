@@ -10,6 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 
+from markdown_notes.markup.front_matter import FRONT_MATTER, SETTING
+
 # The #s at the start of a heading line. They need a space after them (or nothing),
 # so a line of tags like "#school #science" isn't mistaken for a heading.
 HEADING_MARKS = re.compile(r"(#{1,6})(?:[ \t]+|$)")
@@ -91,6 +93,25 @@ def insert_image(text: str, start: int, end: int, alt: str, src: str) -> Change:
     new_text = f"{before}![{alt}]({src})\n"
     cursor = start + len(new_text)
     return Change(start, end, new_text, (cursor, cursor))
+
+
+def set_setting(text: str, start: int, end: int, name: str, value: str) -> Change:
+    """name: value in the note's settings at its top (between --- lines): the line
+    is changed if it is there, added if not, and the settings made if the note has
+    none. The cursor stays where it was, moved on by what was added before it."""
+    line = f"{name}: {value}\n"
+    found = FRONT_MATTER.match(text)
+    if found is None:                                      # no settings yet: make them
+        at, old_end, line = 0, 0, f"---\n{line}---\n\n"
+    else:
+        same = next((setting for setting in SETTING.finditer(found[1]) if setting[1].lower() == name), None)
+        if same is not None:                               # its line: changed
+            at, old_end = found.start(1) + same.start(), found.start(1) + same.end() + 1
+        else:                                              # a new line, last in the settings
+            at = old_end = found.start(1) + len(found[1])
+    moved = len(line) - (old_end - at)
+    keep = (start + moved, end + moved) if start >= old_end else (start, end)
+    return Change(at, old_end, line, keep)
 
 
 # Every command takes (text, start, end) and gives back a Change.

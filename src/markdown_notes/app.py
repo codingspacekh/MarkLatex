@@ -63,6 +63,7 @@ def build():
         ("</>", "Code", lambda: editor.format("code")),
         ("Link", "Link  (Ctrl+K)", lambda: editor.format("link")),
         ("Picture", "Add a picture", editor.add_image),
+        ("Logo", "Add a logo to the header of every PDF page", editor.add_logo),
     ])
     window.toolbar.add_buttons([             # side="right" packs from the right edge
         ("⚙", "Settings  (Ctrl+,)", options.show),

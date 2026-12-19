@@ -1,7 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 
-from markdown_notes.markup.format import COMMANDS, insert_image
+from markdown_notes.markup.format import COMMANDS, insert_image, set_setting
 from markdown_notes.markup.highlighter import find_spans
 from markdown_notes.markup.stats import count_words, reading_minutes
 from markdown_notes.models.note_store import write_text_file
@@ -191,3 +191,19 @@ class EditorPresenter:
             return
         text, start, end = self.editor.get_selection()
         self.editor.apply_change(insert_image(text, start, end, Path(path).stem, src))
+
+    def add_logo(self):
+        """The logo button: copy a picture into the notes folder, and put it at the left
+        of the PDF's header on every page (logo: images/... in the note's settings)."""
+        if self.workspace.active is None:
+            return
+        path = self.window.ask_image()
+        if not path:
+            return
+        try:
+            src = self.store.add_image(path)
+        except OSError as error:
+            self.window.show_error(f"Couldn't copy the picture: {error}")
+            return
+        text, start, end = self.editor.get_selection()
+        self.editor.apply_change(set_setting(text, start, end, "logo", src))

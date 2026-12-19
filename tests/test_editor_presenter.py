@@ -129,6 +129,15 @@ class EditorPresenterTest(unittest.TestCase):
         self.assertEqual(self.workspace.active.text, "first\n![outside](images/outside.png)\n")
 
 
+    def test_add_logo_copies_and_sets_it(self):
+        picture = self.store.folder / "school logo.png"
+        picture.write_bytes(b"pretend picture")
+        self.window.image_to_pick = str(picture)
+        self.presenter.add_logo()
+        self.assertTrue((self.store.folder / "images" / "school-logo.png").exists())
+        self.assertEqual(self.workspace.active.text, "---\nlogo: images/school-logo.png\n---\n\nfirst")
+
+
     # ---------- Day 62 ----------
     def test_saving_keeps_the_old_version(self):
         self.presenter.text_changed("second")

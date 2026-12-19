@@ -64,12 +64,12 @@ HEADER_SETTINGS = ("header", "footer", "first-header", "first-footer")
 
 
 def has_margins(settings: dict[str, str]) -> bool:
-    """True if any page has a header or footer."""
-    return any(settings.get(name) for name in HEADER_SETTINGS)
+    """True if any page has a header or footer (a logo makes a header)."""
+    return any(settings.get(name) for name in (*HEADER_SETTINGS, "logo"))
 
 
 def has_header(settings: dict[str, str]) -> bool:
-    return bool(settings.get("header") or settings.get("first-header"))
+    return bool(settings.get("header") or settings.get("first-header") or settings.get("logo"))
 
 
 def page_number(settings: dict[str, str], page: int) -> str:

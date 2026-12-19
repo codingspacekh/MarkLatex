@@ -372,6 +372,11 @@ A header and a footer can hold **bold**, *italic* and $formulas$. More settings:
     header-rule: double                             two lines under it; none, or thick (footer-rule: too)
     logo: images/logo.png                           a picture at the left of the header
 
+The **Logo** button above the editor adds a logo: choose a picture, and it is copied into
+the notes folder's `images` folder and set as the note's `logo:` (a logo already there is
+changed). The logo goes at the left of the header on every page, even with no `header:`
+words; an empty `first-header:` leaves page 1 without it.
+
 The web page's printed header and footer use first-header, page-digits and the colours;
 the logo, bands, double lines and page-start are only in the PDF.
 
