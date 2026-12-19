@@ -100,8 +100,25 @@ class ExporterTest(unittest.TestCase):
                          [True, True, False, False])
 
     def test_which_blocks_the_pdf_draws_itself(self):
-        [plain, table, quote, code] = parse("words\n\n| a |\n|---|\n\n> said\n\n```\nx\n```")
-        self.assertEqual([drawn_here(b) for b in (plain, table, quote, code)], [False, True, True, False])
+        note = "words\n\n![a](b.png)\n\n| a |\n|---|\n\n> said\n\n```\nx\n```"
+        [plain, picture, table, quote, code] = parse(note)
+        self.assertEqual([drawn_here(b) for b in (plain, picture, table, quote, code)],
+                         [True, False, True, True, False])
+
+    def test_safe_keeps_what_the_fonts_have(self):
+        from markdown_notes.exporters.pdf_exporter import safe
+        self.assertEqual(safe("Erdős–Szekeres ≤ é"), "Erdos\x96Szekeres ? \xe9")
+
+    def test_pdf_keeps_dashes_and_curly_quotes(self):
+        path = self.folder / "dashes.pdf"
+        EXPORTERS["pdf"].export("Dashes", "2026–27, “quoted” … — done\n\n- item", self.folder, path)
+        try:
+            import pymupdf
+        except ImportError:
+            self.skipTest("pymupdf isn't installed")
+        text = pymupdf.open(path)[0].get_text()
+        self.assertIn("2026–27, “quoted” … — done", text)
+        self.assertNotIn("?", text)                                      # the bullet too
 
     def test_pdf_with_a_table(self):
         path = self.folder / "scores.pdf"

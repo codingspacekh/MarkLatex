@@ -75,6 +75,25 @@ can't be drawn shows as its LaTeX, in red in the preview. Formulas work in table
 a column is made wide enough for its formulas, and a formula is never cut in two.
 The web page draws every formula with KaTeX, loaded from the internet when the page opens.
 
+In a sentence, a sum, product or integral is drawn small with its limits at the side,
+and `\lim`, `\max` ... take their limit at the side, like LaTeX does. On a line of its
+own it is big, limits above and below. `\limits`, `\nolimits` and `\displaystyle`
+choose for themselves.
+
+Reading LaTeX is slow, so each formula is read once and kept, ready to paint in any
+colour, in `MarkdownNotes/cache/formulas`. A note opened again shows at once. The
+folder can be deleted at any time; it tidies itself when it gets big.
+
+## Lists
+
+A list can hold lists: move the inner items in by 2 spaces or more. Each level gets
+its own bullet. Lines moved in under an item, without a bullet, are more of its words.
+
+    1. Factorise first:
+       - common factor
+       - difference of squares
+    2. Then solve.
+
 ## Quotes and tips boxes
 
 A line starting with `>` is a quote. What is inside a quote is Markdown too, so it can
