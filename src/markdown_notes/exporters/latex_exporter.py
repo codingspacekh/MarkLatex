@@ -183,8 +183,13 @@ class LatexWriter:
         for path in set(font.files.values()):
             shutil.copyfile(path, fonts / path.name)
         options = [f"Path=./{self.files_name}/fonts/"]
-        options += [f"{option}={font.files[style].name}" for style, option in
-                    (("B", "BoldFont"), ("I", "ItalicFont"), ("BI", "BoldItalicFont")) if style in font.files]
+        if "" in font.faces:                               # a collection (.ttc): which font in it
+            options.append(f"FontIndex={font.faces['']}")
+        for style, option in (("B", "Bold"), ("I", "Italic"), ("BI", "BoldItalic")):
+            if style in font.files:
+                options.append(f"{option}Font={font.files[style].name}")
+                if style in font.faces:
+                    options.append(f"{option}Features={{FontIndex={font.faces[style]}}}")
         return f"{{{font.files[''].name}}}[{', '.join(options)}{script}]"
 
     def font_command(self, name: str, khmer: bool) -> str | None:
@@ -255,6 +260,12 @@ class LatexWriter:
             lines.append(r"\fancypagestyle{firstpage}{")
             lines += self.page_style(header, footer, values, first_logo)
             lines += ["}", r"\thispagestyle{firstpage}"]
+        if "last-header" in settings or "last-footer" in settings:   # the page the document ends on
+            header = settings.get("last-header", settings.get("header", ""))
+            footer = settings.get("last-footer", settings.get("footer", ""))
+            lines.append(r"\fancypagestyle{lastpage}{")
+            lines += self.page_style(header, footer, values, logo if header else "")
+            lines += ["}", r"\AtEndDocument{\thispagestyle{lastpage}}"]
         return "\n".join(lines) + "\n\n"
 
     def page_style(self, header: str, footer: str, values: dict[str, str], logo: str) -> list[str]:

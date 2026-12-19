@@ -386,7 +386,7 @@ The PDF and the LaTeX file need a font's file. The app looks for it, by the name
 written inside the file (markup/font_finder.py), in this order:
 
 1. a `fonts` folder next to the notes (`notes/fonts/Moul-Regular.ttf`): put a font
-   there that isn't installed; free Khmer fonts like Moul, Battambang, Siemreap and
+   there that isn't installed (.ttf, .otf, or a .ttc collection of several); free Khmer fonts like Moul, Battambang, Siemreap and
    Koulen come from Google Fonts;
 2. the fonts that come with the app (Kantumruy Pro, Source Sans 3, Sora, Source Code Pro);
 3. the computer's installed fonts.
@@ -426,6 +426,7 @@ A header and a footer can hold **bold**, *italic* and $formulas$. More settings:
 
     first-header: **School name** | | Exam 2026     page 1's own header (empty: none on page 1)
     first-footer: ...                               page 1's own footer
+    last-footer: | Page {page} of {pages} |          the last page's own (last-header: too)
     page-start: 2                                   the first page's number
     page-digits: khmer                              page numbers in Khmer digits: ១ ២ ៣
     header-color: red                               its words and line in a colour (footer-color: too)
@@ -436,9 +437,11 @@ A header and a footer can hold **bold**, *italic* and $formulas$. More settings:
 The **Logo** button above the editor adds a logo: choose a picture, and it is copied into
 the notes folder's `images` folder and set as the note's `logo:` (a logo already there is
 changed). The logo goes at the left of the header on every page, even with no `header:`
-words; an empty `first-header:` leaves page 1 without it.
+words; an empty `first-header:` leaves page 1 without it. `last-footer:` gives the
+last page its own footer: an exam's "Turn over" is not wanted there.
 
-The web page's printed header and footer use first-header, page-digits and the colours;
+The web page's printed header and footer use first-header, page-digits and the colours
+(a browser can't tell which page is the last, so last-header and last-footer are not in it);
 the logo, bands, double lines and page-start are only in the PDF.
 
 `\newpage` on a line of its own starts a new page (`\pagebreak` works too).

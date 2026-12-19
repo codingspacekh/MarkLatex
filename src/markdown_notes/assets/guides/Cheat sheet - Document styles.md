@@ -55,11 +55,12 @@ header: Example High School | Physics · Paper 2 | Candidate number: ........
 footer: | Page {page} of {pages} | [Turn over]{.grey}
 first-header:
 first-footer: | Page {page} of {pages} |
+last-footer: | Page {page} of {pages} |
 header-rule: line
 ---
 ```
 
-Page 1 has no header: it is the front page, with a `::: frame` round the candidate's details and the instructions. See [[Example - Physics paper]].
+`last-footer:` leaves "Turn over" off the last page. Page 1 has no header: it is the front page, with a `::: frame` round the candidate's details and the instructions. See [[Example - Physics paper]].
 
 ### 5. A Khmer exam paper (Bac II style)
 
@@ -162,7 +163,7 @@ The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey
 | Georgia, Times New Roman | on every Mac and Windows computer |
 | Moul, Battambang, Siemreap, Koulen | free Khmer fonts: put their .ttf files in a `fonts` folder next to your notes |
 
-A PDF needs the font's own file (.ttf or .otf). If a note asks for a font the app can't find, the export tells you, and the note is written in the app's fonts instead. Some Mac fonts, like Palatino and Baskerville, come in a different kind of file (.ttc), so a PDF can't use them yet.
+A PDF needs the font's own file: .ttf, .otf, or .ttc (one file holding several fonts, like the Mac's Palatino, Baskerville and Khmer MN). If a note asks for a font the app can't find, the export tells you, and the note is written in the app's fonts instead. A web page can't take a .ttc file: it shows the font only on a computer that has it.
 
 ## Your own house style
 

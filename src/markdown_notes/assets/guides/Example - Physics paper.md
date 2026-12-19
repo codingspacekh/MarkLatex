@@ -4,6 +4,7 @@ header: Example High School | Physics · Paper 2 | Candidate number: ........
 footer: | Page {page} of {pages} | [Turn over]{.grey}
 first-header:
 first-footer: | Page {page} of {pages} |
+last-footer: | Page {page} of {pages} |
 header-rule: line
 ---
 
@@ -37,7 +38,7 @@ header-rule: line
 | Marks | / 8 | / 8 | / 8 | / 6 | / 30 |
 
 ::: small
-This paper is an example that comes with Markdown Notes. Its settings at the top make the front page without a header, and the header and "Turn over" on the other pages. See [[Cheat sheet - Document styles]].
+This paper is an example that comes with Markdown Notes. Its settings at the top make the front page without a header, the header and "Turn over" on the pages in between, and a last page without "Turn over". See [[Cheat sheet - Document styles]].
 :::
 
 \newpage

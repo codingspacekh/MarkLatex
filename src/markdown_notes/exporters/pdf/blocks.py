@@ -514,29 +514,47 @@ class BlockWriter:
                 bullet = marker(number).startswith(BULLET)        # a bullet is in the accent colour
                 mark = words.pieces(marker(number), color=ACCENT if bullet else color)
             room = words.width(mark) + (pdf.get_string_width(" ") if mark else 0)
-            pieces = words.pieces(text, "I" if italic else "", color)
-            wrapped = words.wrap(pieces, pdf.epw - indent - room)
-            heights = [words.line_height(line) for line in wrapped]
-            breaks = page_breaks(pdf, heights)
-            for row, (line, height) in enumerate(zip(wrapped, heights, strict=True)):
-                if row in breaks:
-                    next_area(pdf)
-                top, left = pdf.get_y(), pdf.l_margin + indent     # (after a break: the new column's)
-                if row == 0 and mark:
-                    words.draw_line(mark, left, top, above=words.above(line))
-                x = left + room
-                if center:
-                    x += max(0.0, (pdf.epw - indent - room - words.width(line)) / 2)
-                words.draw_line(line, x, top)
-                if underline:
-                    under = top + words.gap / 2 + words.above(line) + 0.12 * words.em
-                    pdf.set_draw_color(*color)
-                    pdf.set_line_width(max(0.25, 0.06 * words.em))
-                    pdf.line(x, under, x + words.width(line), under)
-                    pdf.set_line_width(0.2)
-                    pdf.set_draw_color(0)
-                pdf.set_y(top + height)
+            rest = words.pieces(text, "I" if italic else "", color)
+            while rest:                                   # (the marker goes before the first line)
+                left_over = self.wrapped_lines(words, rest, indent, room, mark, center, underline, color)
+                if len(left_over) < len(rest):            # some lines are written: the marker too
+                    mark = []
+                rest = left_over
         pdf.set_text_color(*self.color)
+
+    def wrapped_lines(self, words: Words, pieces: list[Piece], indent: float, room: float,
+                      mark: list[Piece], center: bool, underline: bool,
+                      color: tuple[int, int, int]) -> list[Piece]:
+        """Write the pieces as lines as wide as the column. Beside a drawing, a line
+        too wide for the room there (a long formula) goes under the drawing instead:
+        the pieces still to write then come back, to be wrapped to the full width."""
+        pdf = self.pdf
+        wrapped = words.wrap(pieces, pdf.epw - indent - room)
+        heights = [words.line_height(line) for line in wrapped]
+        breaks = page_breaks(pdf, heights)
+        for row, (line, height) in enumerate(zip(wrapped, heights, strict=True)):
+            if (isinstance(pdf, NotesPDF) and pdf.beside is not None
+                    and words.width(line) > pdf.epw - indent - room + 0.01):
+                pdf.end_beside()                          # under the drawing, at the full width
+                return [piece for each in wrapped[row:] for piece in each]
+            if row in breaks:
+                next_area(pdf)
+            top, left = pdf.get_y(), pdf.l_margin + indent     # (after a break: the new column's)
+            if row == 0 and mark:
+                words.draw_line(mark, left, top, above=words.above(line))
+            x = left + room
+            if center:
+                x += max(0.0, (pdf.epw - indent - room - words.width(line)) / 2)
+            words.draw_line(line, x, top)
+            if underline:
+                under = top + words.gap / 2 + words.above(line) + 0.12 * words.em
+                pdf.set_draw_color(*color)
+                pdf.set_line_width(max(0.25, 0.06 * words.em))
+                pdf.line(x, under, x + words.width(line), under)
+                pdf.set_line_width(0.2)
+                pdf.set_draw_color(0)
+            pdf.set_y(top + height)
+        return []
 
     def display(self, latex: str, number: str = "", left: bool = False) -> None:
         """A formula on its own line, in the middle of the column (or, left, a little in

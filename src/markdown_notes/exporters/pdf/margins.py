@@ -14,6 +14,7 @@ from markdown_notes.markup.front_matter import (
     has_margins,
     logo_path,
     margin_look,
+    margin_setting,
     margin_text,
     three_parts,
 )
@@ -64,8 +65,9 @@ def headers_and_footers(pdf: FPDF, settings: dict[str, str], values: dict[str, s
         pdf.set_font(fonts(pdf).text, "", HEADER_SIZE)     # not this one
         for margin in margins(pdf):
             text = margin_text(settings, margin.which, page, pages, values)
-            hidden = page == 1 and "first-header" in settings and not text   # (first-header: with
-            pictured = logo if margin.which == "header" and not hidden else None   # nothing: no logo)
+            own = margin_setting(settings, margin.which, page, pages) != margin.which   # first- or last-
+            hidden = own and not text                      # (first-header: with nothing: no logo)
+            pictured = logo if margin.which == "header" and not hidden else None
             if text or pictured:                           # a logo alone makes a header too
                 margin_line(pdf, text, margin, settings, pictured)
     pdf.set_draw_color(0)

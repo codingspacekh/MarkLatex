@@ -64,7 +64,7 @@ def three_parts(line: str) -> tuple[str, str, str]:
 #     header-color: red       its words and line in a colour; header-band: red, a pale band
 #     header-rule: double     two lines under it (or none); footer-rule: too
 #     logo: images/logo.png   a picture at the header's left
-HEADER_SETTINGS = ("header", "footer", "first-header", "first-footer")
+HEADER_SETTINGS = ("header", "footer", "first-header", "first-footer", "last-header", "last-footer")
 
 
 def has_margins(settings: dict[str, str]) -> bool:
@@ -73,7 +73,7 @@ def has_margins(settings: dict[str, str]) -> bool:
 
 
 def has_header(settings: dict[str, str]) -> bool:
-    return bool(settings.get("header") or settings.get("first-header") or settings.get("logo"))
+    return any(settings.get(name) for name in ("header", "first-header", "last-header", "logo"))
 
 
 def page_number(settings: dict[str, str], page: int) -> str:
@@ -92,12 +92,20 @@ def khmer_digits(text: str) -> str:
     return text.translate(str.maketrans("0123456789", "០១២៣៤៥៦៧៨៩"))
 
 
-def margin_text(settings: dict[str, str], which: str, page: int, pages: int, values: dict[str, str]) -> str:
-    """The header (which="header") or footer of this page, filled in: page 1 has its
-    own if first-header: is set, even to nothing."""
-    line = settings.get(which, "")
+def margin_setting(settings: dict[str, str], which: str, page: int, pages: int) -> str:
+    """Which setting gives this page's header (which="header") or footer: page 1 has
+    its own if first-header: is set, even to nothing, and the last page if
+    last-header: is (like an exam's "Turn over", not on its last page)."""
     if page == 1 and f"first-{which}" in settings:
-        line = settings[f"first-{which}"]
+        return f"first-{which}"
+    if page == pages and f"last-{which}" in settings:
+        return f"last-{which}"
+    return which
+
+
+def margin_text(settings: dict[str, str], which: str, page: int, pages: int, values: dict[str, str]) -> str:
+    """The header (which="header") or footer of this page, filled in."""
+    line = settings.get(margin_setting(settings, which, page, pages), "")
     return fill_in(line, {**values, "page": page_number(settings, page),
                           "pages": page_number(settings, pages)})
 
@@ -120,6 +128,8 @@ NOTE_SETTINGS = {
     "footer": NoteSetting(help="{page} of {pages}"),
     "first-header": NoteSetting(help="page 1's own"),
     "first-footer": NoteSetting(help="page 1's own"),
+    "last-header": NoteSetting(help="the last page's own"),
+    "last-footer": NoteSetting(help="the last page's own"),
     "page-start": NoteSetting(help="the first page's number"),
     "page-digits": NoteSetting("khmer", "page numbers in Khmer digits"),
     "formulas": NoteSetting("left", "left: formulas at the left"),

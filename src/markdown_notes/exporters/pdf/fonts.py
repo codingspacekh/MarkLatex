@@ -1,6 +1,7 @@
 """The fonts put into a PDF: the app's own, a note's own (font:, khmer-font:,
 [words]{font=...}), or fpdf2's built-in ones when the files can't be used."""
 import dataclasses
+import logging
 import re
 import unicodedata
 from collections.abc import Callable
@@ -50,6 +51,7 @@ def load_fonts(pdf: FPDF, khmer: bool = False, settings: dict[str, str] | None =
     depend on the letters around it (្ puts the next consonant under, េ goes before
     its consonant), which fpdf2 works out with the HarfBuzz library (uharfbuzz).
     Then the note's own fonts (font:, khmer-font:), if it chooses some."""
+    logging.getLogger("fontTools").setLevel(logging.ERROR)   # not "morx NOT subset" for every Mac font
     chosen = with_note_fonts(pdf, load_app_fonts(pdf, khmer), khmer, settings or {})
     if chosen.khmer:                                     # Khmer in a header, or a web picture's
         pdf.set_fallback_fonts([chosen.khmer], exact_match=False)   # paragraph: its font too
@@ -91,21 +93,23 @@ def note_font(pdf: FPDF, name: str) -> tuple[str, str] | None:
     family = f"note-{key(name)}"
     try:
         if family.lower() not in pdf.fonts:
-            add_family(pdf, family, font.file, heading=f"{family}-heading")
+            add_family(pdf, family, font.file, heading=f"{family}-heading", face=font.face)
     except (OSError, ValueError, FPDFException, RuntimeError, KeyError):  # a font fpdf2 can't read
         return None
     return family, f"{family}-heading"
 
 
-def add_family(pdf: FPDF, family: str, file: Callable[[str], Path], heading: str = "") -> None:
-    """Put a font into the PDF in every style: file(style) gives the file for one. A
-    heading family is always bold, so it gets the bold file for every style. (Either
-    family can be "": not wanted.)"""
+def add_family(pdf: FPDF, family: str, file: Callable[[str], Path], heading: str = "",
+               face: Callable[[str], int] = lambda style: 0) -> None:
+    """Put a font into the PDF in every style: file(style) gives the file for one, and
+    face(style) which font in it, for a collection (.ttc) of several. A heading family
+    is always bold, so it gets the bold file for every style. (Either family can be
+    "": not wanted.)"""
     for style in STYLES:
         if family:
-            pdf.add_font(family, style, file(style))
+            pdf.add_font(family, style, file(style), collection_font_number=face(style))
         if heading:
-            pdf.add_font(heading, style, file("B"))
+            pdf.add_font(heading, style, file("B"), collection_font_number=face("B"))
 
 
 def load_app_fonts(pdf: FPDF, khmer: bool) -> Fonts:

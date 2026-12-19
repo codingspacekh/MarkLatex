@@ -127,6 +127,14 @@ class PagesInThePdfTest(unittest.TestCase):
         khmer = self.export(settings.replace("page-start: 2", "page-digits: khmer") + "One")
         self.assertRegex(khmer[0], r"Page ១\s*of ១")       # (a reader may not see the gap after ១)
 
+    def test_the_last_page_has_its_own_footer(self):
+        pages = self.export("---\nfooter: Page {page} | Turn over\nlast-footer: Page {page} | The end\n---\n"
+                            "One\n\n\\newpage\n\nTwo\n\n\\newpage\n\nThree")
+        self.assertIn("Turn over", pages[0])
+        self.assertIn("Turn over", pages[1])
+        self.assertNotIn("Turn over", pages[2])
+        self.assertIn("The end", pages[2])
+
     def test_a_small_note(self):
         pages = self.export("Words\n\n::: small\nA note under it\n:::")
         self.assertIn("A note under it", pages[0])
@@ -191,6 +199,12 @@ class MarginSettingsTest(unittest.TestCase):
         self.assertEqual(margin_text(settings, "header", 2, 2, {}), "Inside 2")
         self.assertEqual(margin_text({"header": "A"}, "header", 1, 1, {}), "A")
 
+    def test_the_last_page_has_its_own(self):
+        settings = {"footer": "Turn over", "first-footer": "Front", "last-footer": "End"}
+        self.assertEqual([margin_text(settings, "footer", page, 3, {}) for page in (1, 2, 3)],
+                         ["Front", "Turn over", "End"])
+        self.assertEqual(margin_text(settings, "footer", 1, 1, {}), "Front")   # one page: page 1's
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -226,6 +240,19 @@ class BesideTest(unittest.TestCase):
         pdf.add_page()                                      # a new page: the full width
         self.assertAlmostEqual(pdf.epw, width)
         self.assertIsNone(pdf.beside)
+
+    @unittest.skipIf(pymupdf is None, "pymupdf reads the PDF back")
+    def test_a_formula_too_wide_for_beside_goes_under_the_drawing(self):
+        wide = "+".join(f"x_{{{n}}}^{{{n}}}" for n in range(1, 16))
+        text = ("```plot\nplace: right 45%\ncircle: (0, 0) radius 1\n```\n\n"
+                f"Before ${wide}$ after.")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "wide.pdf"
+            EXPORTERS["pdf"].export("Wide", text, folder, path)
+            page = pymupdf.open(path)[0]
+            drawing = page.get_image_info()[0]["bbox"]
+            after = page.search_for("after.")[0]
+        self.assertGreater(after.y0, drawing[3])            # under the drawing, not over it
 
     def test_a_pdf_with_words_beside_a_drawing(self):
         text = ("```plot\nplace: right\ncircle: (0, 0) radius 1\n```\n\n"

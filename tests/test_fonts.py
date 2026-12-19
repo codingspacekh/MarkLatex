@@ -57,6 +57,37 @@ class FinderTest(FolderTest):
         self.assertNotIn("Sora", missing)                         # (one of the app's)
 
 
+class CollectionTest(FolderTest):
+    """A .ttc file: several fonts in one (the Mac's Palatino, Baskerville, Khmer MN)."""
+
+    def setUp(self):
+        super().setUp()
+        from fontTools.ttLib import TTCollection, TTFont
+        collection = TTCollection()
+        collection.fonts = [TTFont(APP_FONTS / name) for name in
+                            ("SourceSans3-Regular.ttf", "SourceSans3-Bold.ttf", "SourceSans3-It.ttf")]
+        collection.save(self.folder / "fonts" / "Collected.ttc")
+
+    def test_each_font_in_it_is_found(self):
+        font = find_font("Source Sans 3", self.folder)
+        self.assertEqual(font.file("B"), self.folder / "fonts" / "Collected.ttc")
+        self.assertEqual([font.face(style) for style in ("", "B", "I", "BI")], [0, 1, 2, 1])
+
+    def test_every_export_can_use_it(self):
+        text = "---\nfont: Source Sans 3\n---\nSome **bold** and *italic* words"
+        (self.folder / "out").mkdir()
+        pdf = self.folder / "out" / "note.pdf"
+        EXPORTERS["pdf"].export("Note", text, self.folder, pdf)
+        self.assertIn(b"Bold", pdf.read_bytes())                    # the bold font, from inside it
+        tex = self.folder / "out" / "note.tex"
+        EXPORTERS["tex"].export("Note", text, self.folder, tex)
+        self.assertIn("{Collected.ttc}[Path=./note-files/fonts/, FontIndex=0, BoldFont=Collected.ttc, "
+                      "BoldFeatures={FontIndex=1}", tex.read_text(encoding="utf-8"))
+        self.assertTrue((self.folder / "out" / "note-files" / "fonts" / "Collected.ttc").exists())
+        css = font_css(read_note(text, "Note"), self.folder)[1]
+        self.assertNotIn("base64", css)                              # a browser can't take a .ttc
+
+
 class RulesTest(unittest.TestCase):
     """note.note_fonts: which font writes what, for every exporter."""
 

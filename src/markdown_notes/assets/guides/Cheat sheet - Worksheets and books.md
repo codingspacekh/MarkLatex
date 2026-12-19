@@ -30,6 +30,7 @@ footer: {author} | | Page {page} of {pages}
 | `title:` | the PDF's and web page's title |
 | `header:` `footer:` | words at the top and bottom of every page |
 | `first-header:` `first-footer:` | page 1's own (empty: none on page 1) |
+| `last-header:` `last-footer:` | the last page's own (no "Turn over" there) |
 | `page-start: 5` | the first page's number |
 | `page-digits: khmer` | page numbers in Khmer digits: ១ ២ ៣ |
 | `columns: 2` | the page in 2 columns (or 3) |

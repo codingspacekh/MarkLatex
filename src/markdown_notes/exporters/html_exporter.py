@@ -246,9 +246,12 @@ def font_css(note: Note, notes_folder: str | Path) -> tuple[str, str]:
 
 
 def font_faces(name: str, font: FontFiles) -> list[str]:
-    """@font-face rules with the font's files inside them, as data: addresses."""
+    """@font-face rules with the font's files inside them, as data: addresses. (Not a
+    collection of fonts, .ttc: a browser can't take one; it finds the font by name.)"""
     faces = []
     for style, path in font.files.items():
+        if path.suffix.lower() == ".ttc":
+            continue
         try:
             data = base64.b64encode(path.read_bytes()).decode("ascii")
         except OSError:
