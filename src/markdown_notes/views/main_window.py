@@ -67,7 +67,7 @@ class MainWindow(ctk.CTk):
 
     def show_shortcuts(self):
         name = "Cmd" if MODIFIER == "Command" else "Ctrl"
-        keys = {"slash": "/", "comma": ","}
+        keys = {"slash": "/", "comma": ",", "backslash": "\\"}
         lines = [f"{name}+{keys.get(key, key).upper():<4} {description}"
                  for key, description, _ in self.shortcuts]
         dialogs.show_info(self, "Keyboard shortcuts", "\n".join(lines))

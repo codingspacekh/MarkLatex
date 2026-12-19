@@ -49,6 +49,7 @@ def build():
     window.preview.presenter = preview
     window.sidebar.search.presenter = search
     window.toolbar.add_buttons([             # (label, tooltip, what it does)
+        ("☰", "Show or hide the list of notes  (Ctrl+\\)", notes.toggle_sidebar),
         ("H", "Heading  (Ctrl+H)", lambda: editor.format("heading")),
         ("B", "Bold  (Ctrl+B)", lambda: editor.format("bold")),
         ("I", "Italic  (Ctrl+I)", lambda: editor.format("italic")),
@@ -77,7 +78,8 @@ def build():
         ("h", "Heading", lambda: editor.format("heading")),
         ("l", "List", lambda: editor.format("list")),
         ("p", "Show or hide the preview", preview.toggle),
-        ("f", "Search all notes", window.sidebar.show_search),
+        ("f", "Search all notes", notes.search),
+        ("backslash", "Show or hide the list of notes", notes.toggle_sidebar),
         ("e", "Export as PDF", lambda: exporter.export("pdf")),
         ("comma", "Settings", options.show),
         ("slash", "Show shortcuts", window.show_shortcuts),

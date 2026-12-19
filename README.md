@@ -37,6 +37,8 @@ diagrams: it loads the Mermaid library from the internet when you open it. Every
 else a diagram shows as its text. The preview's font can be changed in Settings.
 A table wider than the preview wraps its long cells onto more lines, like a web page.
 
+The ☰ button (`Ctrl+\`) hides the list of notes, for more room to write.
+
 ## Test
 
     pip install -e ".[dev]"     # once: the test extras, the linter and the type checker

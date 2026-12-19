@@ -32,7 +32,20 @@ class NotesPresenter:
             self.refresh()                          # the note's tags may have changed
 
     def start(self):
+        self.sidebar.set_visible(self.settings.show_sidebar)
         self.refresh()
+
+    def toggle_sidebar(self):
+        """Ctrl+\\: hide the list of notes for more room to write, or show it again."""
+        self.settings.show_sidebar = not self.settings.show_sidebar
+        self.settings.save()
+        self.sidebar.set_visible(self.settings.show_sidebar)
+
+    def search(self):
+        """Ctrl+F. Search lives in the sidebar, so a hidden sidebar comes back first."""
+        if not self.settings.show_sidebar:
+            self.toggle_sidebar()
+        self.sidebar.show_search()
 
     def refresh(self):
         notes = self.store.list_notes()

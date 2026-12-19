@@ -72,6 +72,12 @@ class Sidebar(ctk.CTkFrame):
         """Ctrl+F"""
         self.switch_mode("Search")
 
+    def set_visible(self, visible):
+        if visible:
+            self.grid()                       # grid() again remembers the old place
+        else:
+            self.grid_remove()
+
     # ---------- called by the presenter: showing things ----------
     def show_folder(self, name):
         self.folder.configure(text=f"Folder: {name}  (change)")

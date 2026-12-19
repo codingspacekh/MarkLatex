@@ -26,6 +26,12 @@ class FakeSidebar:
     def select(self, name):
         self.selected = name
 
+    def set_visible(self, visible):
+        self.visible = visible
+
+    def show_search(self):
+        self.searching = True
+
     def ask_name(self, title, initial):
         self.offered_name = initial
         return self.names_to_type.pop(0) if self.names_to_type else None

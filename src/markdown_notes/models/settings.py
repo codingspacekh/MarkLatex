@@ -12,6 +12,7 @@ class Settings:
     notes_folder: str = ""             # "" means the default folder in config.py
     autosave: bool = True              # save by itself a moment after you stop typing
     show_preview: bool = True
+    show_sidebar: bool = True          # the list of notes on the left
     appearance: str = "Dark"           # one of APPEARANCES
     font_size: int = 15
     preview_font: str = ""             # a font family like "Georgia"; "" means the system's font

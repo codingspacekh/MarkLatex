@@ -35,6 +35,20 @@ class NotesPresenterTest(unittest.TestCase):
         self.assertEqual(self.sidebar.notes, ["Apple", "Banana"])
         self.assertEqual(self.sidebar.folder, "notes")
 
+    def test_hide_and_show_the_sidebar(self):
+        self.assertTrue(self.sidebar.visible)
+        self.presenter.toggle_sidebar()
+        self.assertFalse(self.sidebar.visible)
+        self.assertFalse(Settings.load(self.home / "settings.json").show_sidebar)  # remembered
+        self.presenter.toggle_sidebar()
+        self.assertTrue(self.sidebar.visible)
+
+    def test_search_brings_back_a_hidden_sidebar(self):
+        self.presenter.toggle_sidebar()
+        self.presenter.search()
+        self.assertTrue(self.sidebar.visible)
+        self.assertTrue(self.sidebar.searching)
+
     def test_open_puts_the_note_in_the_workspace(self):
         self.presenter.open("Banana")
         self.assertEqual(self.workspace.active.text, "# Banana\n")
