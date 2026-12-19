@@ -1,0 +1,141 @@
+"""Settings at the top of a note, page breaks, headers and footers, and lines kept
+together across pages (widows and orphans)."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from markdown_notes.exporters import EXPORTERS
+from markdown_notes.exporters.html_exporter import css_content
+from markdown_notes.exporters.pdf_exporter import NotesPDF, page_breaks
+from markdown_notes.markup.front_matter import fill_in, split_front_matter, three_parts
+from markdown_notes.markup.highlighter import find_spans
+from markdown_notes.markup.parser import parse
+from markdown_notes.markup.rich_text import to_runs
+
+SETTINGS = "---\ntitle: \"Maths: week 1\"\nheader: Left | | Right\nfooter: Page {page} of {pages}\n---\n"
+
+try:
+    import pymupdf
+except ImportError:                                    # only needed to read the PDF's text back
+    pymupdf = None
+
+
+class FrontMatterTest(unittest.TestCase):
+
+    def test_settings_are_read_and_taken_out(self):
+        settings, body = split_front_matter(SETTINGS + "# Hello")
+        self.assertEqual(settings, {"title": "Maths: week 1", "header": "Left | | Right",
+                                    "footer": "Page {page} of {pages}"})
+        self.assertEqual(body, "# Hello")
+
+    def test_a_note_without_settings_is_left_alone(self):
+        for text in ("# Hello", "---\n\nText under a rule", "---\nJust words\n---\n"):
+            self.assertEqual(split_front_matter(text), ({}, text))
+
+    def test_the_preview_and_the_blocks_leave_the_settings_out(self):
+        self.assertEqual([b.kind for b in parse(SETTINGS + "# Hello")], ["heading"])
+        self.assertNotIn("header", "".join(run.text for run in to_runs(SETTINGS + "Hi")))
+
+    def test_the_editor_greys_the_settings_and_page_breaks(self):
+        text = SETTINGS + "Hi\n\n\\newpage\n"
+        comments = [text[start:end] for tag, start, end in find_spans(text) if tag == "comment"]
+        self.assertEqual(comments, [SETTINGS, "\\newpage"])
+
+    def test_fill_in_and_three_parts(self):
+        self.assertEqual(fill_in("Page {page} of {pages} {nope}", {"page": "2", "pages": "5"}),
+                         "Page 2 of 5 {nope}")
+        self.assertEqual(three_parts("Centre"), ("", "Centre", ""))
+        self.assertEqual(three_parts("L | R"), ("L", "", "R"))
+        self.assertEqual(three_parts("L | C | R"), ("L", "C", "R"))
+
+    def test_the_web_page_counts_pages_itself(self):
+        self.assertEqual(css_content('Page {page} of {pages}, "{title}"', {"title": "T"}),
+                         '"Page " counter(page) " of " counter(pages) ", \\"T\\""')
+
+
+class PageBreakTest(unittest.TestCase):
+
+    def test_newpage_is_a_block(self):
+        self.assertEqual([b.kind for b in parse("One\n\\newpage\nTwo")],
+                         ["paragraph", "pagebreak", "paragraph"])
+        self.assertEqual(to_runs("\\pagebreak")[0].tags, ("rule",))      # the preview shows a line
+
+
+class WidowsAndOrphansTest(unittest.TestCase):
+
+    def lines_left(self, room: int) -> NotesPDF:
+        """A page with room for that many 5 mm lines."""
+        pdf = NotesPDF()
+        pdf.add_page()
+        pdf.set_y(pdf.page_break_trigger - room * 5 - 0.1)
+        return pdf
+
+    def test_everything_fits(self):
+        self.assertEqual(page_breaks(self.lines_left(5), [5] * 5), set())
+
+    def test_the_first_line_is_never_alone_at_the_bottom(self):
+        self.assertEqual(page_breaks(self.lines_left(1), [5] * 5), {0})
+
+    def test_the_last_line_is_never_alone_at_the_top(self):
+        self.assertEqual(page_breaks(self.lines_left(4), [5] * 5), {3})
+
+    def test_two_lines_go_over_together(self):
+        self.assertEqual(page_breaks(self.lines_left(2), [5] * 3), {0})
+
+    def test_an_ordinary_break(self):
+        self.assertEqual(page_breaks(self.lines_left(3), [5] * 6), {3})
+
+
+@unittest.skipIf(pymupdf is None, "pymupdf reads the PDF's text back")
+class PagesInThePdfTest(unittest.TestCase):
+
+    def export(self, text: str) -> list[str]:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "note.pdf"
+        EXPORTERS["pdf"].export("Note", text, folder.name, path)
+        document = pymupdf.open(path)
+        self.title = document.metadata["title"]
+        return [page.get_text() for page in document]
+
+    def test_header_footer_title_and_a_page_break(self):
+        pages = self.export(SETTINGS + "One\n\n\\newpage\n\nTwo")
+        self.assertEqual(len(pages), 2)
+        self.assertIn("Two", pages[1])
+        self.assertNotIn("Two", pages[0])
+        for number, text in enumerate(pages, start=1):
+            self.assertIn("Left", text)
+            self.assertIn(f"Page {number} of 2", text)
+        self.assertEqual(self.title, "Maths: week 1")
+
+    def test_a_long_table_repeats_its_header(self):
+        table = "| Name | Score |\n|---|---|\n" + "".join(f"| row{n} | {n} |\n" for n in range(90))
+        pages = self.export(table)
+        self.assertGreater(len(pages), 1)
+        for text in pages:
+            self.assertIn("Name", text)
+
+    def test_a_heading_stays_with_its_text(self):
+        filler = "\n\n".join(f"Line {n}" for n in range(37))
+        pages = self.export(filler + "\n\n## Last heading\n\nIts text, and more of it")
+        for text in pages:
+            if "Last heading" in text:
+                self.assertIn("Its text", text)
+
+
+class PagesOnTheWebPageTest(unittest.TestCase):
+
+    def test_the_web_page_has_the_settings(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "note.html"
+        EXPORTERS["html"].export("Note", SETTINGS + "One\n\n\\newpage\n\nTwo", folder.name, path)
+        page = path.read_text(encoding="utf-8")
+        self.assertIn("<title>Maths: week 1</title>", page)
+        self.assertIn('@bottom-center { content: "Page " counter(page) " of " counter(pages);', page)
+        self.assertIn('<div class="page-break"></div>', page)
+        self.assertNotIn("header:", page)
+
+
+if __name__ == "__main__":
+    unittest.main()

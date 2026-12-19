@@ -168,6 +168,8 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             runs.append(Run("\n", ("gap",)))
         elif block.kind == "rule":
             runs.append(Run("* * *\n", ("rule",)))
+        elif block.kind == "pagebreak":                   # only the PDF has pages
+            runs.append(Run("- - -   new page   - - -\n", ("rule",)))
         elif block.kind in ("list", "numbered"):
             for number, item in enumerate(block.items, start=1):
                 marker = "•  " if block.kind == "list" else f"{number}.  "

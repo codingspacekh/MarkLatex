@@ -10,6 +10,7 @@ from fpdf import FPDF
 from markdown_notes.exporters.base import Exporter
 from markdown_notes.markup import formula
 from markdown_notes.markup.alerts import alert_colors
+from markdown_notes.markup.front_matter import fill_in, split_front_matter, three_parts, today
 from markdown_notes.markup.html_renderer import block_html
 from markdown_notes.markup.parser import Block, Span, parse, parse_inline
 from markdown_notes.markup.table_layout import column_widths
@@ -85,20 +86,28 @@ class PdfExporter(Exporter):
         put a picture inside a line of text, or a box behind words, so some blocks are
         written here instead (drawn_here): word by word (FormulaWriter), or cell by cell
         (TableWriter)."""
+        settings, body = split_front_matter(text)
+        title = settings.get("title", title)
         pdf = NotesPDF()
         pdf.typefaces = load_fonts(pdf)
         pdf.set_title(title)
+        if settings.get("header"):                          # room for it above the text
+            pdf.set_top_margin(TOP_WITH_HEADER)
         pdf.add_page()
         pdf.set_font(pdf.typefaces.text, size=SIZE)
         pdf.set_text_color(*TEXT_COLOR)
         html = HtmlWriter(pdf, notes_folder, self)
-        for block in parse(text):
+        blocks = parse(body)
+        for number, block in enumerate(blocks):
             if drawn_here(block):
                 html.flush()
-                FormulaWriter(pdf, html).write(block)
+                following = blocks[number + 1] if number + 1 < len(blocks) else None
+                FormulaWriter(pdf, html).write(block, following)
             else:
                 html.waiting.append(block)
         html.flush()
+        values = {"title": title, "date": today(), **settings}
+        headers_and_footers(pdf, settings.get("header", ""), settings.get("footer", ""), values)
         pdf.output(str(path))
 
     @staticmethod
@@ -135,7 +144,7 @@ class HtmlWriter:
 def drawn_here(block: Block) -> bool:
     """Words, formulas, tables, quotes, code and rules are laid out by this file.
     A paragraph with a picture goes in as HTML, which fpdf2 draws well."""
-    if block.kind in ("math", "table", "quote", "rule", "code") or block.nested:
+    if block.kind in ("math", "table", "quote", "rule", "code", "pagebreak") or block.nested:
         return True
     if block.kind not in ("heading", "paragraph", "list", "numbered"):
         return False
@@ -167,9 +176,15 @@ class FormulaWriter:
         self.italic = False                               # True inside a quote
         self.color: tuple[int, int, int] = TEXT_COLOR     # the words' colour
 
-    def write(self, block: Block) -> None:
+    def write(self, block: Block, following: Block | None = None) -> None:
+        """Write the block. following is the block after it: a heading stays on the
+        same page as the start of it, like a word processor's "keep with next"."""
         pdf = self.pdf
         pdf.set_text_color(*self.color)
+        if block.kind == "pagebreak":
+            if not at_page_top(pdf):
+                pdf.add_page()
+            return
         if block.kind == "math":
             self.display(block.text, block.number)
         elif block.kind == "table":
@@ -195,7 +210,11 @@ class FormulaWriter:
         elif block.kind == "heading":
             self.size, space = HEADINGS[block.level]
             self.line = self.size / pdf.k * 1.25           # the font's height and a little more
-            pdf.ln(space)
+            heading = self.line * (1 + len(block.text) // 70) + space
+            if pdf.get_y() + heading + self.least(following) > pdf.page_break_trigger:
+                pdf.add_page()                             # alone at the bottom of a page: no
+            if not at_page_top(pdf):                       # no space above it at a page's top
+                pdf.ln(space)
             self.lines([block.text], indent=self.indent, family=fonts(pdf).heading)
             if block.level <= 2:                           # a thin line under the big ones
                 pdf.set_draw_color(*RULE_COLOR)
@@ -217,6 +236,22 @@ class FormulaWriter:
                         self.write(inner)
                     self.indent -= 6
         pdf.ln(LINE * 0.5)                                 # a gap after the block
+
+    def least(self, block: Block | None) -> float:
+        """Roughly how much of the block must fit under a heading (mm): its first
+        two lines, the top of a table, a whole formula ..."""
+        if block is None or block.kind in ("pagebreak", "rule"):
+            return 0
+        if block.kind == "heading":
+            size, space = HEADINGS[block.level]
+            return space + size / self.pdf.k * 1.25 + 2 * LINE
+        if block.kind == "math":
+            drawn = formula.draw(block.text, SIZE * fonts(self.pdf).math_scale * 1.12, "#000000",
+                                 dpi=DPI, display=True)
+            return (drawn.height * MM / DPI if drawn else LINE) + 2 * LINE
+        if block.kind == "table":
+            return 4 * LINE                                # its header and first row
+        return 2.5 * LINE
 
     def quote(self, block: Block) -> None:
         """The blocks inside a quote, moved in, with a line down the left side. A quote is
@@ -266,14 +301,16 @@ class FormulaWriter:
         left = pdf.l_margin + self.indent + 4
         fits = max(10, int((pdf.epw - self.indent - 8) / pdf.get_string_width("M")))   # letters a line
         pdf.ln(2.5)
-        for line in code.expandtabs(4).split("\n"):
-            for chunk in [line[at:at + fits] for at in range(0, len(line), fits)] or [""]:
-                if pdf.get_y() + height > pdf.page_break_trigger:
-                    pdf.add_page()
-                top = pdf.get_y()
-                pdf.set_text_color(*TEXT_COLOR)
-                pdf.text(left, top + height * 0.72, safe(chunk, pdf))
-                pdf.set_y(top + height)
+        chunks = [line[at:at + fits] for line in code.expandtabs(4).split("\n")
+                  for at in range(0, max(len(line), 1), fits)]
+        breaks = page_breaks(pdf, [height] * len(chunks))
+        for row, chunk in enumerate(chunks):
+            if row in breaks:
+                pdf.add_page()
+            top = pdf.get_y()
+            pdf.set_text_color(*TEXT_COLOR)
+            pdf.text(left, top + height * 0.72, safe(chunk, pdf))
+            pdf.set_y(top + height)
         pdf.ln(2.5)
 
     def quote_inside(self, block: Block, strong: str) -> None:
@@ -305,9 +342,11 @@ class FormulaWriter:
                 mark = words.pieces(marker(number), color=ACCENT if bullet else color)
             room = words.width(mark) + (pdf.get_string_width(" ") if mark else 0)
             pieces = words.pieces(text, "I" if italic else "", color)
-            for row, line in enumerate(words.wrap(pieces, pdf.epw - indent - room)):
-                height = words.line_height(line)
-                if pdf.get_y() + height > pdf.page_break_trigger:
+            wrapped = words.wrap(pieces, pdf.epw - indent - room)
+            heights = [words.line_height(line) for line in wrapped]
+            breaks = page_breaks(pdf, heights)
+            for row, (line, height) in enumerate(zip(wrapped, heights, strict=True)):
+                if row in breaks:
                     pdf.add_page()
                 top = pdf.get_y()
                 if row == 0 and mark:
@@ -570,29 +609,44 @@ class TableWriter:
         left = pdf.l_margin + self.indent
         right = left + sum(widths) + self.GAP * (len(widths) - 1) + 2 * self.EDGE
         pdf.ln(LINE * 0.3)
-        for number, row in enumerate(rows):
-            cells = [words.wrap(cell, width) for cell, width in zip(row, widths, strict=True)]
-            above = max(words.above(lines[0]) for lines in cells)   # the first lines share a baseline
-            height = max(above - words.above(lines[0]) + sum(words.line_height(line) for line in lines)
-                         for lines in cells) + 2 * self.PAD
-            top = pdf.get_y()
-            if top + height > pdf.page_break_trigger:      # no room left on this page
-                pdf.add_page()
-                top = pdf.get_y()
-            if number == 0:                                # the header row is shaded
-                pdf.set_fill_color(*CODE_BACKGROUND)
-                pdf.rect(left, top, right - left, height, style="F")
-            x = left + self.EDGE
-            for lines, width, align in zip(cells, widths, block.align, strict=True):
-                self.draw_cell(lines, x, top + self.PAD + above - words.above(lines[0]), width, align)
-                x += width + self.GAP
-            pdf.set_draw_color(*RULE_COLOR)                # a light line under every row
-            pdf.line(left, top + height, right, top + height)
-            pdf.set_draw_color(0)
-            pdf.set_y(top + height)
+        laid_out = [[words.wrap(cell, width) for cell, width in zip(row, widths, strict=True)]
+                    for row in rows]
+        heights = [self.height(cells) for cells in laid_out]
+        first = heights[0] + (heights[1] if len(heights) > 1 else 0)
+        if pdf.get_y() + first > pdf.page_break_trigger and not at_page_top(pdf):
+            pdf.add_page()                                 # not its header alone at a page's bottom
+        for number, (cells, height) in enumerate(zip(laid_out, heights, strict=True)):
+            if pdf.get_y() + height > pdf.page_break_trigger:   # no room left on this page:
+                pdf.add_page()                             # the rest goes on the next, under
+                self.row(laid_out[0], heights[0], widths, block.align, left, right, header=True)
+            self.row(cells, height, widths, block.align, left, right, header=number == 0)
         pdf.set_font(fonts(pdf).text, size=SIZE)
         pdf.set_text_color(*TEXT_COLOR)
         pdf.ln(LINE * 0.6)
+
+    def height(self, cells: list[list[list[Piece]]]) -> float:
+        """A row is as tall as its tallest cell."""
+        words = self.words
+        above = max(words.above(lines[0]) for lines in cells)   # the first lines share a baseline
+        return max(above - words.above(lines[0]) + sum(words.line_height(line) for line in lines)
+                   for lines in cells) + 2 * self.PAD
+
+    def row(self, cells: list[list[list[Piece]]], height: float, widths: list[float], align: list[str],
+            left: float, right: float, header: bool) -> None:
+        pdf, words = self.pdf, self.words
+        top = pdf.get_y()
+        if header:                                         # the header row is shaded
+            pdf.set_fill_color(*CODE_BACKGROUND)
+            pdf.rect(left, top, right - left, height, style="F")
+        above = max(words.above(lines[0]) for lines in cells)
+        x = left + self.EDGE
+        for lines, width, side in zip(cells, widths, align, strict=True):
+            self.draw_cell(lines, x, top + self.PAD + above - words.above(lines[0]), width, side)
+            x += width + self.GAP
+        pdf.set_draw_color(*RULE_COLOR)                    # a light line under every row
+        pdf.line(left, top + height, right, top + height)
+        pdf.set_draw_color(0)
+        pdf.set_y(top + height)
 
     def draw_cell(self, lines: list[list[Piece]], left: float, top: float, width: float, align: str) -> None:
         for line in lines:
@@ -600,6 +654,75 @@ class TableWriter:
             x = left + {"right": width - used, "center": (width - used) / 2}.get(align, 0)
             self.words.draw_line(line, x, top)
             top += self.words.line_height(line)
+
+
+def at_page_top(pdf: FPDF) -> bool:
+    return pdf.get_y() <= pdf.t_margin + 0.01
+
+
+def page_breaks(pdf: FPDF, heights: list[float]) -> set[int]:
+    """Where a block of lines (their heights, in mm) must go on to a new page: the
+    lines that start one. Like a word processor, it never leaves the first line alone
+    at the bottom of a page (an "orphan"), or the last line alone at the top of the
+    next (a "widow"): a line moves over with it."""
+    breaks: set[int] = set()
+    y, row = pdf.get_y(), 0
+    while row < len(heights):
+        fits, bottom = 0, y
+        while row + fits < len(heights) and bottom + heights[row + fits] <= pdf.page_break_trigger:
+            bottom += heights[row + fits]
+            fits += 1
+        if row + fits == len(heights):                     # the rest fits
+            break
+        take = fits
+        if len(heights) - row - take == 1 and take >= 2:
+            take -= 1                                      # a widow: one more line goes over
+        if row == 0 and take == 1:
+            take = 0                                       # an orphan: the first line goes over
+        if take == 0 and y <= pdf.t_margin + 0.01:
+            take = max(fits, 1)                            # a whole page can't help: cut it here
+        row += take
+        breaks.add(row)
+        y = pdf.t_margin
+    return breaks
+
+
+# A header and a footer go in the page's margins, in small grey letters, with a thin line.
+TOP_WITH_HEADER = 21.0                                     # mm above the text, with a header
+HEADER_SIZE = 8.5                                          # points
+
+
+def headers_and_footers(pdf: FPDF, header: str, footer: str, values: dict[str, str]) -> None:
+    """Write the header and footer on every page, once the pages are all there, so
+    {pages} is known. Each is "left | centre | right"; {page}, {pages}, {title},
+    {date}, and any other setting of the note, are filled in."""
+    if not header and not footer:
+        return
+    pdf.set_auto_page_break(False)                         # writing in the margins is fine here
+    pages = pdf.pages_count
+    for page in range(1, pages + 1):
+        pdf.page = page
+        pdf.font_family = ""                               # fpdf2 thinks the font is set: it is on
+        pdf.set_font(fonts(pdf).text, "", HEADER_SIZE)     # the last page, not this one
+        pdf.set_line_width(0.2)
+        filled = {**values, "page": str(page), "pages": str(pages)}
+        pdf.set_draw_color(*RULE_COLOR)
+        pdf.set_text_color(*MUTED)
+        if header:
+            margin_line(pdf, fill_in(header, filled), 9)
+            pdf.line(pdf.l_margin, 15.5, pdf.w - pdf.r_margin, 15.5)
+        if footer:
+            pdf.line(pdf.l_margin, pdf.h - 15.5, pdf.w - pdf.r_margin, pdf.h - 15.5)
+            margin_line(pdf, fill_in(footer, filled), pdf.h - 14.5)
+    pdf.set_draw_color(0)
+    pdf.set_text_color(*TEXT_COLOR)
+
+
+def margin_line(pdf: FPDF, line: str, top: float) -> None:
+    for text, align in zip(three_parts(line), "LCR", strict=True):
+        if text:
+            pdf.set_xy(pdf.l_margin, top)
+            pdf.cell(pdf.epw, 5, safe(text, pdf), align=align)
 
 
 def rgb(color: str) -> tuple[int, int, int]:

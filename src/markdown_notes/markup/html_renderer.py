@@ -52,6 +52,8 @@ def block_html(block: Block) -> str:
         return f"<h{block.level}>{inline_html(block.text)}</h{block.level}>"
     if block.kind == "rule":
         return "<hr />"
+    if block.kind == "pagebreak":                         # printing starts a new page here
+        return '<div class="page-break"></div>'
     if block.kind == "code":
         code = escape(block.text, quote=False)
         if block.language == "mermaid":                   # a diagram: the page draws it (Mermaid)

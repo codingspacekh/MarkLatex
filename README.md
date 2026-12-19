@@ -122,6 +122,30 @@ and the PDF carries them inside it, so it looks the same on every computer. A le
 they don't have comes from DejaVu Sans, which matplotlib brings along. The web page
 loads the fonts from the internet, and uses the computer's own fonts without it.
 
+### Pages: header, footer and page breaks
+
+Settings at the very top of a note, between two --- lines, give its exports a title,
+a header and a footer:
+
+    ---
+    title: 9709 Cheat sheet
+    header: 9709 Mathematics | | {date}
+    footer: Formulas, tips and tricks | | Page {page} of {pages}
+    ---
+
+A | splits a line into its left, centre and right parts; a line without one is
+centred. {page}, {pages}, {title} and {date} are filled in, and so is any other
+setting you add (author: Dara, then {author}). The settings don't show in the
+preview, and aren't counted as words.
+
+`\newpage` on a line of its own starts a new page (`\pagebreak` works too).
+
+The PDF keeps lines together like a word processor: a paragraph never leaves its
+first line alone at the bottom of a page, or its last line alone at the top of the
+next; a heading always stays with the text under it; and a long table repeats its
+header row on each page. The web page asks the browser to do the same when it is
+printed; Chrome and Edge also print its header and footer.
+
 ## Comments
 
 `<!-- like this -->` is a note to yourself: it shows in the editor (in grey), but not in

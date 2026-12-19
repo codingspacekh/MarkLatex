@@ -8,12 +8,15 @@ put bold text inside a link. Day 56 compares it with the real markdown library.
 import re
 from dataclasses import dataclass, field
 
+from markdown_notes.markup.front_matter import split_front_matter
+
 # "# Title #" may end with closing marks, but only after a space: "# Learn C#" keeps its "#".
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
 RULE = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")          # ---  or  ***  or  ___
 BULLET = re.compile(r"^\s*[-*+]\s+(.*)$")
 NUMBERED = re.compile(r"^\s*\d+[.)]\s+(.*)$")
 FENCE = "```"
+PAGE_BREAK = re.compile(r"^[ \t]*\\(?:newpage|pagebreak|clearpage)[ \t]*$")   # \newpage: a new page
 # A formula on its own lines starts with one of these and ends with its partner.
 # equation* before equation, because "\begin{equation*}" also starts with "\begin{equation".
 MATH_FENCES = [("$$", "$$"), (r"\[", r"\]"), (r"\begin{equation*}", r"\end{equation*}"),
@@ -87,7 +90,7 @@ def starts_block(line: str) -> bool:
     """True if this line starts something new, so a paragraph must stop."""
     return bool(line.startswith((FENCE, ">"))
                 or line.strip().startswith(tuple(opening for opening, _ in MATH_FENCES))
-                or HEADING.match(line) or RULE.match(line)
+                or HEADING.match(line) or RULE.match(line) or PAGE_BREAK.match(line)
                 or BULLET.match(line) or NUMBERED.match(line))
 
 
@@ -197,7 +200,7 @@ def parse_quote(lines: list[str]) -> Block:
     if lines and (match := ALERT.match(lines[0].strip())):
         alert, title = match[1].lower(), match[2].strip() or match[1].capitalize()
         lines = lines[1:]
-    return Block("quote", text, blocks=parse("\n".join(lines)), alert=alert, title=title)
+    return Block("quote", text, blocks=parse_blocks("\n".join(lines)), alert=alert, title=title)
 
 
 def indent(line: str) -> int:
@@ -226,7 +229,7 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
                 inner.append(lines[i].expandtabs(4))
                 i += 1
             least = min(indent(line) for line in inner)
-            under = parse("\n".join(line[least:] for line in inner))
+            under = parse_blocks("\n".join(line[least:] for line in inner))
             if under and under[0].kind == "paragraph" and len(items) - 1 not in nested:
                 items[-1] += "\n" + under.pop(0).text         # more words for the item
             if under:
@@ -240,6 +243,11 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
 
 
 def parse(text: str) -> list[Block]:
+    """Split a note into blocks. The settings at its top (front_matter) are left out."""
+    return parse_blocks(split_front_matter(text)[1])
+
+
+def parse_blocks(text: str) -> list[Block]:
     """Split Markdown text into blocks."""
     lines = without_comments(text.replace("\r\n", "\n")).split("\n")
     blocks = []
@@ -267,6 +275,9 @@ def parse(text: str) -> list[Block]:
             i += 1
         elif RULE.match(line):
             blocks.append(Block("rule"))
+            i += 1
+        elif PAGE_BREAK.match(line):                       # the PDF starts a new page here
+            blocks.append(Block("pagebreak"))
             i += 1
         elif line.startswith(">"):
             quoted = []

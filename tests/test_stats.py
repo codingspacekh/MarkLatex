@@ -9,6 +9,9 @@ class StatsTest(unittest.TestCase):
         self.assertEqual(count_words("# Title\n\n- one **two** - three"), 4)
         self.assertEqual(count_words(""), 0)
 
+    def test_the_settings_at_the_top_are_not_words(self):
+        self.assertEqual(count_words("---\ntitle: A long title\n---\nTwo words"), 2)
+
     def test_reading_minutes(self):
         self.assertEqual(reading_minutes(0), 0)
         self.assertEqual(reading_minutes(50), 1)          # under a minute still says 1

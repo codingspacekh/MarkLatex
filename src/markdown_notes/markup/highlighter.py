@@ -5,7 +5,8 @@ and the editor view turns tags into colours. Each rule is a regular expression.
 """
 import re
 
-from markdown_notes.markup.parser import MATH, PAREN_MATH, TAG, WIKILINK
+from markdown_notes.markup.front_matter import FRONT_MATTER
+from markdown_notes.markup.parser import MATH, PAGE_BREAK, PAREN_MATH, TAG, WIKILINK
 
 M = re.MULTILINE
 
@@ -26,6 +27,8 @@ RULES = [
     ("math", re.compile(r"^[ \t]*(?:\$\$|\\\[|\\begin\{equation\*?\}).*?"
                         r"(?:\$\$|\\\]|\\end\{equation\*?\})[ \t]*$", M | re.DOTALL)),
     ("comment", re.compile(r"<!--.*?-->", re.DOTALL)),              # <!-- not shown -->
+    ("comment", FRONT_MATTER),                                      # the settings at the top
+    ("comment", re.compile(PAGE_BREAK.pattern, M)),                 # \newpage
     ("codeblock", re.compile(r"^```.*?^```[ \t]*$", M | re.DOTALL)),  # last, so it wins
 ]
 

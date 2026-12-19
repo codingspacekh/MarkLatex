@@ -5,6 +5,7 @@ from pathlib import Path
 
 from markdown_notes.exporters.base import Exporter
 from markdown_notes.markup.alerts import ALERT_COLORS, alert_colors
+from markdown_notes.markup.front_matter import PLACE, fill_in, split_front_matter, three_parts, today
 from markdown_notes.markup.html_renderer import to_html
 
 # Mermaid turns the text of each <pre class="mermaid"> into a drawing when the page opens.
@@ -69,6 +70,16 @@ PAGE = """<!DOCTYPE html>
   th {{ background: #f0f2f4; }}
   pre.mermaid {{ background: none; text-align: center; }}
   div.math {{ text-align: center; margin: 16px 0; overflow-x: auto; }}
+  .page-break {{ border-top: 1px dashed #d0d7de; margin: 24px 0; }}
+  /* Printing (or saving as PDF from the browser): pages like a word processor's. */
+  @media print {{
+    body {{ margin: 0 auto; }}
+    .page-break {{ break-after: page; border: none; margin: 0; }}
+    p, li {{ orphans: 2; widows: 2; }}
+    h1, h2, h3, h4, h5, h6 {{ break-after: avoid-page; }}
+    tr, img, pre, div.math, .markdown-alert-title {{ break-inside: avoid; }}
+  }}
+{PAGE_CSS}
 </style>
 </head>
 <body>
@@ -83,12 +94,16 @@ class HtmlExporter(Exporter):
     extension = ".html"
 
     def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
+        settings, text = split_front_matter(text)
+        title = settings.get("title", title)
         body = self.fix_image_paths(to_html(text), notes_folder, self.embed)
         scripts = MERMAID if 'class="mermaid"' in body else ""     # only pages with diagrams
         if 'class="math' in body:                                  # or with formulas
             scripts += KATEX
+        values = {"title": title, "date": today(), **settings}
+        margins = page_css(settings.get("header", ""), settings.get("footer", ""), values)
         page = PAGE.format(title=escape(title), body=body, scripts=scripts, ALERT_CSS=ALERT_CSS,
-                           FONT_LINKS=FONT_LINKS)
+                           FONT_LINKS=FONT_LINKS, PAGE_CSS=margins)
         Path(path).write_text(page, encoding="utf-8")
 
     @staticmethod
@@ -101,3 +116,34 @@ class HtmlExporter(Exporter):
             return None                                  # missing: show the alt text instead
         kind = mimetypes.guess_type(image_path.name)[0] or "image/png"
         return f"data:{kind};base64,{base64.b64encode(data).decode('ascii')}"
+
+
+def page_css(header: str, footer: str, values: dict[str, str]) -> str:
+    """The header and footer of printed pages, in CSS's page margins. Browsers count
+    the pages themselves: {page} becomes counter(page). Chrome and Edge show them."""
+    look = 'font: 9pt "Source Sans 3", system-ui, sans-serif; color: #57606a;'
+    boxes = []
+    for line, edge in ((header, "top"), (footer, "bottom")):
+        for text, side in zip(three_parts(line), ("left", "center", "right"), strict=True):
+            if text:
+                boxes.append(f"    @{edge}-{side} {{ content: {css_content(text, values)}; {look} }}")
+    if not boxes:
+        return ""
+    return "  @page {\n    margin: 22mm 18mm;\n" + "\n".join(boxes) + "\n  }"
+
+
+def css_content(text: str, values: dict[str, str]) -> str:
+    """ "Page {page} of {pages}" -> "Page " counter(page) " of " counter(pages)"""
+    text = fill_in(text, {name: value for name, value in values.items() if name not in ("page", "pages")})
+    parts, at = [], 0
+    for found in PLACE.finditer(text):
+        if found[1].lower() in ("page", "pages"):
+            parts.append(css_string(text[at:found.start()]))
+            parts.append(f"counter({found[1].lower()})")
+            at = found.end()
+    parts.append(css_string(text[at:]))
+    return " ".join(part for part in parts if part != '""') or '""'
+
+
+def css_string(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ") + '"'
