@@ -233,3 +233,13 @@ class KeepTogetherTest(unittest.TestCase):
                 heading = next(page.number for page in document if "Heading" in page.get_text())
                 words = next(page.number for page in document if "fill a line" in page.get_text())
                 self.assertEqual(heading, words)
+
+    def test_two_headings_stay_with_their_formula(self):
+        for filler in range(20, 32):
+            with self.subTest(filler=filler):
+                document = self.pages("\n\n".join(["A line of words."] * filler)
+                                      + "\n\n### Formulas\n\n#### Capacitors\n\n$$C = \\frac{Q}{U}$$\n")
+                big = next(page.number for page in document if "Formulas" in page.get_text())
+                small = next(page.number for page in document if "Capacitors" in page.get_text())
+                self.assertEqual(big, small)
+                self.assertEqual(small, next(page.number for page in document if page.get_images()))

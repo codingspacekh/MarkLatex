@@ -15,8 +15,11 @@ from markdown_notes.markup.alerts import (
     badge_colors,
     band_colors,
 )
+from markdown_notes.markup.khmer import FONT_FAMILY as KHMER_FONT
+from markdown_notes.markup.khmer import has_khmer
 from markdown_notes.markup.rich_text import Run, Table
 from markdown_notes.markup.table_layout import lay_out
+from markdown_notes.views.fonts import add_app_fonts
 from markdown_notes.views.theme import MONO, PREVIEW
 
 EMPTY_MESSAGE = "The preview shows up here."
@@ -42,6 +45,8 @@ class Preview(ctk.CTkFrame):
         self.line_width, self.equations = 600, 0   # for numbered equations (show_runs)
         self.size = 15                       # text size in pixels
         self.family = ""                     # font family; "" means the system's font
+        self.khmer = False                   # True while the note has Khmer in it: then its font
+                                             # is Kantumruy Pro, which has Khmer letters
         self.runs = None                     # what is shown now
         self.width = 0                       # how wide the text was last time
         self.job = None                      # a waiting lay_out_again()
@@ -69,6 +74,8 @@ class Preview(ctk.CTkFrame):
         self.redraw()                        # wider letters need wider columns, bigger formulas
 
     def font_family(self):
+        if self.khmer and add_app_fonts():
+            return KHMER_FONT
         return self.family or tkfont.nametofont("TkDefaultFont").actual("family")
 
     def make_tags(self):
@@ -182,6 +189,10 @@ class Preview(ctk.CTkFrame):
     def show_runs(self, runs):
         """runs come from markup/rich_text.py: Runs, and Tables still to be laid out."""
         self.runs = runs                         # kept, to lay the tables out again later
+        khmer = any(has_khmer(run.text) for run in all_runs(runs))
+        if khmer != self.khmer:                  # a note in Khmer, or no longer: its font changes
+            self.khmer = khmer
+            self.make_tags()
         top = self.text.yview()[0]               # keep the scroll position while typing
         self.text.configure(state="normal")
         self.text.delete("1.0", "end")
@@ -391,3 +402,12 @@ class Preview(ctk.CTkFrame):
             if name in self.targets:
                 self.presenter.link_clicked(self.targets[name])
                 return
+
+
+def all_runs(runs):
+    """Every Run, the ones in the tables' cells too."""
+    for run in runs:
+        if isinstance(run, Table):
+            yield from (piece for row in run.rows for cell in row for piece in cell)
+        else:
+            yield run

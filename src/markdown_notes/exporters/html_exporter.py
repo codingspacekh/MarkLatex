@@ -14,6 +14,7 @@ from markdown_notes.markup.alerts import (
 )
 from markdown_notes.markup.front_matter import PLACE, fill_in, split_front_matter, three_parts, today
 from markdown_notes.markup.html_renderer import to_html
+from markdown_notes.markup.khmer import has_khmer
 
 # Mermaid turns the text of each <pre class="mermaid"> into a drawing when the page opens.
 # It comes from the internet, so without a connection the diagram's text is shown instead.
@@ -61,10 +62,11 @@ BADGE_CSS = "\n".join(
 FONT_LINKS = "\n".join(
     f'<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/{name}@5/{style}.css">'
     for name, style in [("source-sans-3", "400"), ("source-sans-3", "400-italic"), ("source-sans-3", "700"),
-                        ("source-sans-3", "700-italic"), ("sora", "700"), ("source-code-pro", "400")])
+                        ("source-sans-3", "700-italic"), ("sora", "700"), ("source-code-pro", "400"),
+                        ("kantumruy-pro", "400"), ("kantumruy-pro", "700")])   # (only Khmer pages load it)
 
 PAGE = """<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <title>{title}</title>
@@ -73,6 +75,10 @@ PAGE = """<!DOCTYPE html>
   body {{ font-family: "Source Sans 3", system-ui, sans-serif; font-size: 17px; max-width: 760px;
          margin: 40px auto; padding: 0 16px; line-height: 1.6; color: #1f2328; }}
   h1, h2, h3, h4 {{ font-family: Sora, system-ui, sans-serif; font-weight: 700; line-height: 1.25; }}
+  /* a note in Khmer: Kantumruy Pro, for its Latin letters too, so they match */
+  :lang(km) body, :lang(km) h1, :lang(km) h2, :lang(km) h3, :lang(km) h4 {{
+    font-family: "Kantumruy Pro", system-ui, sans-serif; }}
+  :lang(km) .math .text {{ font-family: KaTeX_Main, "Kantumruy Pro", serif; }}   /* Khmer in a formula */
   h1, h2 {{ padding-bottom: 0.25em; border-bottom: 1px solid #d0d7de; }}
   hr {{ border: none; border-top: 1px solid #d0d7de; margin: 24px 0; }}
   code, pre {{ font-family: "Source Code Pro", Consolas, Menlo, monospace; font-size: 0.9em;
@@ -135,7 +141,8 @@ class HtmlExporter(Exporter):
         values = {"title": title, "date": today(), **settings}
         margins = page_css(settings.get("header", ""), settings.get("footer", ""), values)
         margins += print_layout(settings)
-        page = PAGE.format(title=escape(title), body=body, scripts=scripts, ALERT_CSS=ALERT_CSS,
+        lang = "km" if has_khmer(text) else "en"                  # Khmer: its own font
+        page = PAGE.format(title=escape(title), lang=lang, body=body, scripts=scripts, ALERT_CSS=ALERT_CSS,
                            BADGE_CSS=BADGE_CSS, FONT_LINKS=FONT_LINKS, PAGE_CSS=margins)
         Path(path).write_text(page, encoding="utf-8")
 

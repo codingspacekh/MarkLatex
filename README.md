@@ -228,6 +228,21 @@ other Markdown tools show them as plain words.
 | `::: grid` … `:::` | the list inside laid out in equal columns, as many as fit, like a test's answers A to E |
 | `::: grid 2` | the same, in 2 columns |
 
+## Notes in Khmer
+
+A note with Khmer in it is written in **Kantumruy Pro** (it comes with the app, in
+assets/fonts), in the preview, the web page, the PDF and the drawings: its Khmer and
+its Latin letters, so they match. Other notes keep their fonts.
+
+Khmer letters change shape and place with the letters around them: ្ puts the next
+consonant under, and េ goes before its consonant. The preview and the web page do
+this themselves; the PDF needs the `uharfbuzz` library (installed with the app).
+
+Khmer writes no spaces between words, so a line may break between two syllables
+(never inside one). To break only between words, put a zero-width space between them
+(U+200B): a line breaks there. A Khmer word inside a formula, like `$I_{\text{ចូល}}$`,
+can't be drawn yet: write it outside the formula.
+
 ## Web page and PDF
 
 The HTML and PDF buttons save the note to share or print. Both use the same fonts:

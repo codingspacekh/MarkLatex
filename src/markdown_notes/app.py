@@ -16,6 +16,7 @@ from markdown_notes.presenters.notes_presenter import NotesPresenter
 from markdown_notes.presenters.preview_presenter import PreviewPresenter
 from markdown_notes.presenters.search_presenter import SearchPresenter
 from markdown_notes.presenters.settings_presenter import SettingsPresenter
+from markdown_notes.views.fonts import add_app_fonts
 from markdown_notes.views.main_window import MainWindow
 
 
@@ -32,6 +33,7 @@ def build():
     history = VersionHistory(store)
     workspace = Workspace()
 
+    add_app_fonts()                                      # Kantumruy Pro, for notes in Khmer
     window = MainWindow()
     editor = EditorPresenter(workspace, store, history, settings,
                              window.tabs, window.editor, window)

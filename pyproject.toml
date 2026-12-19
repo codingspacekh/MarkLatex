@@ -15,6 +15,7 @@ dependencies = [
     "customtkinter>=5.2,<7",  # <7: a new major version may change what the views rely on
     "pillow",                # shows pictures in the preview
     "fpdf2",                 # export to PDF
+    "uharfbuzz",             # lets fpdf2 "shape" Khmer: put its letters in the right places
     "matplotlib>=3.8",       # draws $formulas$ for the preview and the PDF
 ]
 

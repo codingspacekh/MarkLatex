@@ -5,13 +5,14 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from fpdf import FPDF
+from fpdf import FPDF, FPDFException
 
 from markdown_notes.exporters.base import Exporter
 from markdown_notes.markup import formula, plot
 from markdown_notes.markup.alerts import alert_colors, badge_colors, band_colors
 from markdown_notes.markup.front_matter import fill_in, split_front_matter, three_parts, today
 from markdown_notes.markup.html_renderer import block_html
+from markdown_notes.markup.khmer import ZERO_WIDTH_SPACE, has_khmer, syllables
 from markdown_notes.markup.parser import Block, Span, parse, parse_inline
 from markdown_notes.markup.table_layout import column_widths, grid_rows, grid_widths
 
@@ -50,27 +51,43 @@ FONT_FILES = {                  # (family, style) -> file
     ("SourceCodePro", ""): "SourceCodePro-Regular.ttf",
 }
 HEADING_FILE = "Sora-Bold.ttf"
+# A note in Khmer is written in Kantumruy Pro: its text, and its headings (in bold).
+KHMER_FILES = {"": "KantumruyPro-Regular.ttf", "I": "KantumruyPro-Italic.ttf",
+               "B": "KantumruyPro-Bold.ttf", "BI": "KantumruyPro-BoldItalic.ttf"}
 BUNDLED = Fonts("SourceSans3", "Sora", "SourceCodePro", unicode=True, math_scale=1.12)
+KHMER_FONTS = Fonts("KantumruyPro", "KantumruyProHeading", "SourceCodePro", unicode=True, math_scale=1.12)
 BUILT_IN = Fonts("Helvetica", "Helvetica", "Courier", unicode=False, math_scale=1.2)
 
 
-def load_fonts(pdf: FPDF) -> Fonts:
+def load_fonts(pdf: FPDF, khmer: bool = False) -> Fonts:
     """Put the app's fonts into the PDF. If a file is missing or broken, the PDF uses
-    its built-in fonts instead, which every PDF reader has."""
+    its built-in fonts instead, which every PDF reader has. A note in Khmer (khmer)
+    gets Kantumruy Pro, and "text shaping": in Khmer a letter's shape and place
+    depend on the letters around it (្ puts the next consonant under, េ goes before
+    its consonant), which fpdf2 works out with the HarfBuzz library (uharfbuzz)."""
+    chosen = BUNDLED
     try:
         for (family, style), file in FONT_FILES.items():
             pdf.add_font(family, style, FONT_FOLDER / file)
         for style in ("", "B", "I", "BI"):              # a heading is always bold
             pdf.add_font("Sora", style, FONT_FOLDER / HEADING_FILE)
+        if khmer:
+            for style, file in KHMER_FILES.items():
+                pdf.add_font("KantumruyPro", style, FONT_FOLDER / file)
+                pdf.add_font("KantumruyProHeading", style, FONT_FOLDER / KHMER_FILES["B"])
+            chosen = KHMER_FONTS
+            pdf.set_text_shaping(True)
     except (OSError, ValueError):
         return BUILT_IN
+    except FPDFException:                                # no uharfbuzz: the letters, unshaped
+        pass
     try:                                                 # for letters our fonts don't have, like ∈
         import matplotlib
         dejavu = Path(matplotlib.get_data_path()) / "fonts" / "ttf" / "DejaVuSans.ttf"
         pdf.add_font("DejaVuSans", "", dejavu)
     except (ImportError, OSError, ValueError):
-        return BUNDLED
-    return dataclasses.replace(BUNDLED, fallback="DejaVuSans")
+        return chosen
+    return dataclasses.replace(chosen, fallback="DejaVuSans")
 
 
 def fonts(pdf: FPDF) -> Fonts:
@@ -89,7 +106,7 @@ class PdfExporter(Exporter):
         settings, body = split_front_matter(text)
         title = settings.get("title", title)
         pdf = NotesPDF(*layout(settings))
-        pdf.typefaces = load_fonts(pdf)
+        pdf.typefaces = load_fonts(pdf, khmer=has_khmer(body))
         pdf.set_title(title)
         if settings.get("header"):                          # room for it above the text
             pdf.set_top_margin(TOP_WITH_HEADER)
@@ -267,6 +284,9 @@ class FormulaWriter:
             self.line = self.size / pdf.k * 1.25           # the font's height and a little more
             heading = self.line * (1 + len(block.text) // 70) + space
             under = self.least(following)
+            if following is not None and following.kind == "heading":   # ### then ####: the
+                size, gap = HEADINGS[following.level]                    # second one keeps with
+                under = gap + size / pdf.k * 1.25 + self.least(then)     # its block, so both do
             if following is not None and following.kind == "paragraph" and self.drawing_after(then):
                 together = sum(self.line_heights(following.text)) + self.least(then)
                 if together < pdf.page_break_trigger - pdf.t_margin - heading:   # a question, then
@@ -510,7 +530,7 @@ class FormulaWriter:
         pdf.set_text_color(*self.color)
 
     def display(self, latex: str, number: str = "") -> None:
-        """A formula on its own line, in the middle of the page, and its equation
+        """A formula on its own line, in the middle of the column, and its equation
         number, if it has one, at the right side: (1)."""
         pdf = self.pdf
         drawn = formula.draw(latex, SIZE * fonts(pdf).math_scale * 1.12, "#%02x%02x%02x" % TEXT_COLOR,
@@ -523,10 +543,14 @@ class FormulaWriter:
             height = pdf.get_y() - top
         else:
             width, height = drawn.width / DPI * MM, drawn.height / DPI * MM
+            room = pdf.epw - self.indent
+            if width > room:                               # wider than the column: smaller
+                width, height = room, height * room / width
             if top + height > pdf.page_break_trigger:      # no room left on this page
                 next_area(pdf)
                 top = pdf.get_y()
-            pdf.image(io.BytesIO(drawn.png), x="C", y=top, w=width, h=height)
+            left = pdf.l_margin + self.indent + max(0, pdf.epw - self.indent - width) / 2   # the middle of
+            pdf.image(io.BytesIO(drawn.png), x=left, y=top, w=width, h=height)               # the column
             pdf.set_y(top + height)
         if number:
             below = pdf.get_y()
@@ -684,12 +708,22 @@ class Piece:
     link: str = ""
     lead: float = 0                                       # mm before its letters (code's badge)
     fill: tuple[int, int, int] | None = None              # the box behind it: `code`, [EASY]{.green}
+    soft: bool = False                                    # a line may break after it, with no space
+                                                          # there: between two Khmer syllables
 
 
 WORD = re.compile(r"\S+\s*|\s+")                          # a word with the spaces after it
 CODE_PAD = 0.8                                            # mm of badge on each side of `code`
 CODE_SCALE = 0.88                                         # code letters are big: a little smaller
 BADGE_PAD = 1.2                                           # mm of colour on each side of a badge
+
+
+def joins(piece: Piece, after: Piece) -> bool:
+    """True if the next piece is more of the same word, cut only where a line may
+    break (Khmer syllables): it is drawn together with this one."""
+    return (piece.soft and not piece.space and not piece.png and not after.png and not after.lead
+            and (piece.style, piece.color, piece.link, piece.fill) == (after.style, after.color,
+                                                                        after.link, after.fill))
 
 
 class Words:
@@ -731,10 +765,14 @@ class Words:
                     if found:
                         found[-1].space += space
                     continue
-                for part, part_style in self.by_font(bare, kind):
-                    self.font(part_style)
-                    found.append(Piece(pdf.get_string_width(part), 0, 0.75 * self.em, 0.25 * self.em,
-                                       part, part_style, b"", LINK_BLUE if link else color, link))
+                for syllable in syllables(bare) if has_khmer(bare) else [bare]:   # Khmer: where
+                    syllable = syllable.replace(ZERO_WIDTH_SPACE, "")             # a line may break
+                    for part, part_style in self.by_font(syllable, kind):
+                        self.font(part_style)
+                        found.append(Piece(pdf.get_string_width(part), 0, 0.75 * self.em, 0.25 * self.em,
+                                           part, part_style, b"", LINK_BLUE if link else color, link))
+                    found[-1].soft = True
+                found[-1].soft = False
                 found[-1].space = space
                 self.font(kind)
             if span.kind in ("code", "badge") and len(found) > first:   # a box behind it
@@ -787,7 +825,7 @@ class Words:
         words: list[list[Piece]] = [[]]                   # pieces with no space between them
         for piece in pieces:
             words[-1].append(piece)
-            if piece.space:
+            if piece.space or piece.soft:                  # (or between two Khmer syllables)
                 words.append([])
         lines: list[list[Piece]] = [[]]
         used = 0.0
@@ -827,13 +865,29 @@ class Words:
             if piece.png:
                 pdf.image(io.BytesIO(piece.png), x=x, y=baseline - piece.above, w=piece.width,
                           h=piece.above + piece.below)
-            else:
+            elif not (number and joins(line[number - 1], piece)):   # drawn with the piece before
                 self.font(piece.style)
                 pdf.set_text_color(*piece.color)
-                pdf.text(x + piece.lead, baseline, piece.text)
-                if piece.link:
-                    pdf.link(x, baseline - piece.above, piece.width, piece.above + piece.below, piece.link)
+                text, last = piece.text, number
+                while last + 1 < len(line) and joins(line[last], line[last + 1]):   # a word's
+                    last += 1                              # syllables, drawn as one
+                    text += line[last].text
+                self.put(text, x + piece.lead, baseline)
+            if piece.link:
+                pdf.link(x, baseline - piece.above, piece.width, piece.above + piece.below, piece.link)
             x += piece.width + piece.space
+
+    def put(self, text: str, x: float, baseline: float) -> None:
+        """Write the text with its baseline at (x, baseline). fpdf2's text() can't shape
+        Khmer; its cell() can, so a PDF with shaping on writes with cell() instead."""
+        pdf = self.pdf
+        if not pdf.text_shaping:
+            pdf.text(x, baseline, text)
+            return
+        margin, pdf.c_margin = pdf.c_margin, 0
+        pdf.set_xy(x, baseline - 0.3 * pdf.font_size)     # cell() puts the baseline 0.3 em down
+        pdf.cell(text=text, h=0)
+        pdf.c_margin = margin
 
     def badge(self, line: list[Piece], x: float, baseline: float) -> None:
         """A pale rounded box behind `code` or a badge, as far as it goes on this line."""

@@ -31,6 +31,7 @@ from pathlib import Path
 from PIL import Image, PngImagePlugin
 
 from markdown_notes.markup import formula
+from markdown_notes.markup.khmer import FONT_FAMILY as KHMER_FONT
 
 # ---------------------------------------------------------------- formulas for curves
 
@@ -666,10 +667,11 @@ class Drawing:
 
 
 FONT_FOLDER = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-FONT_FILES = ["SourceSans3-Regular.ttf", "SourceSans3-It.ttf", "SourceSans3-Bold.ttf"]
+FONT_FILES = ["SourceSans3-Regular.ttf", "SourceSans3-It.ttf", "SourceSans3-Bold.ttf",
+              "KantumruyPro-Regular.ttf", "KantumruyPro-Bold.ttf"]       # (for Khmer words)
 TEXT_SIZE = 9.0                                            # points
 WIDTH = 5.0                                                # inches: a graph's width
-DRAWING_VERSION = 3       # change it when drawings change: old ones in the cache are then not used
+DRAWING_VERSION = 4       # change it when drawings change: old ones in the cache are then not used
 TALLEST = 2.6                                              # inches: a drawing narrows to stay below it
 
 
@@ -750,7 +752,9 @@ def render(panels: list[Panel], dpi: int, colours: Colours, kind: str) -> bytes:
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
 
-    settings = {"font.family": [text_font(), "DejaVu Sans"],    # DejaVu has ∝, ≈ ... too
+    # Letters the first font hasn't got come from the next: Khmer from Kantumruy Pro
+    # (matplotlib shapes it, with its libraqm), ∝, ≈ ... from DejaVu.
+    settings = {"font.family": [text_font(), KHMER_FONT, "DejaVu Sans"],
                 "font.size": TEXT_SIZE, "mathtext.fontset": "cm", "text.color": colours.ink,
                 "svg.fonttype": "path", "svg.hashsalt": "plot"}
     with rc_context(settings), warnings.catch_warnings():
