@@ -424,7 +424,7 @@ def render(panels: list[Panel], dpi: int, colours: Colours, kind: str) -> bytes:
         width = WIDTH if len(panels) == 1 else min(6.5, 2.4 * len(panels))
         if len(panels) == 1 and not is_graph(panels[0]):   # a tall drawing gets narrower instead
             left, right, bottom, top = bounds(panels[0].items)
-            width = min(WIDTH, max(2.0, TALLEST * (right - left) / max(top - bottom, 1e-9)))
+            width = min(WIDTH, max(0.8, TALLEST * (right - left) / max(top - bottom, 1e-9)))
         each = width / len(panels)
         figure = Figure(figsize=(width, max(panel_height(panel, each, len(panels)) for panel in panels)))
         FigureCanvasAgg(figure)
@@ -444,7 +444,8 @@ def panel_height(panel: Panel, width: float, panels: int) -> float:
     if is_graph(panel):
         return width * (0.5 if panels == 1 else 0.8)
     left, right, bottom, top = bounds(panel.items)
-    return min(max(width * (top - bottom) / max(right - left, 1e-9), width * 0.2), width * 0.9)
+    tallest = TALLEST if panels == 1 else width * 0.9          # a tall drawing on its own keeps its shape
+    return min(max(width * (top - bottom) / max(right - left, 1e-9), width * 0.2), tallest)
 
 
 def bounds(items: list[Item]) -> tuple[float, float, float, float]:
@@ -720,6 +721,8 @@ class Painter:
         from matplotlib.patches import Arc
         corner, a, b = item.points
         turns = sorted(math.degrees(math.atan2(p[1] - corner[1], p[0] - corner[0])) for p in (a, b))
+        if turns[1] - turns[0] > 180:                      # the small way round, not the reflex angle
+            turns = [turns[1], turns[0] + 360]
         size = 0.18 * min(math.dist(corner, a), math.dist(corner, b))
         color = self.colour(item)
         self.axes.add_patch(Arc(corner, 2 * size, 2 * size, theta1=turns[0], theta2=turns[1], color=color,

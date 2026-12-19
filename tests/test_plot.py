@@ -110,6 +110,11 @@ class DrawTest(unittest.TestCase):
         self.assertIsNone(plot.draw("hello"))
         self.assertIsNone(plot.draw(""))
 
+    def test_a_tall_drawing_keeps_its_shape(self):
+        drawn = plot.draw("rect: (0, 0) (1, 3)", dpi=100)
+        self.assertAlmostEqual(drawn.height / drawn.width, 3, delta=0.4)
+        self.assertLessEqual(drawn.height, plot.TALLEST * 100 + 10)
+
     def test_svg_for_web_pages(self):
         self.assertIn("<svg", plot.svg_data(GRAPH))
 
@@ -135,6 +140,25 @@ legend: top right"""
         drawn = plot.draw(everything)
         self.assertIsNotNone(drawn)
         self.assertEqual(drawn.problems, [])
+
+
+class AngleTest(unittest.TestCase):
+
+    def arc(self, source: str):  # type: ignore[no-untyped-def]
+        from matplotlib.figure import Figure
+        from matplotlib.patches import Arc
+        panels, _ = plot.read(source)
+        axes = Figure().subplots()
+        plot.Painter(axes, panels[0], plot.Colours(False, "#ffffff")).paint()
+        return next(patch for patch in axes.patches if isinstance(patch, Arc))
+
+    def test_the_small_angle(self):
+        arc = self.arc("angle: (0, 0) from (1, 0) to (0, 1)")
+        self.assertAlmostEqual(arc.theta2 - arc.theta1, 90)
+
+    def test_the_small_angle_across_the_left(self):          # directions near 180° and -180°
+        arc = self.arc("angle: (0, 0) from (-1, 0.1) to (-1, -0.3)")
+        self.assertAlmostEqual(arc.theta2 - arc.theta1, 22.4, delta=0.5)
 
 
 class PlacesTest(unittest.TestCase):
