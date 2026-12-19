@@ -1,16 +1,15 @@
-import re
 import tkinter as tk
 from tkinter import font as tkfont
 
 import customtkinter as ctk
 
+from markdown_notes.assets import KHMER as KHMER_FONT
 from markdown_notes.markup import completion
-from markdown_notes.markup.khmer import FONT_FAMILY as KHMER_FONT
+from markdown_notes.markup.khmer import KHMER_RUN
 from markdown_notes.views.fonts import add_app_fonts
 from markdown_notes.views.theme import MONO, MUTED, SELECTED, SYNTAX, TEXT
 
 EMPTY_MESSAGE = "Open a note from the list, or press + New."
-KHMER_RUN = re.compile(r"[\u1780-\u17ff\u19e0-\u19ff\u200b]+")   # Khmer letters and symbols
 LIST_KEYS = {"Up", "Down", "Return", "Tab", "Escape", "Shift_L", "Shift_R", "Control_L", "Control_R",
              "Meta_L", "Meta_R", "Alt_L", "Alt_R", "Left", "Right", "Home", "End", "Prior", "Next"}
 

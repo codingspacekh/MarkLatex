@@ -28,7 +28,7 @@ from typing import Any
 
 from PIL import Image, PngImagePlugin
 
-from markdown_notes.markup.khmer import KHMER
+from markdown_notes.markup.khmer import KHMER, KHMER_PHRASE
 
 # LaTeX that mathtext doesn't know, and what it does know that means the same.
 ALIASES = {
@@ -506,11 +506,9 @@ def quad(prop, dpi: int) -> float:  # type: ignore[no-untyped-def]
 
 # Khmer words in a formula, \text{គេបាន} or bare: mathtext can't draw Khmer (it has no
 # Khmer letters, and doesn't put Khmer's letters in their places). See khmer_ink.
-LETTER = r"[\u1780-\u17ff\u19e0-\u19ff]"
-KHMER_RUN = rf"{LETTER}(?:[\u1780-\u17ff\u19e0-\u19ff\u200b ]*{LETTER})?"     # words, with spaces between
 KHMER_WORDS = re.compile(
     r"\\(text|textrm|textbf|mathrm|mathbf|mathit|mathsf|mbox|operatorname)\{((?:[^{}\\]|\\.)*)\}"
-    rf"|(?P<bare>{KHMER_RUN})")
+    rf"|(?P<bare>{KHMER_PHRASE.pattern})")                # (Khmer words, with spaces between)
 SCALES = [0.7 ** level for level in range(6)]  # a script is 0.7 as big, a script's script 0.49 ...
 TAG, TAG_STEP = 0.0937, 0.0113          # the bars' widths, in em: no other bar is likely to be one
 STRUT = "("                             # an invisible ( makes room above and below a word
@@ -552,13 +550,14 @@ def khmer_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-unty
         from matplotlib.ft2font import FT2Font
     except ImportError:
         return None
-    from markdown_notes.markup.khmer import font_file
+    from markdown_notes.assets import KHMER as KHMER_FONT
+    from markdown_notes.assets import font_file
     size = prop.get_size_in_points()
     em = quad(prop, dpi)
     words: list[KhmerWords] = []
 
     def shaped(text: str, bold: bool, points: float):  # type: ignore[no-untyped-def]
-        font = FT2Font(str(font_file(bold)))
+        font = FT2Font(str(font_file(KHMER_FONT, "B" if bold else "")))
         font.set_size(points, dpi)
         font.set_text(text, 0)
         return font

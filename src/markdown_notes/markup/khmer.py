@@ -13,18 +13,17 @@ other signs. A break never goes between those, or the letters would fall apart.
 import gzip
 import re
 from functools import cache
-from pathlib import Path
 
-KHMER = re.compile(r"[\u1780-\u17ff\u19e0-\u19ff]")    # Khmer letters, and Khmer symbols
+from markdown_notes.assets import WORDS
+
+KHMER_LETTER = r"[\u1780-\u17ff\u19e0-\u19ff]"           # Khmer letters, and Khmer symbols
+KHMER = re.compile(KHMER_LETTER)
+KHMER_RUN = re.compile(r"[\u1780-\u17ff\u19e0-\u19ff\u200b]+")                 # Khmer, no spaces
+KHMER_PHRASE = re.compile(rf"{KHMER_LETTER}(?:[\u1780-\u17ff\u19e0-\u19ff\u200b ]*{KHMER_LETTER})?")
+#                                     ... and Khmer words with spaces between them, as one piece
 COENG = "\u17d2"                                        # ្ : the next consonant goes under
 KILLER = "\u17cb"                                       # ់ : the consonant ends a syllable
 ZERO_WIDTH_SPACE = "\u200b"
-FONT_FAMILY = "Kantumruy Pro"                           # our font for Khmer (assets/fonts)
-FONT_FOLDER = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-
-
-def font_file(bold: bool = False) -> Path:
-    return FONT_FOLDER / ("KantumruyPro-Bold.ttf" if bold else "KantumruyPro-Regular.ttf")
 
 
 def has_khmer(text: str) -> bool:
@@ -87,7 +86,7 @@ def syllables(word: str) -> list[str]:
     return [part for part in parts if part]
 
 
-WORD_LIST = Path(__file__).resolve().parent.parent / "assets" / "words" / "khmer-words.txt.gz"
+WORD_LIST = WORDS / "khmer-words.txt.gz"
 NOT_LETTERS = re.compile(r"^[^\u1780-\u17d3\u17dd]+|[^\u1780-\u17d3\u17dd]+$")   # ( ) ។ ៗ 1 2 ... at its ends
 
 

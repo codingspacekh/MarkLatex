@@ -12,6 +12,10 @@ The block is not part of the text: the preview and the exports leave it out.
 """
 import datetime
 import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from markdown_notes.markup.alerts import ALERT_COLORS, BADGE_COLORS
 
 # --- on the first line, then "name: value" lines (or blank ones), then --- again.
 FRONT_MATTER = re.compile(r"\A---[ \t]*\n((?:[ \t]*[\w-]+[ \t]*:.*\n|[ \t]*\n)*)---[ \t]*(?:\n|\Z)")
@@ -75,10 +79,7 @@ def has_header(settings: dict[str, str]) -> bool:
 def page_number(settings: dict[str, str], page: int) -> str:
     """How page number page (1 for the first) shows: page-start: 2 adds 1, and
     page-digits: khmer writes it ១ ២ ៣."""
-    try:
-        page += int(settings.get("page-start", "1")) - 1
-    except ValueError:
-        pass
+    page += (page_start(settings) or 1) - 1
     return khmer_digits(str(page)) if is_khmer_digits(settings) else str(page)
 
 
@@ -99,3 +100,106 @@ def margin_text(settings: dict[str, str], which: str, page: int, pages: int, val
         line = settings[f"first-{which}"]
     return fill_in(line, {**values, "page": page_number(settings, page),
                           "pages": page_number(settings, pages)})
+
+
+# ---------- every setting, and what each one means for the page
+
+COLOUR_NAMES = " ".join(BADGE_COLORS)
+RULES = ("line", "double", "thick", "none")
+
+
+@dataclass(frozen=True)
+class NoteSetting:
+    values: str = ""             # the words it can be, for suggestions ("" for any words)
+    help: str = ""               # a few words about it
+
+
+NOTE_SETTINGS = {
+    "title": NoteSetting(help="the web page's and PDF's title"),
+    "header": NoteSetting(help="left | centre | right"),
+    "footer": NoteSetting(help="{page} of {pages}"),
+    "first-header": NoteSetting(help="page 1's own"),
+    "first-footer": NoteSetting(help="page 1's own"),
+    "page-start": NoteSetting(help="the first page's number"),
+    "page-digits": NoteSetting("khmer", "page numbers in Khmer digits"),
+    "formulas": NoteSetting("left", "left: formulas at the left"),
+    "font-size": NoteSetting(help="points: smaller text"),
+    "columns": NoteSetting("1 2 3", "columns of text"),
+    "header-rule": NoteSetting(" ".join(RULES), "the line under the header"),
+    "footer-rule": NoteSetting(" ".join(RULES), "the line over the footer"),
+    "header-color": NoteSetting(COLOUR_NAMES, "the header's colour"),
+    "footer-color": NoteSetting(COLOUR_NAMES, "the footer's colour"),
+    "header-band": NoteSetting(COLOUR_NAMES, "a pale band behind the header"),
+    "footer-band": NoteSetting(COLOUR_NAMES, "a pale band behind the footer"),
+    "logo": NoteSetting(help="images/logo.png"),
+    "font": NoteSetting(help="the words' font: Georgia"),
+    "khmer-font": NoteSetting(help="Khmer letters' font: Moul"),
+}
+FONT_SETTINGS = ("font", "khmer-font")   # their values: the computer's fonts
+
+
+def note_title(settings: dict[str, str], title: str) -> str:
+    """title: in the settings, or the note's own name."""
+    return settings.get("title", title)
+
+
+def margin_values(settings: dict[str, str], title: str) -> dict[str, str]:
+    """What {title}, {date} and the settings' names become in a header or footer."""
+    return {"title": title, "date": today(), **settings}
+
+
+def columns(settings: dict[str, str]) -> int:
+    """columns: 2 -> 2 (1 to 3; 1 if it isn't a number)."""
+    try:
+        return min(max(int(settings.get("columns", "1")), 1), 3)
+    except ValueError:
+        return 1
+
+
+def font_size(settings: dict[str, str]) -> float | None:
+    """font-size: 9 -> 9.0 (points), or None if it isn't set (or isn't a number)."""
+    try:
+        return float(settings["font-size"]) if "font-size" in settings else None
+    except ValueError:
+        return None
+
+
+def page_start(settings: dict[str, str]) -> int | None:
+    """page-start: 63 -> 63, or None if it isn't set (or isn't a number)."""
+    try:
+        return int(settings["page-start"]) if "page-start" in settings else None
+    except ValueError:
+        return None
+
+
+def formulas_left(settings: dict[str, str]) -> bool:
+    return settings.get("formulas", "").strip().lower() == "left"
+
+
+@dataclass(frozen=True)
+class MarginLook:
+    """How a header (or footer) looks: header-color, header-band and header-rule."""
+    colour: str                  # a colour's name for its words and line, or ""
+    band: str                    # a colour's name for a pale band behind it, or ""
+    rule: str                    # its line: "line", "double", "thick" or "none"
+
+
+def margin_look(settings: dict[str, str], which: str) -> MarginLook:
+    """which is "header" or "footer"."""
+    return MarginLook(settings.get(f"{which}-color", "").strip().lower(),
+                      settings.get(f"{which}-band", "").strip().lower(),
+                      settings.get(f"{which}-rule", "line").strip().lower())
+
+
+def logo_path(settings: dict[str, str], notes_folder: str | Path) -> Path | None:
+    """logo: images/logo.png -> the picture's file (next to the notes, or a full path),
+    or None if there is no logo or no such file."""
+    name = settings.get("logo", "").strip()
+    if not name:
+        return None
+    path = Path(name).expanduser()
+    path = path if path.is_absolute() else Path(notes_folder) / path
+    return path if path.is_file() else None
+
+
+ALERT_KINDS = tuple(ALERT_COLORS)        # (for the suggestions: > [!NOTE] ...)

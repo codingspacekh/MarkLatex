@@ -6,7 +6,7 @@ from PIL import Image
 
 from markdown_notes.exporters import EXPORTERS
 from markdown_notes.exporters.base import Exporter
-from markdown_notes.exporters.pdf_exporter import TableWriter, drawn_here, has_formulas
+from markdown_notes.exporters.pdf_exporter import TableWriter, drawn_here
 from markdown_notes.markup.parser import parse
 from markdown_notes.models.note_store import NoteStore
 from markdown_notes.models.workspace import Workspace
@@ -94,11 +94,6 @@ class ExporterTest(unittest.TestCase):
         self.assertIn(b"/Subtype /Image", path.read_bytes())    # pictures ...
         self.assertNotIn(b"/Courier", path.read_bytes())        # ... not LaTeX written out
 
-    def test_which_blocks_have_formulas(self):
-        [heading, paragraph, plain, table] = parse("# $x$\n\nThe $y$\n\nno maths\n\n| $z$ |\n|---|")
-        self.assertEqual([has_formulas(b) for b in (heading, paragraph, plain, table)],
-                         [True, True, False, False])
-
     def test_which_blocks_the_pdf_draws_itself(self):
         note = "words\n\n![a](b.png)\n\n| a |\n|---|\n\n> said\n\n```\nx\n```\n\n---"
         [plain, picture, table, quote, code, rule] = parse(note)
@@ -147,7 +142,7 @@ class ExporterTest(unittest.TestCase):
         pieces = writer.pieces("one two three $\\frac{a}{b}$ four", header=False)
         self.assertEqual([p.text for p in pieces], ["one", "two", "three", "", "four"])   # "" : the formula
         self.assertTrue(pieces[3].png)
-        lines = writer.wrap(pieces, pieces[0].width + pieces[0].space + pieces[1].width)
+        lines = writer.words.wrap(pieces, pieces[0].width + pieces[0].space + pieces[1].width)
         self.assertEqual([[p.text for p in line] for line in lines],
                          [["one", "two"], ["three", ""], ["four"]])
 

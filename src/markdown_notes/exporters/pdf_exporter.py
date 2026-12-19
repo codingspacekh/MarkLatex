@@ -2,23 +2,31 @@ import dataclasses
 import io
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from fpdf import FPDF, FPDFException
 
+from markdown_notes import assets
+from markdown_notes.assets import font_file
 from markdown_notes.exporters.base import Exporter
 from markdown_notes.markup import formula, plot
 from markdown_notes.markup.alerts import alert_colors, badge_colors, heading_look
 from markdown_notes.markup.font_finder import find_font, key
 from markdown_notes.markup.front_matter import (
+    columns,
+    font_size,
     has_header,
     has_margins,
     is_khmer_digits,
+    logo_path,
+    margin_look,
     margin_text,
+    margin_values,
+    note_title,
     split_front_matter,
     three_parts,
-    today,
 )
 from markdown_notes.markup.html_renderer import block_html
 from markdown_notes.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_breaks
@@ -55,17 +63,9 @@ class Fonts:
     khmer_heading: str = ""     # in a Khmer note: Georgia for Latin, Kantumruy Pro for Khmer)
 
 
-# The fonts that come with the app (assets/fonts): free fonts, see the README there.
-FONT_FOLDER = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-FONT_FILES = {                  # (family, style) -> file
-    ("SourceSans3", ""): "SourceSans3-Regular.ttf", ("SourceSans3", "I"): "SourceSans3-It.ttf",
-    ("SourceSans3", "B"): "SourceSans3-Bold.ttf", ("SourceSans3", "BI"): "SourceSans3-BoldIt.ttf",
-    ("SourceCodePro", ""): "SourceCodePro-Regular.ttf",
-}
-HEADING_FILE = "Sora-Bold.ttf"
-# A note in Khmer is written in Kantumruy Pro: its text, and its headings (in bold).
-KHMER_FILES = {"": "KantumruyPro-Regular.ttf", "I": "KantumruyPro-Italic.ttf",
-               "B": "KantumruyPro-Bold.ttf", "BI": "KantumruyPro-BoldItalic.ttf"}
+# The fonts that come with the app (assets.py), by their names in a PDF. A note in Khmer
+# is written in Kantumruy Pro: its text, and its headings (in bold).
+STYLES = ("", "B", "I", "BI")
 BUNDLED = Fonts("SourceSans3", "Sora", "SourceCodePro", unicode=True, math_scale=1.12)
 KHMER_FONTS = Fonts("KantumruyPro", "KantumruyProHeading", "SourceCodePro", unicode=True, math_scale=1.12)
 BUILT_IN = Fonts("Helvetica", "Helvetica", "Courier", unicode=False, math_scale=1.2)
@@ -115,26 +115,33 @@ def note_font(pdf: FPDF, name: str) -> tuple[str, str] | None:
         return None
     family = f"note-{key(name)}"
     try:
-        for style in ("", "B", "I", "BI"):
-            if f"{family}{style}".lower() not in pdf.fonts:
-                pdf.add_font(family, style, font.file(style))
-                pdf.add_font(f"{family}-heading", style, font.file("B"))
+        if family.lower() not in pdf.fonts:
+            add_family(pdf, family, font.file, heading=f"{family}-heading")
     except (OSError, ValueError, FPDFException, RuntimeError, KeyError):  # a font fpdf2 can't read
         return None
     return family, f"{family}-heading"
 
 
+def add_family(pdf: FPDF, family: str, file: Callable[[str], Path], heading: str = "") -> None:
+    """Put a font into the PDF in every style: file(style) gives the file for one. A
+    heading family is always bold, so it gets the bold file for every style. (Either
+    family can be "": not wanted.)"""
+    for style in STYLES:
+        if family:
+            pdf.add_font(family, style, file(style))
+        if heading:
+            pdf.add_font(heading, style, file("B"))
+
+
 def load_app_fonts(pdf: FPDF, khmer: bool) -> Fonts:
     chosen = BUNDLED
     try:
-        for (family, style), file in FONT_FILES.items():
-            pdf.add_font(family, style, FONT_FOLDER / file)
-        for style in ("", "B", "I", "BI"):              # a heading is always bold
-            pdf.add_font("Sora", style, FONT_FOLDER / HEADING_FILE)
+        add_family(pdf, BUNDLED.text, lambda style: font_file(assets.TEXT, style))
+        pdf.add_font(BUNDLED.code, "", font_file(assets.CODE))
+        add_family(pdf, "", lambda style: font_file(assets.HEADING, "B"), heading=BUNDLED.heading)
         if khmer:
-            for style, file in KHMER_FILES.items():
-                pdf.add_font("KantumruyPro", style, FONT_FOLDER / file)
-                pdf.add_font("KantumruyProHeading", style, FONT_FOLDER / KHMER_FILES["B"])
+            add_family(pdf, KHMER_FONTS.text, lambda style: font_file(assets.KHMER, style),
+                       heading=KHMER_FONTS.heading)
             chosen = KHMER_FONTS
             pdf.set_text_shaping(True)
     except (OSError, ValueError):
@@ -164,7 +171,7 @@ class PdfExporter(Exporter):
         written here instead (drawn_here): word by word (FormulaWriter), or cell by cell
         (TableWriter)."""
         settings, body = split_front_matter(text)
-        title = settings.get("title", title)
+        title = note_title(settings, title)
         pdf = NotesPDF(*layout(settings))
         pdf.notes_folder = notes_folder                    # (its fonts folder: note_font)
         khmer = has_khmer(body) or has_khmer(" ".join(settings.values())) or is_khmer_digits(settings)
@@ -194,8 +201,7 @@ class PdfExporter(Exporter):
                 html.flush()                               # to see when the words get past it
                 pdf.past_beside()
         html.flush()
-        values = {"title": title, "date": today(), **settings}
-        headers_and_footers(pdf, settings, values, notes_folder)
+        headers_and_footers(pdf, settings, margin_values(settings, title), notes_folder)
         pdf.shrink()
         pdf.output(str(path))
 
@@ -210,12 +216,8 @@ def layout(settings: dict[str, str]) -> tuple[int, float]:
     """columns: 2 and font-size: 9 (points) in a note's settings: (columns, scale).
     A smaller font shrinks everything with it: the page is laid out at our own size
     (SIZE), then shrunk (NotesPDF.shrink)."""
-    try:
-        columns = min(max(int(settings.get("columns", "1")), 1), 3)
-        size = float(settings.get("font-size", SIZE))
-    except ValueError:
-        return 1, 1.0
-    return columns, round(min(max(size / SIZE, 0.5), 1.5), 3)
+    size = font_size(settings) or SIZE
+    return columns(settings), round(min(max(size / SIZE, 0.5), 1.5), 3)
 
 
 class HtmlWriter:
@@ -290,14 +292,6 @@ def bold_words(text: str) -> str:
         else:
             parts.append(f"{found[1]}**{found[2]}**{found[3]}")
     return "".join(parts)
-
-
-def has_formulas(block: Block) -> bool:
-    """A heading, paragraph, list or quote with a $formula$ in a sentence."""
-    if block.kind not in ("heading", "paragraph", "list", "numbered", "quote"):
-        return False
-    lines = block.items if block.kind in ("list", "numbered") else [block.text]
-    return any(span.kind == "math" for line in lines for span in parse_inline(line))
 
 
 # Heading sizes (points) and the space above them (mm).
@@ -844,7 +838,7 @@ def next_area(pdf: FPDF) -> None:
     if isinstance(pdf, NotesPDF):
         pdf.next_area()
     else:
-        next_area(pdf)
+        pdf.add_page()
 
 
 def behind(pdf: FPDF, page: int, at: int, draw) -> None:  # type: ignore[no-untyped-def]
@@ -1124,9 +1118,6 @@ class TableWriter:
     def pieces(self, cell: str, header: bool) -> list[Piece]:
         return self.words.pieces(cell, "B" if header else "")
 
-    def wrap(self, pieces: list[Piece], width: float) -> list[list[Piece]]:
-        return self.words.wrap(pieces, width)
-
     def measure(self, block: Block) -> tuple[list[list[Lines]], list[float], list[float], list[str]]:
         """The table laid out: each cell's lines, each row's height, each column's width
         (mm) and its alignment."""
@@ -1314,7 +1305,7 @@ def headers_and_footers(pdf: FPDF, settings: dict[str, str], values: dict[str, s
     if isinstance(pdf, NotesPDF):                          # across the page, not one column
         pdf.set_left_margin(pdf.page_left)
         pdf.set_right_margin(pdf.page_right)
-    logo = logo_file(settings.get("logo", ""), notes_folder)
+    logo = logo_path(settings, notes_folder)
     pages = pdf.pages_count
     for page in range(1, pages + 1):
         pdf.page = page
@@ -1331,19 +1322,10 @@ def headers_and_footers(pdf: FPDF, settings: dict[str, str], values: dict[str, s
     pdf.set_text_color(*TEXT_COLOR)
 
 
-def logo_file(name: str, notes_folder: str | Path) -> Path | None:
-    """logo: images/logo.png, from the notes folder; None if there is no such picture."""
-    if not name:
-        return None
-    path = Path(name).expanduser()
-    path = path if path.is_absolute() else Path(notes_folder) / path
-    return path if path.is_file() else None
-
-
 def margin_line(pdf: FPDF, line: str, margin: Margin, settings: dict[str, str], logo: Path | None) -> None:
     """One header or footer: its band, its words in three parts, its line(s), its logo."""
-    colour = settings.get(f"{margin.which}-color", "").strip().lower()
-    band = settings.get(f"{margin.which}-band", "").strip().lower()
+    look = margin_look(settings, margin.which)
+    colour, band = look.colour, look.band
     strong, pale = badge_colors(band or colour) if (band or colour) else ("", "")
     words_colour = rgb(strong) if strong else MUTED
     left, right = pdf.l_margin, pdf.w - pdf.r_margin
@@ -1365,7 +1347,7 @@ def margin_line(pdf: FPDF, line: str, margin: Margin, settings: dict[str, str], 
         width = words.width(pieces)
         x = {"L": left + inset, "C": (pdf.l_margin + right - width) / 2, "R": right - inset - width}[align]
         words.draw_line(pieces, x, margin.top)
-    rule = settings.get(f"{margin.which}-rule", "line").strip().lower()
+    rule = look.rule
     if rule == "none":
         return
     pdf.set_draw_color(*(rgb(strong) if strong else RULE_COLOR))

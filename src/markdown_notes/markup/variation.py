@@ -23,6 +23,8 @@ lines, words and arrows, which plot.py draws in the preview, web page and PDF.
 import re
 from dataclasses import dataclass
 
+from markdown_notes.markup.khmer import has_khmer
+
 ROW = re.compile(r"^\s*([^:]+?)\s*:\s*(.*)$")
 SIGNS = {"+", "-", "0", "||", "|", ""}
 UP, DOWN = {"↗", "/", "up", r"\nearrow"}, {"↘", "\\", "down", r"\searrow"}
@@ -63,7 +65,7 @@ def split_cells(text: str) -> list[str]:
 def maths(text: str) -> str:
     """A value as the drawing writes it: as a formula, unless it has words or $ already."""
     text = text.strip()
-    if not text or "$" in text or re.search(r"[\u1780-\u17ff]", text):
+    if not text or "$" in text or has_khmer(text):
         return text.replace('"', "'")
     return f"${text}$".replace('"', "'")
 

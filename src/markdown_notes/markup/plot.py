@@ -27,12 +27,13 @@ import re
 import warnings
 from dataclasses import dataclass, field
 from functools import lru_cache
-from pathlib import Path
 
 from PIL import Image, PngImagePlugin
 
+from markdown_notes.assets import KHMER as KHMER_FONT
+from markdown_notes.assets import TEXT as TEXT_FONT
+from markdown_notes.assets import font_file
 from markdown_notes.markup import formula
-from markdown_notes.markup.khmer import FONT_FAMILY as KHMER_FONT
 from markdown_notes.markup.khmer import has_khmer
 
 # ---------------------------------------------------------------- formulas for curves
@@ -787,9 +788,7 @@ class Drawing:
     problems: list[str]
 
 
-FONT_FOLDER = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-FONT_FILES = ["SourceSans3-Regular.ttf", "SourceSans3-It.ttf", "SourceSans3-Bold.ttf",
-              "KantumruyPro-Regular.ttf", "KantumruyPro-Bold.ttf"]       # (for Khmer words)
+DRAWING_FONTS = [(TEXT_FONT, ""), (TEXT_FONT, "I"), (TEXT_FONT, "B"), (KHMER_FONT, ""), (KHMER_FONT, "B")]
 TEXT_SIZE = 9.0                                            # points
 WIDTH = 5.0                                                # inches: a graph's width
 DRAWING_VERSION = 7       # change it when drawings change: old ones in the cache are then not used
@@ -801,11 +800,11 @@ def text_font() -> str:
     """Our text font (Source Sans 3) for the words in drawings, if it is there."""
     from matplotlib import font_manager
     try:
-        for file in FONT_FILES:
-            font_manager.fontManager.addfont(str(FONT_FOLDER / file))
+        for family, style in DRAWING_FONTS:
+            font_manager.fontManager.addfont(str(font_file(family, style)))
     except (OSError, RuntimeError):
         return "DejaVu Sans"
-    return "Source Sans 3"
+    return TEXT_FONT
 
 
 @lru_cache(maxsize=256)

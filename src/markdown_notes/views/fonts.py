@@ -14,9 +14,9 @@ import ctypes.util
 import sys
 from pathlib import Path
 
-FONT_FOLDER = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-FILES = ["KantumruyPro-Regular.ttf", "KantumruyPro-Bold.ttf",
-         "KantumruyPro-Italic.ttf", "KantumruyPro-BoldItalic.ttf"]
+from markdown_notes.assets import FONT_FILES, FONTS, KHMER
+
+FILES = list(FONT_FILES[KHMER].values())     # Kantumruy Pro: Tk has no font with Khmer letters
 PROCESS_ONLY = 1                     # macOS: kCTFontManagerScopeProcess
 PRIVATE = 0x10                       # Windows: FR_PRIVATE
 
@@ -29,7 +29,7 @@ def add_app_fonts() -> bool:
     global _added
     if _added is None:
         try:
-            paths = [FONT_FOLDER / name for name in FILES if (FONT_FOLDER / name).is_file()]
+            paths = [FONTS / name for name in FILES if (FONTS / name).is_file()]
             _added = bool(paths) and all(add_font(path) for path in paths)
         except (OSError, AttributeError, TypeError):
             _added = False

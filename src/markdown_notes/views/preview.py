@@ -8,6 +8,8 @@ from tkinter import font as tkfont
 import customtkinter as ctk
 from PIL import Image, ImageTk
 
+from markdown_notes.assets import KHMER as KHMER_FONT
+from markdown_notes.assets import TEXT, font_file
 from markdown_notes.markup import formula, plot
 from markdown_notes.markup.alerts import (
     ALERT_COLORS,
@@ -19,8 +21,7 @@ from markdown_notes.markup.alerts import (
     pale_band_colors,
 )
 from markdown_notes.markup.font_finder import APP_FONTS, find_font
-from markdown_notes.markup.khmer import FONT_FAMILY as KHMER_FONT
-from markdown_notes.markup.khmer import has_khmer, word_breaks
+from markdown_notes.markup.khmer import KHMER_RUN, has_khmer, word_breaks
 from markdown_notes.markup.rich_text import FONT, Run, Table
 from markdown_notes.markup.table_layout import lay_out
 from markdown_notes.views.fonts import add_app_fonts, add_font
@@ -29,7 +30,6 @@ from markdown_notes.views.theme import MONO, PREVIEW
 EMPTY_MESSAGE = "The preview shows up here."
 MAX_PICTURE = (480, 360)
 PADDING = 24                    # pixels between the preview's edge and its text
-KHMER_RUN = re.compile(r"[\u1780-\u17ff\u19e0-\u19ff\u200b]+")
 RESIZE_DELAY = 120              # ms to wait after a resize before laying tables out again
 
 
@@ -588,7 +588,7 @@ def all_runs(runs):
             yield run
 
 
-BADGE_FONT = Path(__file__).resolve().parent.parent / "assets" / "fonts" / "SourceSans3-Bold.ttf"
+BADGE_FONT = font_file(TEXT, "B")
 
 
 def badge_image(words: str, size: int, colour: str, back: str) -> Image.Image:

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 from markdown_notes.markup import variation
 from markdown_notes.markup.alerts import BADGE_COLORS
-from markdown_notes.markup.front_matter import split_front_matter
+from markdown_notes.markup.front_matter import formulas_left, split_front_matter
 from markdown_notes.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
 
 # "# Title #" may end with closing marks, but only after a space: "# Learn C#" keeps its "#".
@@ -339,7 +339,7 @@ def parse(text: str) -> list[Block]:
     but formulas: left puts every formula on its own line at the left (LaTeX's fleqn)."""
     settings, body = split_front_matter(text)
     blocks = parse_blocks(body)
-    if settings.get("formulas", "").strip().lower() == "left":
+    if formulas_left(settings):
         for block in every_block(blocks):
             if block.kind == "math":
                 block.style = "left"
@@ -487,12 +487,25 @@ def styled(kind: str, text: str) -> list[Span]:
     return [Span(kind, span.text) if span.kind == "text" else span for span in parse_inline(text)]
 
 
+def block_words(block: Block) -> list[str]:
+    """The words of one block that can hold **bold**, links, pictures ... (not the
+    blocks inside it). Code, formulas and rules have none."""
+    if block.kind in ("code", "math", "rule", "pagebreak"):
+        return []
+    if block.kind in ("list", "numbered"):
+        return block.items
+    if block.kind == "table":
+        return [cell for row in block.rows for cell in row]
+    return [block.text] if block.text else []
+
+
+def spans_of(blocks: list[Block], kind: str) -> list[Span]:
+    """Every span of one kind ("image", "font" ...) in the blocks, at every depth."""
+    return [span for block in every_block(blocks) for words in block_words(block)
+            for span in parse_inline(words) if span.kind == kind]
+
+
 def image_sources(text: str) -> list[str]:
     """Where every picture in the text is, like ["images/cat.png"]. Pictures written
     inside a ``` code block are just text, so they aren't included."""
-    sources = []
-    for block in parse(text):
-        for words in (block.items if block.kind in ("list", "numbered") else [block.text]):
-            if block.kind != "code":
-                sources += [span.target for span in parse_inline(words) if span.kind == "image"]
-    return sources
+    return [span.target for span in spans_of(parse(text), "image")]

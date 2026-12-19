@@ -21,11 +21,11 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
-APP_FONTS = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-STYLES = ("", "B", "I", "BI")                       # regular, bold, italic, bold italic
-FONT_SETTINGS = ("font", "khmer-font")
-# [words]{font="Moul"} (the same as parser.py's FONT)
-INLINE_FONT = re.compile(r'\[[^\]\n]+\]\{\s*font\s*=\s*(?:"([^"\n]+)"|([^}\s]+))\s*\}')
+from markdown_notes.assets import FONTS
+from markdown_notes.markup.front_matter import FONT_SETTINGS
+from markdown_notes.markup.parser import parse, spans_of
+
+APP_FONTS = FONTS
 
 
 @dataclass(frozen=True)
@@ -111,7 +111,7 @@ def find_font(name: str, notes_folder: str | Path | None = None) -> FontFiles | 
 def fonts_named(text: str, settings: dict[str, str]) -> list[str]:
     """The fonts a note asks for: font: and khmer-font:, and [words]{font="..."}."""
     names = [settings[name].strip() for name in FONT_SETTINGS if settings.get(name, "").strip()]
-    names += [(quoted or bare).strip() for quoted, bare in INLINE_FONT.findall(text)]
+    names += [span.target for span in spans_of(parse(text), "font")]   # (not ones in ``` code)
     return list(dict.fromkeys(names))               # each once, in order
 
 

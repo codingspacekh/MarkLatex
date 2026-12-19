@@ -15,7 +15,11 @@ inside the first { } of \\frac{}{}.
 import re
 from dataclasses import dataclass
 
+from markdown_notes.markup import plot
+from markdown_notes.markup.alerts import BADGE_COLORS
 from markdown_notes.markup.format import Change
+from markdown_notes.markup.front_matter import ALERT_KINDS, FONT_SETTINGS, NOTE_SETTINGS
+from markdown_notes.markup.parser import MATH_FENCES, is_fence
 
 CURSOR = "‸"
 MOST = 12                                                  # at most this many in the list
@@ -98,28 +102,11 @@ FENCES = [Suggestion("plot", "plot\n‸\n```", "a graph or drawing"),
           Suggestion("python", "python\n‸\n```", "Python code")]
 DIVS = [Suggestion("frame", "frame ‸", "a frame with coloured corners"),
         Suggestion("small", "small\n‸\n:::", "small grey words"),
-        Suggestion("grid", "grid\n‸\n:::", "the list inside in columns"),
-        Suggestion("columns", "columns 2\n‸\n:::", "the words in columns")]
-ALERTS = [Suggestion(kind, f"{kind}]\n> ‸", "a box") for kind in ("NOTE", "TIP", "IMPORTANT", "WARNING",
-                                                                   "CAUTION")]
-COLOURS = ["orange", "blue", "green", "red", "purple", "grey"]
+        Suggestion("grid", "grid\n‸\n:::", "the list inside in columns")]
+ALERTS = [Suggestion(kind.upper(), f"{kind.upper()}]\n> ‸", "a box") for kind in ALERT_KINDS]
+COLOURS = list(BADGE_COLORS)                               # for badges, frames and headings
 LOOKS = [Suggestion(look, look) for look in ("band", "pale", "center", "underline", *COLOURS)]
 
-SETTINGS = {                                               # name: its values (or "" for words)
-    "title": "", "header": "", "footer": "", "first-header": "", "first-footer": "",
-    "page-start": "", "page-digits": "khmer", "formulas": "left", "font-size": "", "columns": "1 2 3",
-    "header-rule": "line double thick none", "footer-rule": "line double thick none",
-    "header-color": " ".join(COLOURS), "footer-color": " ".join(COLOURS),
-    "header-band": " ".join(COLOURS), "footer-band": " ".join(COLOURS), "logo": "",
-    "font": "", "khmer-font": "",                          # (their values: the computer's fonts)
-}
-FONT_SETTINGS = ("font", "khmer-font")
-SETTING_HELP = {
-    "header": "left | centre | right", "footer": "{page} of {pages}", "first-header": "page 1's own",
-    "page-start": "the first page's number", "formulas": "left: formulas at the left",
-    "font-size": "points: smaller text", "logo": "images/logo.png", "columns": "columns of text",
-    "font": "the words' font: Georgia", "khmer-font": "Khmer letters' font: Moul",
-}
 
 # The ```plot lines: their name and a start for them.
 PLOT_LINES = {
@@ -138,9 +125,8 @@ PLOT_LINES = {
     "wire": "wire: (‸0, 0) (1, 0)", "resistor": "resistor: (‸0, 0) (1, 0)", "cell": "cell: (‸0, 0) (1, 0)",
     "arrows": "arrows: (‸0, 0) (4, 0), 5, down", "ring": "ring: (‸0, 0), 6",
 }
-PLOT_WORDS = (["dashed", "dotted", "thick", "bold", "hatched", "smooth", "arrow", "italic", "hollow",
-               "double", "numbers", "equal", "both ends", "above", "below", "left", "right"]
-              + COLOURS + [f"pale {colour}" for colour in COLOURS])
+PLOT_WORDS = (sorted(plot.FLAGS) + ["numbers", "equal", "both ends", *sorted(plot.SIDES)]
+              + [name for name in plot.COLORS if name not in ("gray", "pale gray")])
 PLOT_PHRASES = {"label": 'label "‸"', "x from": "x from ‸ to ", "y from": "y from ‸ to ",
                 "radius": "radius ‸", "every": "every ‸"}
 VARIATION_LINES = [Suggestion("x", "x: ‸", "the values of x"),
@@ -148,12 +134,15 @@ VARIATION_LINES = [Suggestion("x", "x: ‸", "the values of x"),
                    Suggestion("f(x)", "f(x): ‸", "values: high or low"),
                    Suggestion("frame", "frame‸", "a line all round"),
                    Suggestion("align", "align: left‸", "at the left"),
-                   Suggestion("width", "width: ‸", "cm"), Suggestion("font", "font: ‸", "points")]
+                   Suggestion("width", "width: ‸", "cm"), Suggestion("height", "height: ‸", "cm"),
+                   Suggestion("font", "font: ‸", "points"),
+                   Suggestion("place", "place: right‸", "beside the words")]
 
 
 # ---------------------------------------------------------------- where the cursor is
 
-FENCE = re.compile(r"^\s{0,3}```\s*(\w*)")
+SETTING_LINE = re.compile(r"^[ \t]*[\w-]+[ \t]*:.*$|^[ \t]*$")    # (as front_matter reads them)
+MATH_OPENERS = tuple(opener for opener, _ in MATH_FENCES) + tuple(closer for _, closer in MATH_FENCES)
 WORD_BEFORE = re.compile(r"[\w'-]*$")
 
 
@@ -163,13 +152,13 @@ def where(text: str, offset: int) -> tuple[str, str]:
     before = text[:offset]
     lines = before.split("\n")
     line = lines[-1]
-    if lines[0].strip() == "---" and len(lines) > 1 and all(row.strip() != "---" for row in lines[1:-1]):
-        return "settings", line
+    if lines[0].strip() == "---" and len(lines) > 1 and all(SETTING_LINE.match(row) for row in lines[1:-1]):
+        return "settings", line                          # (a --- rule with words under it isn't)
     fence, math = "", False
     for row in lines[:-1]:
-        if found := FENCE.match(row):
-            fence = "" if fence else (found[1] or "code")
-        elif not fence and row.strip().startswith(("$$", r"\[", r"\]")) and not closed_on_line(row):
+        if is_fence(row):
+            fence = "" if fence else (row.strip()[3:].split() or ["code"])[0]
+        elif not fence and row.strip().startswith(MATH_OPENERS) and not closed_on_line(row):
             math = not math                                # $$ on its own line opens or closes
     if fence:
         return (fence if fence in ("plot", "variation") else "code"), line
@@ -232,9 +221,10 @@ def setting_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, 
     name, colon, value = line.partition(":")
     if not colon:
         typed = line.strip()
-        choices = [Suggestion(key, f"{key}: ‸", SETTING_HELP.get(key, SETTINGS[key])) for key in SETTINGS]
+        choices = [Suggestion(key, f"{key}: ‸", setting.help) for key, setting in NOTE_SETTINGS.items()]
         return found(offset - len(typed), offset, typed, choices, forced or bool(typed))
-    values = SETTINGS.get(name.strip().lower(), "").split()
+    setting = NOTE_SETTINGS.get(name.strip().lower())
+    values = setting.values.split() if setting else []
     if name.strip().lower() in FONT_SETTINGS:
         values = list(fonts)
     typed = value.lstrip()
@@ -275,7 +265,7 @@ def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str,
     if brace := re.search(r"\]\{(f[a-z]*)$", line):              # [words]{f
         return found(offset - len(brace[1]), offset, brace[1],
                      [Suggestion("font", 'font="‸"}', "these words in another font")], True)
-    if fence := re.fullmatch(r"\s{0,3}```(\w*)", line):
+    if fence := re.fullmatch(r" {0,3}```(\w*)", line):
         return found(offset - len(fence[1]), offset, fence[1], FENCES, forced or bool(fence[1]))
     if div := re.fullmatch(r"\s*:::+\s*(\w*)", line):
         return found(offset - len(div[1]), offset, div[1], DIVS, forced or bool(div[1]))

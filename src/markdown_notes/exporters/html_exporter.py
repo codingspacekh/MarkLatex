@@ -17,11 +17,15 @@ from markdown_notes.markup.alerts import (
 from markdown_notes.markup.font_finder import FontFiles, find_font, fonts_named
 from markdown_notes.markup.front_matter import (
     PLACE,
+    columns,
     fill_in,
+    font_size,
     is_khmer_digits,
+    margin_look,
+    margin_values,
+    note_title,
     split_front_matter,
     three_parts,
-    today,
 )
 from markdown_notes.markup.html_renderer import css_name, to_html
 from markdown_notes.markup.khmer import has_khmer
@@ -186,12 +190,12 @@ class HtmlExporter(Exporter):
     def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
         note = text
         settings, text = split_front_matter(text)
-        title = settings.get("title", title)
+        title = note_title(settings, title)
         body = self.fix_image_paths(to_html(note), notes_folder, self.embed)   # (reads formulas: left)
         scripts = MERMAID if 'class="mermaid"' in body else ""     # only pages with diagrams
         if 'class="math' in body:                                  # or with formulas
             scripts += KATEX
-        values = {"title": title, "date": today(), **settings}
+        values = margin_values(settings, title)
         margins = page_css(settings, values)
         margins += print_layout(settings)
         links, fonts_css = note_fonts(note, settings, notes_folder, has_khmer(text))
@@ -276,7 +280,7 @@ def page_css(settings: dict[str, str], values: dict[str, str]) -> str:
     boxes: list[str] = []                                  # every page's
     first: list[str] = []                                  # page 1's own
     for which, edge in (("header", "top"), ("footer", "bottom")):
-        colour = settings.get(f"{which}-color", "").strip().lower()      # header-color: red
+        colour = margin_look(settings, which).colour                    # header-color: red
         strong = badge_colors(colour)[0] if colour else ""
         look = f'font: 9pt "Source Sans 3", system-ui, sans-serif; color: {strong or "#57606a"};'
         lines = [(boxes, settings.get(which, ""))]
@@ -302,13 +306,9 @@ def print_layout(settings: dict[str, str]) -> str:
     """columns: 2 and font-size: 9 in a note's settings, for the printed page. On
     screen the page stays one easy-to-read column."""
     rules = []
-    try:
-        columns = min(max(int(settings.get("columns", "1")), 1), 3)
-        size = float(settings["font-size"]) if "font-size" in settings else None
-    except ValueError:
-        return ""
-    if columns > 1:
-        rules.append(f"    body {{ max-width: none; column-count: {columns}; column-gap: 8mm; }}\n"
+    count, size = columns(settings), font_size(settings)
+    if count > 1:
+        rules.append(f"    body {{ max-width: none; column-count: {count}; column-gap: 8mm; }}\n"
                      "    h1, h2, h3, h4 { break-after: avoid-column; }\n"
                      "    .page-break { break-after: page; }\n"
                      "    pre, table, figure, div.math { break-inside: avoid-column; }")
