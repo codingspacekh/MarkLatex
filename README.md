@@ -58,15 +58,16 @@ in brackets (x, y), then words that say how it looks:
 
 | Line | Draws |
 |:-----|:------|
-| `axes: x "name", y "name"` | the two axes of a graph, with their names (add `numbers`, or `numbers 2`, for numbers along them) |
+| `axes: x "name", y "name"` | the two axes of a graph, with their names (add `numbers`, or `numbers 2`, for numbers along them; `equal` keeps x and y to the same scale, so a circle stays round) |
 | `squares: (corner) (corner)` | squared paper, a line every 1 (`every 2` ...); write it first, so it goes under the rest |
 | `place: right` | the drawing at the right (or `left`) of the words after it, in the PDF and web page |
 | `curve: y = ... for x from a to b` | a graph of a formula: `x^2`, `3 sin(2x)`, `e^(-x)`, `sqrt(x)`, `ln(x)` ... |
 | `line:` `arrow:` (2 points) | a straight line; an arrow (`both ends` for ↔) |
 | `path:` `wire:` `polygon:` (many points) | lines joined up (`smooth` to curve them); a closed shape |
-| `fill:` | a filled shape, or `fill: under y = ...` (the area under a curve) |
+| `fill:` | a filled shape, `fill: under y = ...` (the area under a curve), or `fill: between y = ... and y = ... for x from a to b` |
 | `rect: (corner) (corner)` `circle: (centre) radius r` | a box; a circle (also `circle: O through A`, `circle: through A B C`, `circle: inside A B C`) |
-| `arc:` `sector:` | part of a circle, or a slice: `O radius 5, from 0° to 60°`, or `O from A to B` (anticlockwise) |
+| `ellipse: (centre) radius 2 by 3` | an ellipse, 2 across and 3 up from its centre |
+| `arc:` `sector:` | part of a circle, or a slice: `O radius 5, from 0° to 60°`, or `O from A to B` (anticlockwise); `arrow` puts an arrowhead at an arc's end |
 | `point:` `points:` | dots; `(x, y ± e)` and `error bars` for a results graph |
 | `text: (point) "words"` `caption: "words"` | words anywhere; words under the drawing |
 | `angle: (vertex) from (a) to (b)` | the arc that marks an angle (`double` for two arcs) |
@@ -77,10 +78,14 @@ in brackets (x, y), then words that say how it looks:
 | `arrows:` `marks:` `grid:` `ring:` | a row of arrows (a field), marks, a grid of × or •, a ring of them |
 | `resistor:` `cell:` | circuit symbols between two points (join them with `wire:`) |
 | `legend: right` `panels:` `panel: "title"` | the names of the curves; drawings side by side |
+| `width: 8` `height: 5` | the drawing's size, in cm |
 
 The words after the points: a colour (`orange`, `blue`, `green`, `red`, `grey`,
-`pale blue` ...), `dashed`, `dotted`, `thick`, `bold`, `italic`, `label "..."` with
-`left`, `right`, `above`, `below` or two of them (`above left`). A polygon can name
+`pale blue` ...), `dashed`, `dotted`, `thick`, `bold`, `italic`, `hatched` (thin
+slanting lines across a shape or a fill), `label "..."` with `left`, `right`, `above`,
+`below` or two of them (`above left`). A line's label goes beside its middle, or at
+the end it names: `label "y = x" right` at its right end. `\\` in words starts a new
+line: `text: (1, 2) "area \\ of the circle"`. A polygon can name
 its sides in order: `polygon: A B C, sides "3" "4" "5"`. In dark mode the colours
 change with the preview. Things are drawn in the order they are written, so a shape
 written after the grid lines covers them.

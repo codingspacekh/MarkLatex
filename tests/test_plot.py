@@ -60,6 +60,62 @@ class KhmerWithMathsTest(unittest.TestCase):
         self.assertIn(b"<image", plot.draw(source, kind="svg").data)     # the label, as a picture
 
 
+class MoreShapesTest(unittest.TestCase):
+    """Ellipses, hatching, the area between two curves, equal scales, sizes ..."""
+
+    def test_read(self):
+        ellipse = plot.read_line("ellipse: (0, 0) radius 2 by 3, hatched")
+        self.assertEqual((ellipse.numbers, ellipse.flags), ([2.0, 3.0], {"hatched"}))
+        between = plot.read_line("fill: between y = x^2 and y = 1 for x from -1 to 1")
+        self.assertEqual((between.formula, between.lower, between.numbers), ("x^2", "1", [-1.0, 1.0]))
+        self.assertIn("equal", plot.read_line('axes: x "x", y "y", equal').words)
+        self.assertEqual(plot.read_line("width: 8cm").numbers, [8.0])
+        self.assertEqual(plot.read_line('text: (0, 0) "two \\\\ lines, $a \\\\ b$"').text,
+                         "two\nlines, $a \\\\ b$")                    # not inside a formula
+        self.assertTrue(plot.read("ellipse: (0, 0) radius 2")[1])          # needs two radii
+
+    def test_equal_keeps_an_ellipse_tall(self):
+        source = 'axes: x "x", y "y", equal\nellipse: (0, 0) radius 2 by 3'
+        tall = plot.draw(source)
+        self.assertGreater(tall.height, tall.width)
+        flat = plot.draw(source.replace(", equal", ""))
+        self.assertLess(flat.height, flat.width)                             # a graph's own shape
+
+    def test_everything_draws(self):
+        source = ('axes: x "x", y "y"\nfill: between y = 2 - x^2 and y = 1 for x from -1 to 1, hatched\n'
+                  'arc: (0, 0) radius 1, from 0° to 270°, arrow\ncircle: (3, 0) radius 1, hatched, blue\n'
+                  'text: (2, 2) "two \\\\ lines"')
+        panels, problems = plot.read(source)
+        self.assertEqual(problems, [])
+        self.assertIsNotNone(plot.draw(source))
+
+    def test_width_and_height_in_cm(self):
+        small, big = (plot.draw(f"line: (0, 0) (4, 1)\nwidth: {cm}", dpi=100) for cm in (4, 8))
+        self.assertAlmostEqual(big.width / small.width, 2, delta=0.15)
+        graph = plot.draw('axes: x "x", y "y"\nline: (0, 0) (4, 1)\nwidth: 10\nheight: 6', dpi=100)
+        self.assertAlmostEqual(graph.height, 100 * 6 / 2.54, delta=40)
+
+    def test_axes_go_across_below_zero(self):
+        painter = painted('axes: x "x", y "y"\ncurve: y = x^2 - 1 for x from -3 to 2')
+        arrows = [text for text in painter.axes.texts if text.arrow_patch is not None]
+        starts = sorted(arrow.xyann for arrow in arrows)                  # where each arrow starts
+        self.assertLess(starts[0][0], -3)                                 # the x axis, from the left
+        self.assertLess(min(y for _, y in starts), -1)                    # the y axis, from below
+
+    def test_a_lines_label_goes_to_the_end_it_names(self):
+        painter = painted('line: (0, 0) (4, 2), label "end" right')
+        label = next(text for text in painter.axes.texts if text.get_text() == "end")
+        self.assertEqual(label.xy, (4, 2))
+
+
+def painted(source: str) -> "plot.Painter":
+    from matplotlib.figure import Figure
+    figure = Figure()
+    painter = plot.Painter(figure.subplots(), plot.read(source)[0][0], plot.Colours(False, "#ffffff"))
+    painter.paint()
+    return painter
+
+
 class ReadTest(unittest.TestCase):
 
     def test_lines_become_items(self):

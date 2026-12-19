@@ -117,7 +117,8 @@ COLORS = {   # name: (light theme, dark theme). INK and PAPER: the words' and th
 }
 COLORS["gray"], COLORS["pale gray"] = COLORS["grey"], COLORS["pale grey"]
 SIDES = {"left", "right", "above", "below"}
-FLAGS = {"dashed", "dotted", "thick", "bold", "big", "hollow", "smooth", "arrow", "italic", "double"}
+FLAGS = {"dashed", "dotted", "thick", "bold", "big", "hollow", "smooth", "arrow", "italic", "double",
+         "hatched"}
 MARKERS = {"squares": ("s", True), "dots": ("o", False), "crosses": ("x", False),   # (matplotlib's
            "×": ("x", False), "x": ("x", False), "dot": ("o", False)}               # marker, hollow)
 PHRASES = {"both ends", "around", "error bars", "through", "inside"}
@@ -141,6 +142,7 @@ class Item:
     numbers: list[float] = field(default_factory=list)     # counts, a radius, lengths ...
     words: list[str] = field(default_factory=list)         # "both ends", "down", "x=t" ...
     formula: str = ""                                      # a curve's y = ...
+    lower: str = ""                                        # fill: between y = ... and y = (this)
     label_color: str = ""                                  # a polygon's side lengths (sides "3" "4" "5")
 
 
@@ -192,6 +194,8 @@ def point(group: str) -> tuple[tuple[float, float], float]:
 
 
 CURVE = re.compile(r"^(under\s+)?y\s*=\s*(.+?)\s+for\s+x\s+from\s+(.+?)\s+to\s+(.+)$")
+BETWEEN = re.compile(r"^between\s+y\s*=\s*(.+?)\s+and\s+y\s*=\s*(.+?)\s+for\s+x\s+from\s+(.+?)\s+to\s+(.+)$")
+NEW_LINE = re.compile(r"\s*\\\\\s*")                       # "two \\ lines": a new line, like LaTeX's
 QUOTED = re.compile(r'"([^"]*)"')
 AXIS = re.compile(r'(x|y)\s*(?:"([^"]*)")?')
 
@@ -280,6 +284,12 @@ def read_part(item: Item, part: str) -> None:
             raise PlotError(f"a drawing can be placed right or left of the words, not {part!r}")
         item.words.append(part)
         return
+    if item.kind == "axes" and part == "equal":           # axes: ..., equal: x and y to the same scale
+        item.words.append("equal")
+        return
+    if item.kind in ("width", "height"):                   # width: 12 (cm)
+        item.numbers.append(value(part.removesuffix("cm")))
+        return
     if item.kind == "axes":                                # axes: x "t", y "v"
         if not (axis := AXIS.fullmatch(part)):
             raise PlotError(f'axes are named like this: axes: x "t", y "v" (not {part!r})')
@@ -287,6 +297,10 @@ def read_part(item: Item, part: str) -> None:
         return
     if item.kind == "legend":                              # legend: top right
         item.words.append(part)
+        return
+    if found_between := BETWEEN.match(part):               # between y = ... and y = ... for x from a to b
+        item.formula, item.lower = found_between[1], found_between[2]
+        item.numbers += [value(found_between[3]), value(found_between[4])]
         return
     if found_curve := CURVE.match(part):                   # y = ... for x from a to b
         item.formula = found_curve[2]
@@ -299,7 +313,7 @@ def read_part(item: Item, part: str) -> None:
         found, error = point(group)
         item.points.append(found)
         item.errors.append(error)
-    texts = QUOTED.findall(words)
+    texts = [with_new_lines(text) for text in QUOTED.findall(words)]
     rest = [word for word in QUOTED.sub(" ", words).split() if not (groups and word in ("to", "from"))]
     if texts and "sides" in rest:                          # polygon: ..., sides "3" "4" "5", red
         item.words.append("sides")
@@ -317,9 +331,21 @@ def read_part(item: Item, part: str) -> None:
     read_words(item, rest)
 
 
+def with_new_lines(text: str) -> str:
+    """Words on two lines: "Area \\\\ of the circle" is "Area", then "of the circle" under
+    it, like LaTeX. Not inside a $formula$, where \\\\ is LaTeX's own."""
+    pieces = re.split(r"(\$[^$]*\$)", text)
+    return "".join(piece if piece.startswith("$") else NEW_LINE.sub("\n", piece) for piece in pieces)
+
+
 def read_words(item: Item, words: list[str]) -> None:
     phrase = " ".join(words)
     if not phrase:
+        return
+    if words[0] == "radius" and "by" in words:            # ellipse: O radius 2 by 3 (across, up)
+        at = words.index("by")
+        item.words.append("radius")
+        item.numbers += [value(" ".join(words[1:at])), value(" ".join(words[at + 1:]))]
         return
     if words[0] in NUMBERED:                               # "radius 5 from 0° to 60°": two settings
         for at in range(2, len(words) - 1):
@@ -379,6 +405,7 @@ KINDS = {
     "legend": (0, 0), "panels": (0, 0), "panel": (0, 0),
     "label": (1, 999), "length": (2, 2), "right angle": (3, 3), "ticks": (2, 999),
     "arc": (1, 3), "sector": (1, 3), "squares": (2, 2), "place": (0, 0),
+    "ellipse": (1, 1), "width": (0, 0), "height": (0, 0),
 }
 
 
@@ -422,7 +449,13 @@ def check(item: Item) -> None:
     if item.kind == "curve" and not item.formula:
         raise PlotError('a curve is "y = ... for x from a to b"')
     if item.kind == "fill" and not item.formula and len(item.points) < 3:
-        raise PlotError("fill needs 3 or more points, or under y = ... for x from a to b")
+        raise PlotError("fill needs 3 or more points, under y = ... for x from a to b, "
+                        "or between y = ... and y = ... for x from a to b")
+    if item.kind == "ellipse" and len(item.numbers) != 2:
+        raise PlotError("an ellipse is its centre and two radii, across and up: "
+                        "ellipse: (0, 0) radius 2 by 3")
+    if item.kind in ("width", "height") and len(item.numbers) != 1:
+        raise PlotError(f"{item.kind} is a size in cm, like {item.kind}: 8")
     if item.kind in ("arc", "sector") and len(item.points) == 2:
         raise PlotError(f"{item.kind} needs its centre and two points (O from A to B), or a centre, "
                         "radius and angles (O radius 5, from 0° to 60°)")
@@ -432,8 +465,9 @@ def check(item: Item) -> None:
         raise PlotError("ticks go on sides: two points for each, like: ticks: A B, A C")
     if item.kind == "circle":
         circle_of(item)                                    # three points in a line have no circle
-    if item.formula:
-        compiled(item.formula)                             # a bad formula is found now
+    for curve in (item.formula, item.lower):
+        if curve:
+            compiled(curve)                                # a bad formula is found now
 
 
 # ---------------------------------------------------------------- named points
@@ -673,7 +707,7 @@ FONT_FILES = ["SourceSans3-Regular.ttf", "SourceSans3-It.ttf", "SourceSans3-Bold
               "KantumruyPro-Regular.ttf", "KantumruyPro-Bold.ttf"]       # (for Khmer words)
 TEXT_SIZE = 9.0                                            # points
 WIDTH = 5.0                                                # inches: a graph's width
-DRAWING_VERSION = 5       # change it when drawings change: old ones in the cache are then not used
+DRAWING_VERSION = 6       # change it when drawings change: old ones in the cache are then not used
 TALLEST = 2.6                                              # inches: a drawing narrows to stay below it
 
 
@@ -833,8 +867,12 @@ def figure_bytes(panels: list[Panel], dpi: int, colours: Colours, kind: str, set
         if len(panels) == 1 and keeps_shape(panels[0]):    # a tall drawing gets narrower instead
             left, right, bottom, top = bounds(panels[0].items)
             width = min(WIDTH, max(0.8, TALLEST * (right - left) / max(top - bottom, 1e-9)))
+        chosen = {item.kind: item.numbers[0] / 2.54 for panel in panels for item in panel.items
+                  if item.kind in ("width", "height")}     # width: 12, height: 6 (cm)
+        width = chosen.get("width", width)
         each = width / len(panels)
-        figure = Figure(figsize=(width, max(panel_height(panel, each, len(panels)) for panel in panels)))
+        height = chosen.get("height", max(panel_height(panel, each, len(panels)) for panel in panels))
+        figure = Figure(figsize=(width, height))
         FigureCanvasAgg(figure)
         for axes, panel in zip(figure.subplots(1, len(panels), squeeze=False)[0], panels, strict=True):
             Painter(axes, panel, colours).paint()
@@ -849,8 +887,11 @@ def is_graph(panel: Panel) -> bool:
 
 
 def keeps_shape(panel: Panel) -> bool:
-    """A drawing, or a graph on squared paper (its squares stay square)."""
-    return not is_graph(panel) or any(item.kind == "squares" for item in panel.items)
+    """A drawing, a graph on squared paper (its squares stay square), or a graph with
+    axes: ..., equal (an ellipse keeps its shape)."""
+    equal = any(item.kind == "squares" or (item.kind == "axes" and "equal" in item.words)
+                for item in panel.items)
+    return not is_graph(panel) or equal
 
 
 def nice_step(span: float) -> float:
@@ -892,6 +933,10 @@ def bounds(items: list[Item]) -> tuple[float, float, float, float]:
             for x, y in arc_points(item):
                 xs.append(x)
                 ys.append(y)
+        elif item.kind == "ellipse":
+            (x, y), (across, up) = item.points[0], item.numbers
+            xs += [x - across, x + across]
+            ys += [y - up, y + up]
         elif item.kind == "ring":
             reach = radius(item)
         elif item.kind == "arrows" and "around" in item.words:
@@ -905,8 +950,8 @@ def bounds(items: list[Item]) -> tuple[float, float, float, float]:
             (x, y) = item.points[0]
             xs += [x - reach, x + reach]
             ys += [y - reach, y + reach]
-        if item.formula:
-            for x, y in curve_points(item):
+        for curve in (item.formula, item.lower):
+            for x, y in curve_points(item, curve=curve) if curve else []:
                 if math.isfinite(y):
                     xs.append(x)
                     ys.append(y)
@@ -915,10 +960,11 @@ def bounds(items: list[Item]) -> tuple[float, float, float, float]:
     return min(xs), max(xs), min(ys), max(ys)
 
 
-def curve_points(item: Item, steps: int = 400) -> list[tuple[float, float]]:
+def curve_points(item: Item, steps: int = 400, curve: str = "") -> list[tuple[float, float]]:
+    """Points along the item's y = ... (or along curve, its other one)."""
     start, end = item.numbers[0], item.numbers[1]
     xs = [start + (end - start) * n / steps for n in range(steps + 1)]
-    return [(x, value(item.formula, x)) for x in xs]
+    return [(x, value(curve or item.formula, x)) for x in xs]
 
 
 def radius(item: Item) -> float:
@@ -1027,8 +1073,8 @@ class Painter:
         below = self.lowest()
         for item in self.captions:
             words = self.axes.text(0.5, below, item.text, transform=self.axes.transAxes, ha="center",
-                                   va="top", color=self.colours.of(item.color or "grey"),
-                                   fontsize=TEXT_SIZE * 0.9)
+                                   va="top", color=self.colours.of(item.color or "black"),
+                                   fontsize=TEXT_SIZE)
             below = self.lowest([words])
         if self.panel.title:
             self.axes.text(0.5, below, self.panel.title, transform=self.axes.transAxes, ha="center",
@@ -1083,21 +1129,24 @@ class Painter:
     def segment_labels(self, item: Item, a: Point, b: Point) -> None:
         """A line's labels: beside its middle, or at an end ("left", "right" on a
         line across, or two labels)."""
+        across = abs(b[0] - a[0]) >= abs(b[1] - a[1])     # more across than up and down
         for text, side in item.labels:
-            if side in ("left", "right") and (len(item.labels) > 1 or a[1] == b[1]):
-                self.label(text, a if side == "left" else b, side, self.colour(item))
-                continue
-            across = abs(b[0] - a[0]) >= abs(b[1] - a[1])
-            middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-            self.label(text, middle, side or ("above" if across else "right"), self.colour(item))
+            words = side.split()
+            if across and ("left" in words or "right" in words):     # at the end it names: a
+                end = min(a, b) if "left" in words else max(a, b)    # name beside a line's end
+            elif not across and ("above" in words or "below" in words):
+                end = min(a, b, key=lambda p: p[1]) if "below" in words else max(a, b, key=lambda p: p[1])
+            else:                                                     # beside its middle
+                end = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+            self.label(text, end, side or ("above" if across else "right"), self.colour(item))
 
     # ---------- the kinds
     def draw_axes(self, item: Item) -> None:
         left, right, bottom, top = self.view
         ink = self.colours.ink
         style = {"color": ink, "linewidth": 1.0}
-        self.arrow((max(left, min(0, right)), 0), (right, 0), style)
-        self.arrow((0, max(bottom, min(0, top))), (0, top), style)
+        self.arrow((left, 0), (right, 0), style)             # across the whole drawing, even
+        self.arrow((0, bottom), (0, top), style)             # where x or y is below 0
         names = dict(word.split("=", 1) for word in item.words if "=" in word)
         if "numbers" in item.words:
             self.axis_numbers(item)
@@ -1177,7 +1226,8 @@ class Painter:
 
     def draw_shape(self, item: Item, shape) -> None:  # type: ignore[no-untyped-def]
         """A rect, polygon or fill: filled with fill, edged with its colour."""
-        fill = item.fill or (item.color if item.kind == "fill" else "")
+        hatched = "hatched" in item.flags                  # (a hatched fill's colour is its lines')
+        fill = item.fill or (item.color if item.kind == "fill" and not hatched else "")
         shape.set_facecolor(self.colours.of(fill) if fill else "none")
         if item.kind == "fill":
             shape.set_edgecolor("none")
@@ -1186,8 +1236,21 @@ class Painter:
             shape.set_linewidth(self.line_style(item)["linewidth"])
         else:                                              # only filled: a thin edge of the same
             shape.set_edgecolor(self.colours.of(item.fill))
+        self.hatch(item, shape)
         shape.set_zorder(self.z("under" if item.kind == "fill" else "shape"))
         self.axes.add_patch(shape)
+
+    def hatch(self, item: Item, shape) -> None:  # type: ignore[no-untyped-def]
+        """..., hatched: thin slanting lines across the shape, like a shaded area."""
+        if "hatched" not in item.flags:
+            return
+        shape.set_hatch("////")
+        colour = self.colours.of(item.color) if item.color else self.colours.ink
+        if hasattr(shape, "set_hatchcolor"):               # (matplotlib 3.10 and later)
+            shape.set_hatchcolor(colour)
+            shape.set_hatch_linewidth(0.8)
+        elif item.kind == "fill":                          # before: its lines are its edge's colour
+            shape.set_edgecolor(colour)
 
     def draw_rect(self, item: Item) -> None:
         from matplotlib.patches import Rectangle
@@ -1225,23 +1288,38 @@ class Painter:
 
     def draw_fill(self, item: Item) -> None:
         from matplotlib.patches import Polygon
-        if item.formula:                                   # under y = ...: down to the x axis
+        if item.lower:                                     # between y = ... and y = ...
+            upper = [(x, y) for x, y in curve_points(item) if math.isfinite(y)]
+            lower = [(x, y) for x, y in curve_points(item, curve=item.lower) if math.isfinite(y)]
+            corners = [*upper, *lower[::-1]]
+        elif item.formula:                                 # under y = ...: down to the x axis
             drawn = [(x, y) for x, y in curve_points(item) if math.isfinite(y)]
             corners = [(drawn[0][0], 0.0), *drawn, (drawn[-1][0], 0.0)]
         else:
             corners = item.points
-        if not item.fill and not item.color:
+        if not item.fill and not item.color and "hatched" not in item.flags:
             item.fill = "pale grey"
         self.draw_shape(item, Polygon(corners))
+
+    def draw_ellipse(self, item: Item) -> None:
+        """ellipse: (0, 0) radius 2 by 3: 2 across, 3 up."""
+        from matplotlib.patches import Ellipse
+        (across, up), style = item.numbers, self.line_style(item)
+        shape = Ellipse(item.points[0], 2 * across, 2 * up, linestyle=style.get("linestyle", "-"))
+        self.draw_shape(item, shape)
+        for text, side in item.labels:                     # its name: up and right, outside it
+            at = (item.points[0][0] + across * 0.71, item.points[0][1] + up * 0.71)
+            self.label(text, at, side or "above right", self.colour(item))
 
     def draw_circle(self, item: Item) -> None:
         from matplotlib.patches import Circle
         style = self.line_style(item)
         centre, size = circle_of(item)
         fill = self.colours.of(item.fill) if item.fill else "none"
-        self.axes.add_patch(Circle(centre, size, facecolor=fill, edgecolor=style["color"],
-                                   linewidth=style["linewidth"], linestyle=style.get("linestyle", "-"),
-                                   zorder=self.z("shape")))
+        shape = Circle(centre, size, facecolor=fill, edgecolor=style["color"], linewidth=style["linewidth"],
+                       linestyle=style.get("linestyle", "-"), zorder=self.z("shape"))
+        self.hatch(item, shape)
+        self.axes.add_patch(shape)
 
     def draw_arc(self, item: Item) -> None:
         from matplotlib.patches import Arc
@@ -1250,6 +1328,12 @@ class Painter:
         self.axes.add_patch(Arc(centre, 2 * size, 2 * size, theta1=first, theta2=second, color=style["color"],
                                 lw=style["linewidth"], linestyle=style.get("linestyle", "-"),
                                 zorder=self.z("shape")))
+        if "arrow" in item.flags:                          # an arrowhead at its end: a turn
+            end = math.radians(second)
+            tip = (centre[0] + size * math.cos(end), centre[1] + size * math.sin(end))
+            step = 0.05 * self.span                        # back along the arc a little
+            back = end - step / max(size, 1e-9)
+            self.arrow((centre[0] + size * math.cos(back), centre[1] + size * math.sin(back)), tip, style)
         middle = math.radians((first + second) / 2)
         at = (centre[0] + size * math.cos(middle), centre[1] + size * math.sin(middle))
         for text, side in item.labels:                     # its label: outside its middle
