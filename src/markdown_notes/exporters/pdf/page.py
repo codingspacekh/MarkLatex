@@ -142,10 +142,16 @@ def behind(pdf: FPDF, page: int, at: int, draw) -> None:  # type: ignore[no-unty
     A PDF page is a list of drawing commands, done in order, so a box drawn after
     the words would cover them. So draw() draws as usual, at the end of this page,
     and its commands are then moved back to place at on the given page. q and Q
-    around them keep their colours from leaking into what comes after."""
+    around them keep their colours from leaking into what comes after.
+
+    fpdf leaves out a colour that is already the current one. Moved to another
+    place, the commands can't count on that, so draw() starts with no colour known:
+    each colour it uses is written out (or a box would be black at a page's top)."""
     here = pdf.pages[pdf.page].contents
     start = len(here)
     saved = pdf.fill_color, pdf.draw_color, pdf.line_width
+    pdf.fill_color = pdf.draw_color = None
+    pdf.line_width = -1.0
     draw()
     commands = bytes(here[start:])
     del here[start:]

@@ -21,6 +21,15 @@ def keeps_shape(panel: Panel) -> bool:
     return not is_graph(panel) or equal
 
 
+def y_scale(panel: Panel) -> float:
+    """How long 1 up is, next to 1 across. 1 keeps a shape; graph paper with a step of
+    its own up y (squares: ..., every 0.1 by 0.5) is shrunk up, so its squares stay square."""
+    for item in panel.items:
+        if item.kind == "squares" and len(item.numbers) > 1 and item.numbers[1] > 0:
+            return item.numbers[0] / item.numbers[1]
+    return 1.0
+
+
 def nice_step(span: float) -> float:
     """A step of 1, 2 or 5 (times 10, 100 ... or 0.1 ...) giving about 8 numbers on an axis."""
     rough = max(span, 1e-9) / 8
@@ -38,7 +47,8 @@ def panel_height(panel: Panel, width: float, panels: int) -> float:
         return width * (0.5 if panels == 1 else 0.8)
     left, right, bottom, top = bounds(panel.items)
     tallest = TALLEST if panels == 1 else width * 0.9          # a tall drawing on its own keeps its shape
-    return min(max(width * (top - bottom) / max(right - left, 1e-9), width * 0.2), tallest)
+    tall = (top - bottom) * y_scale(panel)
+    return min(max(width * tall / max(right - left, 1e-9), width * 0.2), tallest)
 
 
 def axes_3d_ends(item: Item, items: list[Item]) -> list[Point]:

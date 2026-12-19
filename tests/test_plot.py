@@ -163,6 +163,18 @@ class ReadTest(unittest.TestCase):
         self.assertLessEqual(bottom, -2)
         self.assertGreaterEqual(top, 2)
 
+    def test_graph_paper_with_its_own_step_up(self):
+        """every 0.05 by 0.2: a line every 0.05 across and every 0.2 up, in squares."""
+        panels, problems = plot.read("squares: (0, 0) (1.2, 5), every 0.05 by 0.2\n"
+                                     'axes: x "l / m", y "T² / s²", numbers')
+        self.assertEqual(problems, [])
+        self.assertEqual(panels[0].items[0].numbers, [0.05, 0.2])
+        self.assertAlmostEqual(measure.y_scale(panels[0]), 0.25)
+        plain, _ = plot.read("squares: (0, 0) (4, 4), every 2")
+        self.assertEqual(measure.y_scale(plain[0]), 1.0)
+        drawn = plot.draw("squares: (0, 0) (1.2, 5), every 0.05 by 0.2", 40, False, "#ffffff")
+        self.assertEqual(drawn.problems, [])
+
     def test_bounds_hold_a_whole_resistor_and_cell(self):
         """A part on the edge of a circuit sticks out of its wire: all of it is drawn."""
         panels, _ = plot.read("wire: (0, 0) (0, 3) (6, 3) (6, 0) (0, 0)\n"

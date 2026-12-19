@@ -16,7 +16,7 @@ curve: y = x^2 - 2 for x from -2 to 2, blue, label "y = x² − 2"
 
 Here, each example shows its lines first, then the drawing they make. In the editor, type `cur` or `poi` at the start of a line inside the block: the suggestions show every kind of line.
 
-More: [[Cheat sheet - Math]], [[Cheat sheet - Worksheets and books]].
+More: [[Cheat sheet - Geometry]] for figures with named points, [[Cheat sheet - Physics diagrams]] for forces, waves, light and circuits, [[Cheat sheet - Math]], [[Cheat sheet - Worksheets and books]].
 
 ## A graph
 

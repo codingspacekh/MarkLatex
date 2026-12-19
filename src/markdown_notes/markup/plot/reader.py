@@ -195,8 +195,9 @@ def read_words(item: Item, words: list[str]) -> None:
         item.words.append("from")
         item.numbers += [degrees(number) for number in " ".join(words[1:]).split(" to ")]
     elif words[0] in NUMBERED and len(words) > 1:          # radius 2, down 0.7, from 0.6 to 2
-        item.words.append(words[0])
-        item.numbers += [value(number) for number in " ".join(words[1:]).split(" to ")]
+        item.words.append(words[0])                        # (every 0.1 by 0.5: squared paper's
+        apart = " to " if words[0] != "every" else " by "  # step along x, then up y)
+        item.numbers += [value(number) for number in " ".join(words[1:]).split(apart)]
     elif all(word in FLAGS for word in words):
         item.flags.update(words)
     else:

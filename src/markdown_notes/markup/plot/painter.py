@@ -16,6 +16,7 @@ from markdown_notes.markup.plot.measure import (
     smooth,
     spread,
     toward,
+    y_scale,
 )
 from markdown_notes.markup.plot.parts import COLORS, MARKERS, Item, Panel
 
@@ -58,7 +59,7 @@ class Painter:
         axes.set_ylim(self.view[2], self.view[3])
         axes.axis("off")
         if keeps_shape(panel):
-            axes.set_aspect("equal", adjustable="box")    # a circle stays round
+            axes.set_aspect(y_scale(panel), adjustable="box")   # a circle stays round, a square square
 
     def paint(self) -> None:
         for index, item in enumerate(self.panel.items):
@@ -189,13 +190,14 @@ class Painter:
     def draw_squares(self, item: Item) -> None:
         """Squared paper: thin lines every step (every 2 ...), under what is written after it."""
         step = item.numbers[0] if item.numbers else 1.0
+        up = item.numbers[1] if len(item.numbers) > 1 else step   # every 0.1 by 0.5: its own step up
         (x0, y0), (x1, y1) = item.points
         x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
         style = {"color": self.colours.of(item.color or "pale grey"), "lw": 0.6, "zorder": self.z("shape")}
         for k in range(round((x1 - x0) / step) + 1):
             self.axes.plot([x0 + k * step] * 2, [y0, y1], **style)
-        for k in range(round((y1 - y0) / step) + 1):
-            self.axes.plot([x0, x1], [y0 + k * step] * 2, **style)
+        for k in range(round((y1 - y0) / up) + 1):
+            self.axes.plot([x0, x1], [y0 + k * up] * 2, **style)
 
     def draw_curve(self, item: Item) -> None:
         low, high = self.view[2], self.view[3]

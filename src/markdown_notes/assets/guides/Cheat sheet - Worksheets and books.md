@@ -8,7 +8,7 @@ font-size: 9.5
 
 # Worksheets and books cheat sheet
 
-Any note can become a printed document: its settings at the top give it a title, a header and a footer, then the **PDF** button makes the pages. Two ready notes to copy: [[Example - Worksheet]] and [[Example - Book chapter]].
+Any note can become a printed document: its settings at the top give it a title, a header and a footer, then the **PDF** button makes the pages. Ready notes to copy: [[Example - Worksheet]], [[Example - Physics paper]], [[Example - Khmer maths paper]], [[Example - Khmer physics paper]] and [[Example - Book chapter]]. [[Cheat sheet - Document styles]] puts the settings together into looks.
 
 More: [[Cheat sheet - Markdown]], [[Cheat sheet - Math]], [[Cheat sheet - Drawings]].
 

@@ -21,7 +21,8 @@ Your notes are ordinary *.md* files, so any editor can open them.
 > Tip: everything saves by itself a moment after you stop typing.
 
 The **?** button opens the cheat sheets: [[Cheat sheet - Markdown]], [[Cheat sheet - Math]],
-[[Cheat sheet - Drawings]] and [[Cheat sheet - Worksheets and books]].
+[[Cheat sheet - Drawings]], [[Cheat sheet - Geometry]], [[Cheat sheet - Physics diagrams]],
+[[Cheat sheet - Worksheets and books]] and [[Cheat sheet - Document styles]], with example papers to copy.
 
 Links look like [this](https://www.python.org). Links to other notes look like [[Science homework]].
 

@@ -179,6 +179,8 @@ class BlockWriter:
             pass                                           # drawn, by drawing()
         elif block.kind == "code":
             pdf.ln(LINE * 0.2)
+            if pdf.get_y() + self.least(block) > pdf.page_break_trigger and not at_page_top(pdf):
+                next_area(pdf)                 # no room for its first lines: no empty box here
             self.boxed(lambda: self.code_lines(block.text), fill=CODE_BACKGROUND)
             pdf.ln(LINE * 0.6)
         elif block.kind == "rule":                         # a light line across the page
@@ -351,6 +353,9 @@ class BlockWriter:
             picture = plot.draw(block.text, dpi=DPI)
             if picture is not None:                        # the whole drawing, and room for
                 return self.drawing_size(block.text, picture)[1] + 2 * LINE   # answers under it
+        if block.kind == "code":                           # its box's first two lines (all, if it
+            lines = block.text.count("\n") + 1           # has 3 or fewer: it isn't split then)
+            return 5 + self.size * CODE_SCALE / self.pdf.k * 1.45 * (lines if lines < 4 else 2)
         if block.kind == "frame":                          # its first block
             return LINE + (self.least(block.blocks[0]) if block.blocks else 0)
         if block.kind == "quote":                          # an alert's title, and what's under it
@@ -383,7 +388,7 @@ class BlockWriter:
         if at_page_top(pdf) or following is None:
             return False
         lines = self.line_heights(block.text)
-        if not self.drawing_after(following) and (following.kind not in ("math", "quote", "table")
+        if not self.drawing_after(following) and (following.kind not in ("math", "quote", "table", "code")
                                                   or len(lines) > 2):
             return False
         need = sum(lines) + LINE * 0.8 + self.least(following)     # (and the gap between them)
@@ -459,7 +464,9 @@ class BlockWriter:
         size = self.size * CODE_SCALE
         height = size / pdf.k * 1.45
         pdf.set_font(fonts(pdf).code, "", size)
-        fits = max(10, int((pdf.epw - self.indent - 8) / pdf.get_string_width("M")))   # letters a line
+        letter = pdf.get_string_width("M")                # every letter of the code font is this wide
+        fits = max(10, int((pdf.epw - self.indent - 8) / letter))   # letters a line
+        words = Words(pdf, self.size, gap=0)
         pdf.ln(2.5)
         chunks = [line[at:at + fits] for line in code.expandtabs(4).split("\n")
                   for at in range(0, max(len(line), 1), fits)]
@@ -469,8 +476,13 @@ class BlockWriter:
                 next_area(pdf)
             top = pdf.get_y()
             pdf.set_text_color(*TEXT_COLOR)
-            pdf.text(pdf.l_margin + self.indent + 4, top + height * 0.72, safe(chunk, pdf))   # this column
+            x = pdf.l_margin + self.indent + 4             # this column
+            for part, style, family in words.by_font(chunk, "code"):   # ⁻ or Khmer: a font that has it
+                words.font(style, family)
+                words.put(safe(part, pdf), x, top + height * 0.72)
+                x += len(part) * letter if style == "code" else pdf.get_string_width(part)
             pdf.set_y(top + height)
+        words.font("code")
         pdf.ln(2.5)
 
     def quote_inside(self, block: Block, strong: str) -> None:

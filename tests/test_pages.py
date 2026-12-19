@@ -7,7 +7,7 @@ from pathlib import Path
 from markdown_notes.exporters import EXPORTERS
 from markdown_notes.exporters.html_exporter import css_content
 from markdown_notes.exporters.pdf.blocks import beside_side, bold_words, flows_beside
-from markdown_notes.exporters.pdf.page import NotesPDF, page_breaks
+from markdown_notes.exporters.pdf.page import NotesPDF, behind, page_breaks
 from markdown_notes.markup.front_matter import (
     fill_in,
     margin_text,
@@ -308,3 +308,44 @@ class KeepTogetherTest(unittest.TestCase):
                          if word[4] in ("x", "1", "36")]
                 self.assertEqual(len(set(pages)), 1)                  # its header, first and last row
 
+
+
+class CodeBoxTest(unittest.TestCase):
+    """A code block's grey box, across pages and columns."""
+
+    def pages(self, text: str) -> "pymupdf.Document":
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "code.pdf"
+        EXPORTERS["pdf"].export("Code", text, folder.name, path)
+        return pymupdf.open(path)
+
+    def test_a_box_moved_behind_says_its_colour(self):
+        """fpdf leaves out a colour that is already the current one; moved to the top of
+        another page, the box would then be black."""
+        pdf = NotesPDF()
+        pdf.add_page()
+        pdf.set_fill_color(230, 230, 230)                 # already the box's colour
+        pdf.add_page()
+
+        def box() -> None:
+            pdf.set_fill_color(230, 230, 230)
+            pdf.rect(10, 10, 50, 20, style="F")
+        behind(pdf, 1, 0, box)
+        moved = bytes(pdf.pages[1].contents).split(b"Q\n")[0]
+        self.assertIn(b" rg", moved)
+
+    def test_the_line_before_it_and_its_first_lines_stay_together(self):
+        code = "\n".join(f"line {n}" for n in range(12))
+        for filler in range(30, 42):                       # the block starts lower each time
+            with self.subTest(filler=filler):
+                document = self.pages("\n\n".join(["A line of words."] * filler)
+                                      + f"\n\nThen:\n\n```text\n{code}\n```\n")
+                lead = next(page.number for page in document if "Then:" in page.get_text())
+                first = next(page.number for page in document if "line 0" in page.get_text())
+                second = next(page.number for page in document if "line 1" in page.get_text())
+                self.assertEqual((lead, first), (first, second))
+
+    def test_a_letter_the_code_font_lacks_is_still_written(self):
+        text = self.pages("```text\naxes: x \"t / s\", y \"v / m s⁻¹\"\n```\n")[0].get_text()
+        self.assertIn("s⁻¹", text)

@@ -14,7 +14,7 @@ from markdown_notes.assets import TEXT as TEXT_FONT
 from markdown_notes.assets import font_file
 from markdown_notes.markup import formula
 from markdown_notes.markup.khmer import has_khmer
-from markdown_notes.markup.plot.measure import TALLEST, bounds, keeps_shape, panel_height
+from markdown_notes.markup.plot.measure import TALLEST, bounds, keeps_shape, panel_height, y_scale
 from markdown_notes.markup.plot.painter import Colours, Painter
 from markdown_notes.markup.plot.parts import Panel
 from markdown_notes.markup.plot.reader import read
@@ -245,7 +245,8 @@ def figure_bytes(panels: list[Panel], dpi: int, colours: Colours, kind: str, set
         width = WIDTH if len(panels) == 1 else min(6.5, 2.4 * len(panels))
         if len(panels) == 1 and keeps_shape(panels[0]):    # a tall drawing gets narrower instead
             left, right, bottom, top = bounds(panels[0].items)
-            width = min(WIDTH, max(0.8, TALLEST * (right - left) / max(top - bottom, 1e-9)))
+            tall = (top - bottom) * y_scale(panels[0])
+            width = min(WIDTH, max(0.8, TALLEST * (right - left) / max(tall, 1e-9)))
         chosen = {item.kind: item.numbers[0] / 2.54 for panel in panels for item in panel.items
                   if item.kind in ("width", "height")}     # width: 12, height: 6 (cm)
         width = chosen.get("width", width)
