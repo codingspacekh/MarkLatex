@@ -94,10 +94,10 @@ class SettingsPresenterTest(unittest.TestCase):
             settings = Settings.load(f"{folder}/settings.json")
             window = FakeWindow()
             presenter = SettingsPresenter(settings, window)
-            presenter.appearance_changed("Light")
-            presenter.font_size_changed(19.6)                 # a slider gives floats
-            presenter.autosave_changed(0)
-            presenter.preview_font_changed("Georgia")
+            presenter.change("appearance", "Light")
+            presenter.change("font_size", 19.6)               # a slider gives floats
+            presenter.change("autosave", 0)
+            presenter.change("preview_font", "Georgia")
             self.assertEqual((window.appearance, window.font_size, window.preview_font),
                              ("Light", 19, "Georgia"))
             saved = Settings.load(f"{folder}/settings.json")
@@ -111,8 +111,8 @@ class SettingsPresenterTest(unittest.TestCase):
             presenter = SettingsPresenter(settings, window)
             presenter.start()
             self.assertEqual(window.editor_helpers, (True, True))        # both on at first
-            presenter.line_numbers_changed(0)
-            presenter.suggestions_changed(0)
+            presenter.change("line_numbers", 0)
+            presenter.change("suggestions", 0)
             self.assertEqual(window.editor_helpers, (False, False))
             saved = Settings.load(f"{folder}/settings.json")
             self.assertEqual((saved.line_numbers, saved.suggestions), (False, False))

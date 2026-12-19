@@ -1,4 +1,6 @@
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import customtkinter as ctk
 
@@ -18,7 +20,25 @@ from markdown_notes.views.tab_bar import TabBar
 from markdown_notes.views.toolbar import Toolbar
 
 MODIFIER = "Command" if sys.platform == "darwin" else "Control"     # ⌘ on a Mac
+KEY_NAMES = {"slash": "/", "comma": ",", "backslash": "\\"}
 
+
+def key_name(key):
+    """How a shortcut is written for people: "Ctrl+B" (or "Cmd+B" on a Mac)."""
+    return f"{'Cmd' if MODIFIER == 'Command' else 'Ctrl'}+{KEY_NAMES.get(key, key).upper()}"
+
+
+@dataclass
+class Command:
+    """Something the user can do, with a key, a toolbar button, or both."""
+    does: str                        # what it does: "Bold" (the tooltip, the shortcuts list)
+    run: Callable[[], object]
+    key: str = ""                    # Ctrl + this key, like "b" (a Tk key name: "comma")
+    button: str = ""                 # its toolbar button's label, like "B"
+    side: str = "left"               # where its button goes
+
+    def tooltip(self):
+        return f"{self.does}  ({key_name(self.key)})" if self.key else self.does
 
 
 class MainWindow(ctk.CTk):
@@ -56,6 +76,13 @@ class MainWindow(ctk.CTk):
         self.status = StatusBar(self)
         self.status.grid(row=3, column=1, sticky="ew")
 
+    def add_commands(self, commands):
+        """Each Command's toolbar button (with its shortcut in the tooltip) and its key."""
+        for side in ("left", "right"):
+            self.toolbar.add_buttons([(command.button, command.tooltip(), command.run) for command in commands
+                                      if command.button and command.side == side], side=side)
+        self.bind_shortcuts([(command.key, command.does, command.run) for command in commands if command.key])
+
     def bind_shortcuts(self, shortcuts):
         """shortcuts is a list of (key, description, function)."""
         self.shortcuts = shortcuts
@@ -68,14 +95,11 @@ class MainWindow(ctk.CTk):
                 sequence = f"<{MODIFIER}-{k}>"
                 self.bind(sequence, handler)
                 # The text box has its own Ctrl keys (Ctrl+K deletes a line!). It gets the
-                # key before the window does, so bind there too and return "break".
-                self.editor.textbox.bind(sequence, handler)
+                # key before the window does, so it takes them too and returns "break".
+                self.editor.take_key(sequence, handler)
 
     def show_shortcuts(self):
-        name = "Cmd" if MODIFIER == "Command" else "Ctrl"
-        keys = {"slash": "/", "comma": ",", "backslash": "\\"}
-        lines = [f"{name}+{keys.get(key, key).upper():<4} {description}"
-                 for key, description, _ in self.shortcuts]
+        lines = [f"{key_name(key):<9} {description}" for key, description, _ in self.shortcuts]
         dialogs.show_info(self, "Keyboard shortcuts", "\n".join(lines))
 
     # ---------- called by presenters ----------

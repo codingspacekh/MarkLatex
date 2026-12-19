@@ -50,5 +50,30 @@ class ArchitectureTest(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "")
 
 
+class PortsTest(unittest.TestCase):
+    """presenters/ports.py lists what each view must do. The real view and the test's
+    fake must both do all of it, or a presenter tested with the fake would break in
+    the app."""
+
+    def test_views_and_fakes_have_every_method(self):
+        import importlib
+        import inspect
+
+        from markdown_notes.presenters.ports import VIEWS
+        from tests import fakes
+        for protocol, (real, fake) in VIEWS.items():
+            module, name = real.rsplit(".", 1)
+            classes = [getattr(importlib.import_module(module), name), getattr(fakes, fake)]
+            wanted = [name for name, _ in inspect.getmembers(protocol, inspect.isfunction)
+                      if not name.startswith("_")]
+            for cls in classes:
+                for method in wanted:
+                    with self.subTest(view=cls.__name__, method=method):
+                        self.assertTrue(callable(getattr(cls, method, None)))
+                        mine = inspect.signature(getattr(cls, method))
+                        theirs = inspect.signature(getattr(protocol, method))
+                        self.assertEqual(len(mine.parameters), len(theirs.parameters))
+
+
 if __name__ == "__main__":
     unittest.main()

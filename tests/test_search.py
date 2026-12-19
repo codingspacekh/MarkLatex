@@ -5,7 +5,7 @@ from markdown_notes.models.note_store import NoteStore
 from markdown_notes.models.search import Match, SearchError, search, snippet
 from markdown_notes.models.workspace import Workspace
 from markdown_notes.presenters.search_presenter import SearchPresenter
-from tests.fakes import FakeWindow
+from tests.fakes import FakeEditor, FakeNotesPresenter, FakeSearchPanel, FakeWindow
 
 NOTES = [("Pets", "I have a Cat.\nThe cat is black."), ("Food", "rice\ncatfish curry")]
 
@@ -41,34 +41,6 @@ class SearchTest(unittest.TestCase):
 
 
 
-class FakeSearchPanel:
-    def __init__(self):
-        self.query, self.use_regex = "", False
-        self.results, self.message = None, ""
-
-    def get_query(self):
-        return self.query, self.use_regex
-
-    def show_results(self, matches):
-        self.results = matches
-
-    def show_message(self, text):
-        self.message = text
-
-
-class FakeNotesPresenter:
-    def __init__(self, workspace):
-        self.workspace = workspace
-
-    def open(self, name):
-        self.workspace.open(name, "")
-
-
-class FakeEditorView:
-    def show_match(self, line_number, start, end):
-        self.match = (line_number, start, end)
-
-
 class SearchPresenterTest(unittest.TestCase):
 
     def setUp(self):
@@ -78,7 +50,7 @@ class SearchPresenterTest(unittest.TestCase):
         for name, text in NOTES:
             self.store.write(name, text)
         self.workspace = Workspace()
-        self.panel, self.window, self.editor = FakeSearchPanel(), FakeWindow(), FakeEditorView()
+        self.panel, self.window, self.editor = FakeSearchPanel(), FakeWindow(), FakeEditor()
         self.presenter = SearchPresenter(self.store, self.workspace, self.panel,
                                          FakeNotesPresenter(self.workspace), self.editor,
                                          self.window)

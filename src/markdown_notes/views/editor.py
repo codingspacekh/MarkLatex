@@ -6,7 +6,7 @@ import customtkinter as ctk
 from markdown_notes.assets import KHMER as KHMER_FONT
 from markdown_notes.markup import completion
 from markdown_notes.views.fonts import add_app_fonts
-from markdown_notes.views.theme import MONO, MUTED, SELECTED, SYNTAX, TEXT
+from markdown_notes.views.theme import MONO, MUTED, SELECTED, SYNTAX, TEXT, mode
 
 EMPTY_MESSAGE = "Open a note from the list, or press + New."
 LIST_KEYS = {"Up", "Down", "Return", "Tab", "Escape", "Shift_L", "Shift_R", "Control_L", "Control_R",
@@ -58,7 +58,7 @@ class Editor(ctk.CTkFrame):
         """Give each highlighter tag its colour for light or dark mode, and the line
         numbers and the list theirs. (CTkTextbox doesn't allow a different font in a
         tag, so we only use colour.)"""
-        for tag, color in SYNTAX[ctk.get_appearance_mode()].items():
+        for tag, color in SYNTAX[mode()].items():
             self.textbox.tag_config(tag, foreground=color)
         paper = self.textbox._apply_appearance_mode(self.textbox.cget("fg_color"))
         self.numbers.configure(background=paper)
@@ -255,6 +255,11 @@ class Editor(ctk.CTkFrame):
             self.inner.tag_remove(tag, "1.0", "end")
         for tag, start, end in spans:
             self.inner.tag_add(tag, f"1.0 + {start} chars", f"1.0 + {end} chars")
+
+    def take_key(self, sequence, handler):
+        """Let the window's shortcut have this key first: the text box has its own
+        meanings for some (Ctrl+K deletes a line)."""
+        self.textbox.bind(sequence, handler)
 
     def show_match(self, line_number, start, end):
         """Select a search result and scroll to it."""

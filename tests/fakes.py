@@ -94,8 +94,39 @@ class FakeEditor:
         self.selection = change.select
         self.presenter.text_changed(self.text)
 
+    def show_match(self, line_number, start, end):
+        self.match = (line_number, start, end)
+
     def clear(self):
         self.text = None
+
+
+class FakeSearchPanel:
+    def __init__(self):
+        self.query, self.use_regex = "", False
+        self.results, self.message = None, ""
+
+    def get_query(self):
+        return self.query, self.use_regex
+
+    def show_results(self, matches):
+        self.results = matches
+
+    def show_message(self, text):
+        self.message = text
+
+
+class FakeNotesPresenter:
+    """The NotesPresenter, which the search and the preview use to open notes."""
+    def __init__(self, workspace=None):
+        self.workspace = workspace
+        self.links = []
+
+    def open(self, name):
+        self.workspace.open(name, "")
+
+    def open_link(self, name):
+        self.links.append(name)
 
 
 class FakePreview:

@@ -23,7 +23,7 @@ from markdown_notes.markup.khmer import KHMER_RUN, has_khmer, word_breaks
 from markdown_notes.markup.rich_text import FONT, Run, Table
 from markdown_notes.markup.table_layout import lay_out
 from markdown_notes.views.fonts import add_app_fonts, tk_family
-from markdown_notes.views.theme import MONO, PREVIEW
+from markdown_notes.views.theme import MONO, PREVIEW, is_dark, mode
 
 EMPTY_MESSAGE = "The preview shows up here."
 MAX_PICTURE = (480, 360)
@@ -233,7 +233,7 @@ class Preview(ctk.CTkFrame):
         self.text.tag_lower("code_margin")
 
     def apply_colors(self):
-        colors = PREVIEW[ctk.get_appearance_mode()]
+        colors = PREVIEW[mode()]
         self.text.configure(background=colors["background"], foreground=colors["text"])
         self.text.tag_configure("link", foreground=colors["link"])
         self.text.tag_configure("marker", foreground=colors["accent"])
@@ -248,13 +248,13 @@ class Preview(ctk.CTkFrame):
         self.text.tag_configure("wikilink", foreground=colors["wikilink"])
         self.text.tag_configure("quote_li", foreground=colors["muted"])
         for kind in ALERT_COLORS:
-            strong, pale = alert_colors(kind, dark=ctk.get_appearance_mode() == "Dark")
+            strong, pale = alert_colors(kind, dark=is_dark())
             self.text.tag_configure(f"alert_{kind}", background=pale, lmargincolor=pale)
             self.text.tag_configure(f"alert_title_{kind}", foreground=strong)
         for tag in ("code", "codeblock", "h1_code", "h2_code", "h3_code"):
             self.text.tag_configure(tag, background=colors["code_background"])
         self.text.tag_configure("code_margin", lmargincolor=colors["background"])
-        dark = ctk.get_appearance_mode() == "Dark"
+        dark = is_dark()
         for name in BAND_COLORS:
             for tag, (back, words) in ((f"band_{name}", band_colors(name, dark)),
                                        (f"band_pale_{name}", pale_band_colors(name, dark))):
@@ -412,7 +412,7 @@ class Preview(ctk.CTkFrame):
         or None if mathtext can't draw it."""
         display = "math_block" in run.tags
         base = run.tags[0]                       # p, li, h1, quote, td, math_block, equation ...
-        colors = PREVIEW[ctk.get_appearance_mode()]
+        colors = PREVIEW[mode()]
         color = colors["muted"] if base in ("quote", "quote_li") else colors["text"]
         band = next((tag for tag in run.tags if tag.startswith(("band_", "heading_"))), None)
         if band:                                 # in a heading's band, or a coloured heading: its colour
@@ -501,8 +501,8 @@ class Preview(ctk.CTkFrame):
     def insert_plot(self, run):
         """A ```plot block, drawn (markup/plot.py): its words the size of the text,
         and never wider than the preview. Lines it couldn't read are listed under it."""
-        colors = PREVIEW[ctk.get_appearance_mode()]
-        dark = ctk.get_appearance_mode() == "Dark"
+        colors = PREVIEW[mode()]
+        dark = is_dark()
         dpi = round(self.size * 7.2)                 # its 9 pt words come out about 0.9 x the text
         drawn = plot.draw(run.text, dpi, dark, colors["background"])
         if drawn is not None and drawn.width > self.line_width:
