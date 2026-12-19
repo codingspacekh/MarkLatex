@@ -8,6 +8,7 @@ names of the styles (tags) it should be drawn with.
 The preview view only has to insert the runs. All the deciding happens here,
 in plain Python, so it can be tested without a window.
 """
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -50,19 +51,40 @@ def inline_runs(text: str, base: str) -> list[Run]:
             runs.append(Run(span.text, (base, "tag")))
         else:                                            # bold, italic, code, link
             runs.append(Run(span.text, (base, span.kind), span.target))
-    return runs
+    return glue_punctuation(runs)
+
+
+PUNCTUATION = re.compile(r"^[,.;:]+")
+
+
+def glue_punctuation(runs: list[Run]) -> list[Run]:
+    """A formula is a picture, and the preview may start a new line straight after a
+    picture, even before a comma. So a comma or full stop right after a formula
+    goes into the formula:  "$x$, then"  ->  "$x,$" " then"."""
+    glued: list[Run] = []
+    for run in runs:
+        before = glued[-1] if glued else None
+        found = PUNCTUATION.match(run.text) if "math" not in run.tags else None
+        if before is not None and "math" in before.tags and found and len(run.tags) == 1:
+            glued[-1] = Run(before.text + found[0], before.tags, before.target)
+            run = Run(run.text[found.end():], run.tags, run.target)
+            if not run.text:
+                continue
+        glued.append(run)
+    return glued
 
 
 def heading_runs(text: str, tag: str) -> list[Run]:
     """A heading is all one style, so **bold** or a link in it is just its words.
-    Only a formula stays a formula."""
+    Only a formula stays a formula, and `code` stays code, at the heading's size
+    ("h2_code"): a label like `Wk 13`."""
     runs: list[Run] = []
     words = ""
     for span in parse_inline(text):
-        if span.kind == "math":
+        if span.kind in ("math", "code"):
             if words:
                 runs.append(Run(words, (tag,)))
-            runs.append(Run(span.text, (tag, "math")))
+            runs.append(Run(span.text, (tag, "math" if span.kind == "math" else f"{tag}_code")))
             words = ""
         else:
             words += span.text
@@ -94,14 +116,23 @@ def quote_runs(block: Block) -> list[Run | Table]:
     """The blocks inside a quote, in the quote's style. An alert starts with its title,
     and every run in it also gets its kind ("alert_tip"), which colours the box."""
     if not block.alert:
-        return [retag(run, QUOTE_TAGS) for run in block_runs(block.blocks)] + [Run("\n", ("gap",))]
+        quoted = [inside_box(retag(run, QUOTE_TAGS)) for run in block_runs(block.blocks)]
+        return quoted + [Run("\n", ("gap",))]
     kind = (f"alert_{block.alert}",)
     title = ("alert_title",) + kind + (f"alert_title_{block.alert}",)
     runs: list[Run | Table] = [Run(block.title + "\n", title)]
     for run in block_runs(block.blocks):
-        run = retag(run, ALERT_TAGS)
+        run = inside_box(retag(run, ALERT_TAGS))
         runs.append(run if isinstance(run, Table) else Run(run.text, run.tags + kind, run.target))
     return runs + [Run("\n", ("gap",))]                # so the next block doesn't touch it
+
+
+def inside_box(run: Run | Table) -> Run | Table:
+    """In a quote a list starts further in, so a list inside it does too: "box_nest1"."""
+    if isinstance(run, Table):
+        return run
+    tags = tuple("box_" + tag if tag.startswith("nest") else tag for tag in run.tags)
+    return Run(run.text, tags, run.target)
 
 
 def retag(run: Run | Table, names: dict[str, str]) -> Run | Table:
@@ -143,12 +174,31 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                 runs.append(Run(marker, ("li", "marker")))
                 runs += inline_runs(item, "li")
                 runs.append(Run("\n", ("li",)))
+                runs += [deeper(run) for run in block_runs(block.nested.get(number - 1, []))]
         elif block.kind == "quote":
             runs += quote_runs(block)
         else:                                            # a paragraph
             runs += inline_runs(block.text, "p")
             runs.append(Run("\n", ("p",)))
     return runs
+
+
+BULLETS = ["•  ", "◦  ", "▪  "]                         # one for each level of a list
+DEEPEST = 4
+
+
+def deeper(run: Run | Table) -> Run | Table:
+    """A run of a list inside a list: moved in one more step ("nest1", "nest2" ...),
+    with the next kind of bullet."""
+    if isinstance(run, Table):
+        return run
+    level = next((int(tag[4:]) for tag in run.tags if tag.startswith("nest")), 0)
+    tags = tuple(tag for tag in run.tags if not tag.startswith("nest"))
+    tags += (f"nest{min(level + 1, DEEPEST)}",)
+    text = run.text
+    if "marker" in run.tags and text in BULLETS:
+        text = BULLETS[(level + 1) % len(BULLETS)]
+    return Run(text, tags, run.target)
 
 
 def backlink_runs(names: list[str]) -> list[Run]:

@@ -83,6 +83,11 @@ class Preview(ctk.CTkFrame):
             "alert_title": dict(font=font(bold=True), lmargin1=16, lmargin2=16, spacing1=8, spacing3=4),
             "alert": dict(font=font(), lmargin1=16, lmargin2=16, rmargin=8, spacing3=6),
             "alert_li": dict(font=font(), lmargin1=28, lmargin2=50, rmargin=8, spacing3=4),
+            # A list inside a list (rich_text.deeper), moved in one more step each time.
+            **{f"nest{level}": dict(lmargin1=12 + 24 * level, lmargin2=34 + 24 * level)
+               for level in range(1, 5)},
+            **{f"box_nest{level}": dict(lmargin1=28 + 24 * level, lmargin2=50 + 24 * level)
+               for level in range(1, 5)},                  # (in a quote, lists start at 28)
             "codeblock": dict(font=(MONO, -(size - 1)), lmargin1=12, lmargin2=12,
                               spacing1=1, spacing3=1),
             "rule": dict(font=font(), justify="center", spacing3=10),
@@ -98,6 +103,9 @@ class Preview(ctk.CTkFrame):
             "bold": dict(font=font(bold=True)),
             "italic": dict(font=font(italic=True)),
             "code": dict(font=(MONO, -(size - 1))),
+            "h1_code": dict(font=(MONO, -round(size * 1.5))),     # `code` in a heading
+            "h2_code": dict(font=(MONO, -round(size * 1.2))),
+            "h3_code": dict(font=(MONO, -round(size * 1.05))),
             "link": dict(underline=True),
             "marker": dict(),
             "tag": dict(),
@@ -133,7 +141,7 @@ class Preview(ctk.CTkFrame):
             strong, pale = alert_colors(kind, dark=ctk.get_appearance_mode() == "Dark")
             self.text.tag_configure(f"alert_{kind}", background=pale, lmargincolor=pale)
             self.text.tag_configure(f"alert_title_{kind}", foreground=strong)
-        for tag in ("code", "codeblock"):
+        for tag in ("code", "codeblock", "h1_code", "h2_code", "h3_code"):
             self.text.tag_configure(tag, background=colors["code_background"])
         self.text.tag_configure("math_error", foreground=colors["accent"])
         self.redraw()                        # formulas are pictures: draw them in the new colour
@@ -218,7 +226,9 @@ class Preview(ctk.CTkFrame):
         colors = PREVIEW[ctk.get_appearance_mode()]
         color = colors["muted"] if base in ("quote", "quote_li") else colors["text"]
         font = tkfont.Font(font=self.text.tag_cget(base, "font") or self.text.tag_cget("p", "font"))
-        size = self.size * (1.25 if display else 1) * self.font_scale(base)
+        # LaTeX's letters are smaller than most fonts' at the same size, so formulas are
+        # drawn 1.2 times bigger to match the words (GitHub's KaTeX uses 1.21).
+        size = self.size * (1.35 if display else 1.2) * self.font_scale(base)
         return self.formula_picture(run.text, size, color, display, font)
 
     def formula_width(self, latex):

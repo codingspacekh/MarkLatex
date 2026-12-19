@@ -71,9 +71,15 @@ def block_html(block: Block) -> str:
         return f"<blockquote>\n{inside}\n</blockquote>"
     if block.kind in ("list", "numbered"):
         tag = "ul" if block.kind == "list" else "ol"
-        items = "\n".join(f"<li>{inline_html(item)}</li>" for item in block.items)
+        items = "\n".join(f"<li>{inline_html(item)}{nested_html(block.nested.get(number, []))}</li>"
+                          for number, item in enumerate(block.items))
         return f"<{tag}>\n{items}\n</{tag}>"
     return f"<p>{inline_html(block.text)}</p>"
+
+
+def nested_html(blocks: list[Block]) -> str:
+    """The lists inside a list item, as the markdown library writes them."""
+    return "".join(block_html(inner) + "\n" for inner in blocks)
 
 
 def to_html(text: str) -> str:

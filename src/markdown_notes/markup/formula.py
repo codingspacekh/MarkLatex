@@ -36,7 +36,19 @@ ALIASES = {
     # Bigger brackets: mathtext can't size them by hand, so they stay their own size.
     r"\big": "", r"\Big": "", r"\bigg": "", r"\Bigg": "", r"\bigl": "", r"\bigr": "",
     r"\Bigl": "", r"\Bigr": "", r"\biggl": "", r"\biggr": "", r"\Biggl": "", r"\Biggr": "",
+    r"\limits": "", r"\nolimits": "",            # (see SIDE_LIMITS)
 }
+# In a sentence LaTeX draws a sum smaller, with its limits at the side: a + ∑ₖ k.
+# mathtext always draws it big, limits above and below. Its Unicode characters are
+# drawn the small way, so in a sentence (and with \nolimits) they are used instead.
+SIDE_LIMITS = {
+    r"\sum": "∑", r"\prod": "∏", r"\coprod": "∐", r"\int": "∫", r"\oint": "∮", r"\iint": "∬",
+    r"\iiint": "∭", r"\bigcup": "⋃", r"\bigcap": "⋂", r"\bigoplus": "⨁", r"\bigotimes": "⨂",
+    r"\bigvee": "⋁", r"\bigwedge": "⋀",
+}
+# The same for words with a limit under them, like lim over x -> 0: as a plain word
+# its limit goes to the side.
+SIDE_WORDS = {r"\lim", r"\max", r"\min", r"\sup", r"\inf", r"\limsup", r"\liminf"}
 PMOD = re.compile(r"\\pmod\{([^{}]*)\}")       # a \equiv b \pmod{n}  ->  a \equiv b (mod n)
 COMMAND = re.compile(r"\\[a-zA-Z]+")
 # Words in a formula: \textbf{To boldly go}. mathtext has the \math... kind instead, which
@@ -58,10 +70,21 @@ class Formula:
 def mathtext_latex(latex: str, display: bool) -> str:
     """Our LaTeX in words mathtext knows. A formula on its own line (display) gets
     full-size fractions, like LaTeX's \\displaystyle, which mathtext doesn't have."""
+    display = display or r"\displaystyle" in latex
     def swap(match: re.Match[str]) -> str:
         command = match[0]
         if command == r"\displaystyle":
             return ""
+        after = match.string[match.end():].lstrip()
+        if command in SIDE_LIMITS or command in SIDE_WORDS:
+            if after.startswith(r"\limits") or (display and not after.startswith(r"\nolimits")):
+                return command                         # limits above and below
+            if command in SIDE_LIMITS:
+                return SIDE_LIMITS[command]
+            if after.startswith(("_", r"\nolimits")):
+                if command in (r"\limsup", r"\liminf"):      # two words: \operatorname gets those wrong
+                    return r"\mathrm{lim\," + command[4:] + "}"
+                return r"\operatorname{" + command[1:] + "}"   # a thin space after, like LaTeX
         if display and command == r"\frac":
             return r"\dfrac"
         return ALIASES.get(command, command)
@@ -82,8 +105,9 @@ def draw(latex: str, size: float, color: str, dpi: int = 72, display: bool = Fal
     found = ink(latex, size, dpi, display)
     if found is None:
         return None
-    picture = Image.new("RGBA", found.mask.size, color)   # the colour everywhere ...
-    picture.putalpha(found.mask)                          # ... seen only where there is ink
+    mask = found.mask if dpi > 100 else found.mask.point(DARKER)
+    picture = Image.new("RGBA", mask.size, color)   # the colour everywhere ...
+    picture.putalpha(mask)                          # ... seen only where there is ink
     png = io.BytesIO()
     picture.save(png, format="PNG")
     return Formula(png.getvalue(), picture.width, picture.height, found.depth)
@@ -170,6 +194,12 @@ def save_ink(found: Ink, file: Path) -> None:
         found.mask.save(file, pnginfo=info)
     except OSError:                              # no room, no permission: just don't keep it
         pass
+
+
+# A picture for the screen is small, and a sharp screen blurs it when it doubles its
+# size, so its thin lines look grey next to the words. Its half-inked pixels are
+# made darker to make up for that: 50% ink becomes 68%, 10% becomes 28%.
+DARKER = [round(255 * (ink / 255) ** 0.55) for ink in range(256)]
 
 
 def png_size(png: bytes) -> tuple[int, int]:

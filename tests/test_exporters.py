@@ -121,6 +121,11 @@ class ExporterTest(unittest.TestCase):
         self.assertEqual([[p.text for p in line] for line in lines],
                          [["one", "two"], ["three", ""], ["four"]])
 
+    def test_pdf_with_a_list_inside_a_list(self):
+        path = self.folder / "nested.pdf"
+        EXPORTERS["pdf"].export("Nested", "1. one\n   - $x^2$\n     - deep\n2. two", self.folder, path)
+        self.assertEqual(path.read_bytes()[:5], b"%PDF-")
+
     def test_pdf_with_quotes_and_alerts(self):
         path = self.folder / "alerts.pdf"
         note = ("> **Tips**\n>\n> - one $x$\n> - two\n\n> [!TIP] Tips & tricks\n> - $\\frac{a}{b}$\n\n"

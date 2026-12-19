@@ -61,6 +61,7 @@ class Block:
     text: str = ""              # the words (for code: the code itself; for math: the LaTeX)
     level: int = 0              # 1 to 6, for headings
     items: list[str] = field(default_factory=list)  # for list and numbered
+    nested: dict[int, list["Block"]] = field(default_factory=dict)   # item number -> blocks under it
     language: str = ""          # for code: what follows ``` like "python" or "mermaid"
     rows: list[list[str]] = field(default_factory=list)   # for table: the header row first
     align: list[str] = field(default_factory=list)  # for table: "left", "center", "right" or ""
@@ -199,6 +200,45 @@ def parse_quote(lines: list[str]) -> Block:
     return Block("quote", text, blocks=parse("\n".join(lines)), alert=alert, title=title)
 
 
+def indent(line: str) -> int:
+    """How many spaces a line starts with (a tab counts as 4)."""
+    line = line.expandtabs(4)
+    return len(line) - len(line.lstrip(" "))
+
+
+def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
+    """A list, from line i. Lines moved in by 2 spaces or more belong to the item
+    above them: a list inside the list, or more words for that item.
+
+        - Fruit                 items ["Fruit", "Bread"]
+          - apples              nested {0: [a list of "apples", "pears"]}
+          - pears
+        - Bread
+    """
+    base = indent(lines[i])
+    pattern = BULLET if BULLET.match(lines[i]) else NUMBERED
+    items: list[str] = []
+    nested: dict[int, list[Block]] = {}
+    while i < len(lines) and lines[i].strip():
+        if indent(lines[i]) >= base + 2 and items:          # under the item above
+            inner = []
+            while i < len(lines) and lines[i].strip() and indent(lines[i]) >= base + 2:
+                inner.append(lines[i].expandtabs(4))
+                i += 1
+            least = min(indent(line) for line in inner)
+            under = parse("\n".join(line[least:] for line in inner))
+            if under and under[0].kind == "paragraph" and len(items) - 1 not in nested:
+                items[-1] += "\n" + under.pop(0).text         # more words for the item
+            if under:
+                nested.setdefault(len(items) - 1, []).extend(under)
+        elif match := pattern.match(lines[i]):
+            items.append(match[1])
+            i += 1
+        else:                                                # another kind of list: a new one
+            break
+    return Block("list" if pattern is BULLET else "numbered", items=items, nested=nested), i
+
+
 def parse(text: str) -> list[Block]:
     """Split Markdown text into blocks."""
     lines = without_comments(text.replace("\r\n", "\n")).split("\n")
@@ -235,12 +275,8 @@ def parse(text: str) -> list[Block]:
                 i += 1
             blocks.append(parse_quote(quoted))
         elif BULLET.match(line) or NUMBERED.match(line):
-            pattern = BULLET if BULLET.match(line) else NUMBERED
-            items = []
-            while i < len(lines) and (match := pattern.match(lines[i])):
-                items.append(match[1])
-                i += 1
-            blocks.append(Block("list" if pattern is BULLET else "numbered", items=items))
+            block, i = parse_list(lines, i)
+            blocks.append(block)
         elif is_table_start(lines, i):
             block, i = parse_table(lines, i)
             blocks.append(block)

@@ -70,6 +70,8 @@ class CompareWithLibraryTest(unittest.TestCase):
         "1. first\n2. second",
         "> A quote",
         "> **Tips**\n>\n> - one\n> - two",                  # blocks inside a quote
+        "- a\n    - b\n    - c\n- d",                          # a list inside a list
+        "1. a\n    - b\n        - c\n2. d",
         "```\nprint('hi')\n```",
         "---",
         "[Python](https://www.python.org) and ![a cat](cat.png)",
@@ -167,6 +169,26 @@ class MathTest(unittest.TestCase):
     def test_html_for_a_numbered_equation(self):          # KaTeX draws the \tag
         self.assertEqual(to_html("\\begin{equation} x \\end{equation}"),
                          '<div class="math display">x \\tag{1}</div>')
+
+
+class NestedListTest(unittest.TestCase):
+
+    def test_a_list_inside_a_list(self):
+        [block] = parse("- Fruit\n  - apples\n  1. pears\n- Bread")
+        self.assertEqual(block.items, ["Fruit", "Bread"])
+        self.assertEqual(block.nested, {0: [Block("list", items=["apples"]),
+                                            Block("numbered", items=["pears"])]})
+
+    def test_two_spaces_are_enough_like_on_github(self):
+        [block] = parse("1. one\n  - a\n    - deep\n2. two")
+        self.assertEqual(block.nested[0][0].nested, {0: [Block("list", items=["deep"])]})
+
+    def test_moved_in_words_belong_to_the_item(self):
+        [block] = parse("- one\n  more words\n- two")
+        self.assertEqual((block.items, block.nested), (["one\nmore words", "two"], {}))
+
+    def test_a_list_still_ends_at_another_kind(self):
+        self.assertEqual([b.kind for b in parse("- a\n1. b")], ["list", "numbered"])
 
 
 class QuoteTest(unittest.TestCase):

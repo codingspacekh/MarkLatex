@@ -74,7 +74,7 @@ class HtmlWriter:
 
 def drawn_here(block: Block) -> bool:
     """Formulas, tables and quotes are written by this file; the rest goes in as HTML."""
-    return block.kind in ("math", "table", "quote") or has_formulas(block)
+    return block.kind in ("math", "table", "quote") or bool(block.nested) or has_formulas(block)
 
 
 def has_formulas(block: Block) -> bool:
@@ -129,8 +129,14 @@ class FormulaWriter:
             self.lines([block.text], indent=self.indent, italic=self.italic)
         else:
             numbered = block.kind == "numbered"
-            self.lines(block.items, indent=self.indent + 6, italic=self.italic,
-                       marker=lambda n: f"{n}. " if numbered else f"{BULLET} ")
+            for number, item in enumerate(block.items, start=1):
+                self.lines([item], indent=self.indent + 6, italic=self.italic, start=number,
+                           marker=lambda n: f"{n}. " if numbered else f"{BULLET} ")
+                if number - 1 in block.nested:             # a list inside the list
+                    self.indent += 6
+                    for inner in block.nested[number - 1]:
+                        self.write(inner)
+                    self.indent -= 6
         pdf.ln(LINE * 0.5)                                 # a gap after the block
 
     def quote(self, block: Block) -> None:
@@ -187,10 +193,11 @@ class FormulaWriter:
         writer.indent, writer.italic, writer.color = saved
         pdf.set_text_color(*writer.color)
 
-    def lines(self, lines: list[str], indent: float = 0, italic: bool = False, marker=None) -> None:
+    def lines(self, lines: list[str], indent: float = 0, italic: bool = False, marker=None,
+              start: int = 1) -> None:
         pdf = self.pdf
         margin = pdf.l_margin
-        for number, line in enumerate(lines, start=1):
+        for number, line in enumerate(lines, start=start):
             pdf.set_x(margin + indent)
             if marker:
                 pdf.set_font(FONT, size=self.size)

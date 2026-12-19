@@ -46,7 +46,7 @@ class RichTextTest(unittest.TestCase):
                          [("caption",), ("codeblock", "gap_above", "gap_below"), ("gap",)])
 
     def test_formulas(self):
-        self.assertIn(Run("x^2", ("p", "math")), to_runs("Then $x^2$."))
+        self.assertIn(Run("x^2", ("p", "math")), to_runs("Then $x^2$ here"))
         self.assertEqual(to_runs("$$\nx^2\n$$"), [Run("x^2", ("math_block",)), Run("\n", ("math_block",))])
         self.assertEqual(to_runs("# Area $\\pi r^2$"),
                          [Run("Area ", ("h1",)), Run("\\pi r^2", ("h1", "math")), Run("\n", ("h1",))])
@@ -61,6 +61,35 @@ class RichTextTest(unittest.TestCase):
         self.assertEqual([(run.text, run.tags) for run in runs],
                          [("one\n", ("codeblock", "gap_above")), ("two\n", ("codeblock",)),
                           ("three\n", ("codeblock", "gap_below")), ("\n", ("gap",))])
+
+
+class NestedListRunsTest(unittest.TestCase):
+
+    def test_each_level_moves_in_with_its_own_bullet(self):
+        runs = to_runs("- a\n  - b\n    - c")
+        self.assertEqual([(r.text, r.tags) for r in runs if "marker" in r.tags],
+                         [("•  ", ("li", "marker")), ("◦  ", ("li", "marker", "nest1")),
+                          ("▪  ", ("li", "marker", "nest2"))])
+
+
+class HeadingCodeTest(unittest.TestCase):
+
+    def test_code_in_a_heading_stays_code(self):
+        self.assertEqual(to_runs("## P1 Proof `Wk 1-3`"),
+                         [Run("P1 Proof ", ("h2",)), Run("Wk 1-3", ("h2", "h2_code")), Run("\n", ("h2",))])
+
+
+class PunctuationTest(unittest.TestCase):
+
+    def test_a_comma_after_a_formula_goes_into_it(self):
+        self.assertEqual(to_runs("in $[0, 1]$, then $x$.")[:4],
+                         [Run("in ", ("p",)), Run("[0, 1],", ("p", "math")), Run(" then ", ("p",)),
+                          Run("x.", ("p", "math"))])
+
+    def test_only_punctuation_that_touches_it(self):
+        runs = to_runs("$x$ , and $y$**,**")
+        self.assertEqual(runs[1], Run(" , and ", ("p",)))           # a space between: not glued
+        self.assertEqual(runs[3], Run(",", ("p", "bold")))         # bold: not glued
 
 
 class QuoteRunsTest(unittest.TestCase):

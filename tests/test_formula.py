@@ -47,6 +47,28 @@ class FormulaTest(unittest.TestCase):
         self.assertEqual(mathtext_latex(r"\frac{a}{b}", display=False), r"\frac{a}{b}")
 
 
+class SentenceSizeTest(unittest.TestCase):
+    """In a sentence a sum is small, with its limits at the side, like LaTeX does."""
+
+    def test_in_a_sentence(self):
+        self.assertEqual(mathtext_latex(r"\sum_{k=1}^n k", display=False), "∑_{k=1}^n k")
+        self.assertEqual(mathtext_latex(r"\lim_{x \to 0} f", display=False),
+                         r"\operatorname{lim}_{x \to 0} f")
+        self.assertEqual(mathtext_latex(r"\limsup_n a_n", display=False), r"\mathrm{lim\,sup}_n a_n")
+        self.assertEqual(mathtext_latex(r"\max(a, b)", display=False), r"\max(a, b)")   # no limit: as it is
+
+    def test_on_its_own_line(self):
+        self.assertEqual(mathtext_latex(r"\sum_{k=1}^n k", display=True), r"\sum_{k=1}^n k")
+        self.assertEqual(mathtext_latex(r"\lim_{x \to 0} f", display=True), r"\lim_{x \to 0} f")
+
+    def test_limits_and_nolimits_choose(self):
+        self.assertEqual(mathtext_latex(r"\sum\limits_{k} k", display=False), r"\sum_{k} k")
+        self.assertEqual(mathtext_latex(r"\sum\nolimits_{k} k", display=True), "∑_{k} k")
+        self.assertEqual(mathtext_latex(r"\displaystyle\sum_{k} k", display=False), r"\sum_{k} k")
+        for latex in (r"\sum\nolimits_{k} k", r"\int_0^1 x\,dx", r"\bigcup_i A_i", r"\liminf_n a_n"):
+            self.assertIsNotNone(draw(latex, 15, "#000000"), latex)
+
+
 class InkTest(unittest.TestCase):
     """A formula is read once, as grey ink; draw() only paints it."""
 
