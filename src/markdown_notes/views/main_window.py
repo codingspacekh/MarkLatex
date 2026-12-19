@@ -7,6 +7,7 @@ from markdown_notes.views import dialogs
 from markdown_notes.views.editor import Editor
 from markdown_notes.views.history_dialog import HistoryDialog
 from markdown_notes.views.preview import Preview
+from markdown_notes.views.repaint import one_repaint
 from markdown_notes.views.settings_dialog import SettingsDialog
 from markdown_notes.views.sidebar import Sidebar
 from markdown_notes.views.status_bar import StatusBar
@@ -14,6 +15,7 @@ from markdown_notes.views.tab_bar import TabBar
 from markdown_notes.views.toolbar import Toolbar
 
 MODIFIER = "Command" if sys.platform == "darwin" else "Control"     # ⌘ on a Mac
+
 
 
 class MainWindow(ctk.CTk):
@@ -88,10 +90,11 @@ class MainWindow(ctk.CTk):
         HistoryDialog(self, name, versions, presenter)
 
     def apply_appearance(self, mode):
-        ctk.set_appearance_mode(mode)
-        # CustomTkinter widgets change by themselves. Our tag colours don't.
-        self.editor.apply_colors()
-        self.preview.apply_colors()
+        with one_repaint(self):
+            ctk.set_appearance_mode(mode)
+            # CustomTkinter widgets change by themselves. Our tag colours don't.
+            self.editor.apply_colors()
+            self.preview.apply_colors()
 
     def apply_font_size(self, size):
         self.editor.set_font_size(size)
