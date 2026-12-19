@@ -35,6 +35,8 @@ def inline_html(text: str) -> str:
             parts.append(f'<span class="badge badge-{escape(span.target)}">{words}</span>')
         elif span.kind == "image":
             parts.append(f'<img alt="{escape(span.text)}" src="{escape(span.target)}" />')
+        elif span.kind == "break":                        # a line that ended with \
+            parts.append("<br />\n")
         else:
             parts.append(words)
     return "".join(parts)
@@ -83,7 +85,9 @@ def block_html(block: Block) -> str:
         picture = base64.b64encode(svg.encode("utf-8")).decode("ascii")   # SVG: sharp at any zoom
         place = f" plot-{side}" if (side := plot.placement(block.text)) else ""   # beside the words
         image = f'<img alt="drawing" src="data:image/svg+xml;base64,{picture}">'
-        return f'<figure class="plot{place}">{image}</figure>'
+        wide = plot.share(block.text)                     # place: right 50%
+        style = f' style="width: {wide:.0%}"' if side and wide != plot.SHARE else ""
+        return f'<figure class="plot{place}"{style}>{image}</figure>'
     if block.kind == "code":
         code = escape(block.text, quote=False)
         if block.language == "mermaid":                   # a diagram: the page draws it (Mermaid)

@@ -158,6 +158,8 @@ class Preview(ctk.CTkFrame):
             **{f"frame_{name}": dict() for name in BADGE_COLORS},         # ::: frame blue
         }
         tags["word_break"] = dict(font=(family, -1))     # made last: its tiny font wins
+        tags["line_break"] = dict(spacing3=2)            # a line ending in \: the next one close under
+        tags["hang"] = dict()                            # ... and under the words (hang_tag)
         for name, options in tags.items():
             self.text.tag_configure(name, **options)
         self.text.tag_raise("link")               # links win over the block's colour
@@ -252,10 +254,25 @@ class Preview(ctk.CTkFrame):
         if run.target:                           # remember where this piece of link goes
             self.targets[name] = run.target
             tags = tags + (name,)
+        if "hang" in tags:                       # after a line break in a list item
+            tags = tags + (self.hang_tag(tags),)
         if self.khmer and not extra_tags and "code" not in tags and has_khmer(run.text):
             self.insert_khmer(run.text, tags)
             return
         self.text.insert("end", run.text, tags)
+
+    def hang_tag(self, tags):
+        """A tag that starts a line where the lines after the first one start (lmargin2):
+        after a line break in a list item, under the item's words, not its number."""
+        order = self.text.tag_names()            # every tag, the weakest first
+        margin = 0
+        for tag in sorted((tag for tag in tags if tag in order), key=order.index):
+            if self.text.tag_cget(tag, "lmargin2"):
+                margin = int(float(str(self.text.tag_cget(tag, "lmargin2"))))
+        name = f"hang_{margin}"
+        self.text.tag_configure(name, lmargin1=margin)
+        self.text.tag_raise(name)
+        return name
 
     def copy_words(self, event=None):
         """Copy the chosen words, without the one-pixel spaces between Khmer words."""

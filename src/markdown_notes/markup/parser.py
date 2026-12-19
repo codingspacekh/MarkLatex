@@ -51,8 +51,13 @@ WIKILINK = r"\[\[(?P<wiki_name>[^\[\]\n]+)\]\]"
 MATH = r"(?<![\\$])\$(?P<math_text>[^\s$](?:[^$\n]*?[^\s\\$])?)\$(?![\d$])"
 PAREN_MATH = r"\\\((?P<paren_text>[^\n]+?)\\\)"          # \(x^2\), the LaTeX way to write $x^2$
 
+# A line that ends with \ (or two spaces) breaks there: the next one starts a new line in
+# the same paragraph. The parser marks the place with this (Unicode's "line separator").
+LINE_BREAK = "\u2028"
+
 INLINE = re.compile(
-    r"(?P<code>`(?P<code_text>[^`]+)`)"
+    r"(?P<line_break>\u2028[ \t\n]*)"
+    r"|(?P<code>`(?P<code_text>[^`]+)`)"
     r"|(?P<dollar>\\\$)"                                 # \$ is just a dollar sign
     rf"|(?P<math>{MATH})"
     rf"|(?P<paren>{PAREN_MATH})"
@@ -263,9 +268,19 @@ def indent(line: str) -> int:
     return len(line) - len(line.lstrip(" "))
 
 
+def goes_on(lines: list[str], i: int, base: int) -> bool:
+    """Empty lines at i, then a line moved in under a list's items: the item goes on,
+    with another paragraph, formula ... of its own."""
+    j = i
+    while j < len(lines) and not lines[j].strip():
+        j += 1
+    return i < j < len(lines) and indent(lines[j]) >= base + 2
+
+
 def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
     """A list, from line i. Lines moved in by 2 spaces or more belong to the item
-    above them: a list inside the list, or more words for that item.
+    above them: a list inside the list, or more words for that item. After an empty
+    line, they are a paragraph (or formula ...) of their own under the item.
 
         - Fruit                 items ["Fruit", "Bread"]
           - apples              nested {0: [a list of "apples", "pears"]}
@@ -279,24 +294,27 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
         (style, start), bracket = style_and_number(first[1]), first[2].replace(".", "")
     items: list[str] = []
     nested: dict[int, list[Block]] = {}
-    while i < len(lines) and lines[i].strip():
-        if indent(lines[i]) >= base + 2 and items:          # under the item above
-            inner = []
-            while i < len(lines) and lines[i].strip() and indent(lines[i]) >= base + 2:
+    while i < len(lines) and (lines[i].strip() or items and goes_on(lines, i, base)):
+        if indent(lines[i]) >= base + 2 and items or not lines[i].strip():   # under the item above
+            gap = not lines[i].strip()                       # after an empty line: a paragraph
+            inner = []                                       # of its own, under the item
+            while i < len(lines) and (lines[i].strip() and indent(lines[i]) >= base + 2
+                                      or not lines[i].strip() and goes_on(lines, i, base)):
                 inner.append(lines[i].expandtabs(4))
                 i += 1
-            least = min(indent(line) for line in inner)
+            least = min(indent(line) for line in inner if line.strip())
             under = parse_blocks("\n".join(line[least:] for line in inner))
-            if under and under[0].kind == "paragraph" and len(items) - 1 not in nested:
+            if under and under[0].kind == "paragraph" and len(items) - 1 not in nested and not gap:
                 items[-1] += "\n" + under.pop(0).text         # more words for the item
             if under:
                 nested.setdefault(len(items) - 1, []).extend(under)
         elif (match := pattern.match(lines[i])) and (pattern is BULLET
                                                      or style_and_number(match[1], style)[0] == style):
-            items.append(match[match.re.groups])            # its words: the last group
+            items.append(with_break(match[match.re.groups]))   # its words: the last group
             i += 1
         else:                                                # another kind of list: a new one
             break
+    items = [item.rstrip(LINE_BREAK) for item in items]     # (a break at its very end: none)
     if pattern is BULLET:
         return Block("list", items=items, nested=nested), i
     kind = ("" if style == "1" else style) + bracket                 # "", "I", "a)" ...
@@ -382,14 +400,26 @@ def parse_blocks(text: str) -> list[Block]:
             block, i = parse_table(lines, i)
             blocks.append(block)
         else:                                              # a paragraph: lines until a gap
-            words = [line.strip()]
+            words = [with_break(line)]
             i += 1
             while (i < len(lines) and lines[i].strip() and not starts_block(lines[i])
                    and not is_table_start(lines, i)):     # like GitHub: a table ends it
-                words.append(lines[i].strip())
+                words.append(with_break(lines[i]))
                 i += 1
-            blocks.append(Block("paragraph", "\n".join(words)))
+            blocks.append(Block("paragraph", "\n".join(words).rstrip(LINE_BREAK)))
     return blocks
+
+
+def with_break(line: str) -> str:
+    r"""One line of a paragraph or list item, without the spaces around it. If it ends
+    with \ or two spaces, LINE_BREAK takes their place: "x = 1\" -> "x = 1" + LINE_BREAK.
+    (LaTeX's \\ at the end of a line is a formula's, so it stays.)"""
+    words = line.strip(" \t")
+    if words.endswith("\\") and not words.endswith("\\\\"):
+        return words[:-1].rstrip() + LINE_BREAK
+    if line.endswith("  ") and words:
+        return words + LINE_BREAK
+    return words
 
 
 def parse_inline(text: str) -> list[Span]:
@@ -399,7 +429,9 @@ def parse_inline(text: str) -> list[Span]:
     for match in INLINE.finditer(text):
         if match.start() > position:                       # plain text before the match
             spans.append(Span("text", text[position:match.start()]))
-        if match["code"]:
+        if match["line_break"]:
+            spans.append(Span("break", ""))
+        elif match["code"]:
             spans.append(Span("code", match["code_text"]))
         elif match["dollar"]:
             spans.append(Span("text", "$"))

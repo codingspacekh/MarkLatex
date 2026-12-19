@@ -45,8 +45,14 @@ class Table:
 
 def inline_runs(text: str, base: str) -> list[Run]:
     """Runs for one block's words. base is the block's own tag, like "p" or "li"."""
-    runs = []
+    runs: list[Run] = []
+    hang: tuple[str, ...] = ()
     for span in parse_inline(text.replace("\n", " ")):   # one paragraph = one long line
+        if span.kind == "break":                         # ... unless a line ended with \: a new
+            runs.append(Run("\n", (base, "line_break")))  # line, which starts under the words
+            hang = ("hang",)                             # of a list item, not its number
+            continue
+        first = len(runs)
         if span.kind == "text":
             runs.append(Run(span.text, (base,)))
         elif span.kind == "image":
@@ -59,6 +65,7 @@ def inline_runs(text: str, base: str) -> list[Run]:
             runs.append(Run(f" {span.text} ", (base, "badge", f"badge_{span.target}")))
         else:                                            # bold, italic, code, link
             runs.append(Run(span.text, (base, span.kind), span.target))
+        runs[first:] = [Run(run.text, run.tags + hang, run.target) for run in runs[first:]]
     return glue_punctuation(runs)
 
 

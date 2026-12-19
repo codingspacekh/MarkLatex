@@ -384,7 +384,7 @@ CACHE: dict[str, Path | None] = {"folder": None}
 
 
 CACHE_LIMIT = 5000                          # pictures; a few hundred bytes each
-INK_VERSION = 2                             # one more when formulas are drawn differently
+INK_VERSION = 3                             # one more when formulas are drawn differently
 
 
 def use_cache_folder(folder: Path | None) -> None:
@@ -533,6 +533,11 @@ class KhmerWords:
     tag: float                      # how wide its bar is, in mathtext's em
 
 
+# Formulas are drawn bigger than the words around them (LaTeX's letters are small), so
+# a Khmer word in one is drawn smaller again, to come out about the size of the text.
+KHMER_SIZE = 0.85
+
+
 def khmer_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-untyped-def]
     """The formula with its Khmer words in place, shaped like Khmer is written.
 
@@ -563,7 +568,7 @@ def khmer_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-unty
         if not KHMER.search(text):
             return match[0]
         bold = match[1] in ("textbf", "mathbf")
-        width = shaped(text, bold, size).get_width_height()[0] / 64 / em
+        width = shaped(text, bold, size * KHMER_SIZE).get_width_height()[0] / 64 / em
         tag = TAG + TAG_STEP * len(words)              # each word's bar a different width
         words.append(KhmerWords(text, bold, tag))
         return (r"{\overline{\hspace{" + f"{tag:.4f}" + r"}}\hspace{" + f"{max(width - tag, 0):.4f}"
@@ -588,7 +593,7 @@ def khmer_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-unty
             return None
         rect, scale = found
         rects.remove(rect)
-        points = size * scale
+        points = size * scale * KHMER_SIZE
         x, y, width, thickness = rect
         left, baseline = x - layout.left, y - layout.top + drop * scale
         x0, x1 = math.floor(left) - 1, math.ceil(left + width) + 2

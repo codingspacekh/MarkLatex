@@ -144,6 +144,7 @@ class Item:
     formula: str = ""                                      # a curve's y = ...
     lower: str = ""                                        # fill: between y = ... and y = (this)
     label_color: str = ""                                  # a polygon's side lengths (sides "3" "4" "5")
+    ranges: dict[str, tuple[float, float]] = field(default_factory=dict)   # axes: ..., x from -3 to 3
 
 
 def split_top(text: str) -> list[str]:
@@ -198,6 +199,8 @@ BETWEEN = re.compile(r"^between\s+y\s*=\s*(.+?)\s+and\s+y\s*=\s*(.+?)\s+for\s+x\
 NEW_LINE = re.compile(r"\s*\\\\\s*")                       # "two \\ lines": a new line, like LaTeX's
 QUOTED = re.compile(r'"([^"]*)"')
 AXIS = re.compile(r'(x|y)\s*(?:"([^"]*)")?')
+RANGE = re.compile(r"(x|y)\s+from\s+(.+?)\s+to\s+(.+)")      # axes: ..., x from -3 to 3
+PLACE = re.compile(r"(right|left)(?:\s+\d+(?:\.\d+)?\s*%)?")     # place: right 50%
 
 
 NAME = r"[A-Z][\w']*"                                     # A, B, T1, T₂, A' ...
@@ -279,10 +282,19 @@ def read_part(item: Item, part: str) -> None:
         if numbered[1]:
             item.numbers.append(value(numbered[1]))
         return
-    if item.kind == "place":                               # place: right
-        if part not in ("right", "left"):
+    if item.kind == "place":                               # place: right (or right 50%)
+        if not (placed := PLACE.fullmatch(part)):
             raise PlotError(f"a drawing can be placed right or left of the words, not {part!r}")
-        item.words.append(part)
+        item.words.append(placed[1])
+        return
+    if item.kind == "font":                                # font: 11 (points)
+        item.numbers.append(value(part.removesuffix("pt")))
+        return
+    if item.kind == "axes" and (stretch := RANGE.fullmatch(part)):   # axes: ..., x from -3 to 3
+        low, high = sorted((value(stretch[2]), value(stretch[3])))
+        if low == high:
+            raise PlotError(f"{stretch[1]} goes from one number to a bigger one, not {part!r}")
+        item.ranges[stretch[1]] = (low, high)
         return
     if item.kind == "axes" and part == "equal":           # axes: ..., equal: x and y to the same scale
         item.words.append("equal")
@@ -405,7 +417,7 @@ KINDS = {
     "legend": (0, 0), "panels": (0, 0), "panel": (0, 0),
     "label": (1, 999), "length": (2, 2), "right angle": (3, 3), "ticks": (2, 999),
     "arc": (1, 3), "sector": (1, 3), "squares": (2, 2), "place": (0, 0),
-    "ellipse": (1, 1), "width": (0, 0), "height": (0, 0),
+    "ellipse": (1, 1), "width": (0, 0), "height": (0, 0), "font": (0, 0),
 }
 
 
@@ -454,6 +466,8 @@ def check(item: Item) -> None:
     if item.kind == "ellipse" and len(item.numbers) != 2:
         raise PlotError("an ellipse is its centre and two radii, across and up: "
                         "ellipse: (0, 0) radius 2 by 3")
+    if item.kind == "font" and (len(item.numbers) != 1 or not 4 <= item.numbers[0] <= 30):
+        raise PlotError("font is the size of the drawing's words in points, like font: 11")
     if item.kind in ("width", "height") and len(item.numbers) != 1:
         raise PlotError(f"{item.kind} is a size in cm, like {item.kind}: 8")
     if item.kind in ("arc", "sector") and len(item.points) == 2:
@@ -528,10 +542,25 @@ def construct(text: str, original: str) -> list[Point]:
                     "meet A B, C D, on A B at 1/3, 5 from O at 40°, centre of A B C ...")
 
 
+PLACED = re.compile(r"^\s*place\s*:\s*(right|left)(?:\s+(\d+(?:\.\d+)?)\s*%)?\s*$",
+                    re.MULTILINE | re.IGNORECASE)
+SHARE = 0.4                                                # a drawing beside the words: 40% wide
+WIDEST_SHARE = 0.7
+
+
 def placement(source: str) -> str:
     """ "right" or "left" if the block says place: right (beside the words), else ""."""
-    found = re.search(r"^\s*place\s*:\s*(right|left)\s*$", source, re.MULTILINE | re.IGNORECASE)
+    found = PLACED.search(source)
     return found[1].lower() if found else ""
+
+
+def share(source: str) -> float:
+    """How much of the width a drawing beside the words takes: place: right 50% -> 0.5.
+    40% if it doesn't say; never more than 70%, so there is room for words."""
+    found = PLACED.search(source)
+    if not found or not found[2]:
+        return SHARE
+    return min(max(float(found[2]) / 100, 0.1), WIDEST_SHARE)
 
 
 BESIDE = 7.0                                               # cm: a drawing beside the words
@@ -725,7 +754,7 @@ FONT_FILES = ["SourceSans3-Regular.ttf", "SourceSans3-It.ttf", "SourceSans3-Bold
               "KantumruyPro-Regular.ttf", "KantumruyPro-Bold.ttf"]       # (for Khmer words)
 TEXT_SIZE = 9.0                                            # points
 WIDTH = 5.0                                                # inches: a graph's width
-DRAWING_VERSION = 6       # change it when drawings change: old ones in the cache are then not used
+DRAWING_VERSION = 7       # change it when drawings change: old ones in the cache are then not used
 TALLEST = 2.6                                              # inches: a drawing narrows to stay below it
 
 
@@ -861,8 +890,10 @@ def render(panels: list[Panel], dpi: int, colours: Colours, kind: str) -> bytes:
 
     # Letters the first font hasn't got come from the next: Khmer from Kantumruy Pro
     # (matplotlib shapes it, with its libraqm), ∝, ≈ ... from DejaVu.
+    chosen = [item.numbers[0] for panel in panels for item in panel.items if item.kind == "font"]
     settings = {"font.family": [text_font(), KHMER_FONT, "DejaVu Sans"],
-                "font.size": TEXT_SIZE, "mathtext.fontset": "cm", "text.color": colours.ink,
+                "font.size": chosen[0] if chosen else TEXT_SIZE,      # font: 11
+                "mathtext.fontset": "cm", "text.color": colours.ink,
                 "svg.fonttype": "path", "svg.hashsalt": "plot"}
     # A label with Khmer and a $formula$ is measured before khmer_with_maths draws it
     # again: matplotlib would log that its formula fonts have no Khmer letters.
@@ -975,7 +1006,10 @@ def bounds(items: list[Item]) -> tuple[float, float, float, float]:
                     ys.append(y)
     if not xs or not ys:
         return 0, 1, 0, 1
-    return min(xs), max(xs), min(ys), max(ys)
+    ranges = {axis: span for item in items if item.kind == "axes" for axis, span in item.ranges.items()}
+    left, right = ranges.get("x", (min(xs), max(xs)))       # axes: ..., x from -3 to 3: just that
+    bottom, top = ranges.get("y", (min(ys), max(ys)))
+    return left, right, bottom, top
 
 
 def curve_points(item: Item, steps: int = 400, curve: str = "") -> list[tuple[float, float]]:
@@ -1062,6 +1096,8 @@ class Painter:
     def __init__(self, axes, panel: Panel, colours: Colours):  # type: ignore[no-untyped-def]
         self.axes, self.panel, self.colours = axes, panel, colours
         self.legend = next((item for item in panel.items if item.kind == "legend"), None)
+        from matplotlib import rcParams
+        self.text_size = float(rcParams["font.size"])          # 9 points, or the block's font: 11
         left, right, bottom, top = bounds(panel.items)
         self.middle = ((left + right) / 2, (bottom + top) / 2)    # labels go away from it
         self.span = max(right - left, top - bottom) or 1.0     # marks are sized from it
@@ -1092,7 +1128,7 @@ class Painter:
         for item in self.captions:
             words = self.axes.text(0.5, below, item.text, transform=self.axes.transAxes, ha="center",
                                    va="top", color=self.colours.of(item.color or "black"),
-                                   fontsize=TEXT_SIZE)
+                                   fontsize=self.text_size)
             below = self.lowest([words])
         if self.panel.title:
             self.axes.text(0.5, below, self.panel.title, transform=self.axes.transAxes, ha="center",
@@ -1176,7 +1212,7 @@ class Painter:
     def axis_numbers(self, item: Item) -> None:
         """A number at each step along both axes, with a little mark, and 0 once."""
         left, right, bottom, top = bounds(self.panel.items)
-        small = {"fontsize": TEXT_SIZE * 0.8, "color": self.colours.ink, "textcoords": "offset points"}
+        small = {"fontsize": self.text_size * 0.85, "color": self.colours.ink, "textcoords": "offset points"}
         mark = {"color": self.colours.ink, "lw": 0.8, "zorder": self.z("mark")}
         size = 0.012 * self.span
         x_step = item.numbers[0] if item.numbers else nice_step(right - left)
@@ -1485,7 +1521,7 @@ class Painter:
         if item.text:
             for x, y in spots:
                 self.axes.text(x, y, item.text, ha="center", va="center", color=color,
-                               fontsize=TEXT_SIZE * 0.9)
+                               fontsize=self.text_size * 0.9)
             return
         marker, hollow = MARKERS[item.marker or "dots"]
         self.axes.plot([s[0] for s in spots], [s[1] for s in spots], marker, color=color, ms=6, mew=1,

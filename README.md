@@ -58,9 +58,9 @@ in brackets (x, y), then words that say how it looks:
 
 | Line | Draws |
 |:-----|:------|
-| `axes: x "name", y "name"` | the two axes of a graph, with their names (add `numbers`, or `numbers 2`, for numbers along them; `equal` keeps x and y to the same scale, so a circle stays round) |
+| `axes: x "name", y "name"` | the two axes of a graph, with their names (add `numbers`, or `numbers 2`, for numbers along them; `equal` keeps x and y to the same scale, so a circle stays round; `x from -3 to 3`, `y from -2 to 2` shows just that much) |
 | `squares: (corner) (corner)` | squared paper, a line every 1 (`every 2` ...); write it first, so it goes under the rest |
-| `place: right` | the drawing at the right (or `left`) of the words after it, in the PDF and web page |
+| `place: right` | the drawing at the right (or `left`) of the words after it, in the PDF and web page; `place: right 50%` makes it half the width (40% if it doesn't say, 70% at most) |
 | `curve: y = ... for x from a to b` | a graph of a formula: `x^2`, `3 sin(2x)`, `e^(-x)`, `sqrt(x)`, `ln(x)` ... |
 | `line:` `arrow:` (2 points) | a straight line; an arrow (`both ends` for ↔) |
 | `path:` `wire:` `polygon:` (many points) | lines joined up (`smooth` to curve them); a closed shape |
@@ -79,6 +79,7 @@ in brackets (x, y), then words that say how it looks:
 | `resistor:` `cell:` | circuit symbols between two points (join them with `wire:`) |
 | `legend: right` `panels:` `panel: "title"` | the names of the curves; drawings side by side |
 | `width: 8` `height: 5` | the drawing's size, in cm |
+| `font: 11` | the size of the drawing's words and numbers, in points (9 if it doesn't say) |
 
 The words after the points: a colour (`orange`, `blue`, `green`, `red`, `grey`,
 `pale blue` ...), `dashed`, `dotted`, `thick`, `bold`, `italic`, `hatched` (thin
@@ -204,11 +205,21 @@ folder can be deleted at any time; it tidies itself when it gets big.
 
 A list can hold lists: move the inner items in by 2 spaces or more. Each level gets
 its own bullet. Lines moved in under an item, without a bullet, are more of its words.
+After an empty line, they are a paragraph (or a formula, a table ...) of their own,
+still under the item: its working, lined up with its words, not its number.
 
     1. Factorise first:
        - common factor
        - difference of squares
     2. Then solve.
+
+       $$x^2 - 4 = (x - 2)(x + 2)$$
+
+A line that ends with `\` (or two spaces) breaks there: the next line starts a new
+line, in the same paragraph or list item, under its words.
+
+    II. Find a and b.\
+        Then find the equation of (E).
 
 A numbered list can count other ways, like Pandoc: its first item says how, and where
 it starts. `I.` `II.` (Roman), `A.` `B.` and `a.` `b.` (letters), `i.` `ii.`, and in
@@ -294,7 +305,8 @@ space (U+200B) is a place to break too.
 Khmer words can be inside a formula too, like `$I_{\text{ចូល}}$` or
 `$x = 2 \text{ ឬ } x = 3$`. matplotlib's formulas have no Khmer letters, so the app keeps
 an empty space as wide as each word, and writes the word there itself (see `khmer_ink`
-in markup/formula.py).
+in markup/formula.py). Formulas are drawn a little bigger than the words around them,
+so their Khmer words are drawn a little smaller again: the same size as the text.
 Words in a drawing can mix the two as well: `text: (2, 4) "ចំណុច $M(2, 4)$"`.
 
 ## Web page and PDF

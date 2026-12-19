@@ -340,14 +340,17 @@ class FormulaWriter:
             self.lines([block.text], indent=self.indent, italic=self.italic)
         else:
             numbered = block.kind == "numbered"
+            def marker(n: int) -> str:
+                return f"{list_marker(block, n)} " if numbered else f"{BULLET} "
             for number, item in enumerate(block.items, start=1):
-                self.lines([item], indent=self.indent + 6, italic=self.italic, start=number,
-                           marker=lambda n: f"{list_marker(block, n)} " if numbered else f"{BULLET} ")
-                if number - 1 in block.nested:             # a list inside the list
-                    self.indent += 6
-                    for inner in block.nested[number - 1]:
-                        self.write(inner)
-                    self.indent -= 6
+                self.lines([item], indent=self.indent + 6, italic=self.italic, start=number, marker=marker)
+                measure = Words(pdf, self.size, gap=0)     # how wide its marker is: "III. "
+                room = measure.width(measure.pieces(marker(number))) + pdf.get_string_width(" ")
+                for inner in block.nested.get(number - 1, []):   # under the item: a list's markers,
+                    step = room if inner.kind in ("list", "numbered") else 6 + room   # and words,
+                    self.indent += step                    # go under the item's words, not
+                    self.write(inner)                      # under its number
+                    self.indent -= step
         pdf.ln(LINE * 0.5)                                 # a gap after the block
 
     def band(self, block: Block) -> None:
@@ -391,13 +394,14 @@ class FormulaWriter:
 
     def beside(self, block: Block, side: str) -> None:
         """A ```plot block with place: right: the drawing at that side, at most 40% of
-        the width, and the words after it go beside it (NotesPDF.make_room)."""
+        the width (or place: right 50%), and the words after it go beside it (NotesPDF.make_room)."""
         pdf = self.pdf
-        drawn = plot.draw(plot.beside_source(block.text, pdf.epw * 0.4 / 10), dpi=DPI)   # (cm)
+        room = pdf.epw * plot.share(block.text)
+        drawn = plot.draw(plot.beside_source(block.text, room / 10), dpi=DPI)   # (cm)
         if drawn is None or not isinstance(pdf, NotesPDF):
             self.write(block)
             return
-        width = min(drawn.width * MM / DPI, pdf.epw * 0.4)
+        width = min(drawn.width * MM / DPI, room)
         height = width * drawn.height / drawn.width
         if pdf.get_y() + height > pdf.page_break_trigger and not at_page_top(pdf):
             next_area(pdf)
@@ -785,6 +789,7 @@ class Piece:
     fill: tuple[int, int, int] | None = None              # the box behind it: `code`, [EASY]{.green}
     soft: bool = False                                    # a line may break after it, with no space
                                                           # there: between two Khmer words
+    breaks: bool = False                                  # the line ends after it (a line ending in \)
 
 
 WORD = re.compile(r"\S+\s*|\s+")                          # a word with the spaces after it
@@ -818,6 +823,10 @@ class Words:
         pdf = self.pdf
         found: list[Piece] = []
         for span in parse_inline(text.replace("\n", " ").replace("\t", " ")):
+            if span.kind == "break":                       # a line that ended with \
+                if found:
+                    found[-1].breaks = True
+                continue
             if span.kind == "math":
                 drawn = formula.draw(span.text, self.size * self.fonts.math_scale, "#%02x%02x%02x" % color,
                                      dpi=DPI)
@@ -901,7 +910,7 @@ class Words:
         words: list[list[Piece]] = [[]]                   # pieces with no space between them
         for piece in pieces:
             words[-1].append(piece)
-            if piece.space or piece.soft:                  # (or between two Khmer words)
+            if piece.space or piece.soft or piece.breaks:  # (or between two Khmer words)
                 words.append([])
         lines: list[list[Piece]] = [[]]
         used = 0.0
@@ -917,10 +926,13 @@ class Words:
                         used = 0
                     lines[-1].append(piece)
                     used += piece.width + piece.space
-                continue
-            lines[-1] += word
-            used += size + word[-1].space
-        return lines
+            else:
+                lines[-1] += word
+                used += size + word[-1].space
+            if word[-1].breaks:                            # a line ending with \: a new one
+                lines.append([])
+                used = 0
+        return [line for line in lines if line] or [[]]
 
     def above(self, line: list[Piece]) -> float:
         """How far the line reaches above its baseline: its tallest piece."""
