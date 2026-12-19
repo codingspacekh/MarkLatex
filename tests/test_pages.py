@@ -122,6 +122,15 @@ class PagesInThePdfTest(unittest.TestCase):
             if "Last heading" in text:
                 self.assertIn("Its text", text)
 
+    def test_a_tips_box_title_stays_with_its_first_tip(self):
+        tall = "\\begin{pmatrix} a \\\\ b \\\\ c \\\\ d \\\\ e \\end{pmatrix}"   # a tall first line
+        box = f"> [!TIP] Box title\n> - First tip ${tall}$ here"
+        for lines in range(18, 30):                        # the box a little lower each time
+            filler = "\n\n".join(f"Line {n}" for n in range(lines))
+            for text in self.export(filler + "\n\n" + box):
+                if "Box title" in text:
+                    self.assertIn("First tip", text, f"after {lines} lines")
+
 
 class PagesOnTheWebPageTest(unittest.TestCase):
 

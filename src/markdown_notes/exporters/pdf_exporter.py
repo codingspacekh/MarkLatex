@@ -251,6 +251,14 @@ class FormulaWriter:
             return (drawn.height * MM / DPI if drawn else LINE) + 2 * LINE
         if block.kind == "table":
             return 4 * LINE                                # its header and first row
+        if block.kind == "quote":                          # an alert's title, and what's under it
+            title = 1.5 * LINE if block.alert else 0.5 * LINE
+            return title + (self.least(block.blocks[0]) if block.blocks else LINE)
+        if block.kind in ("paragraph", "list", "numbered") and (block.text or block.items):
+            words = Words(self.pdf, SIZE, gap=LINE - SIZE / self.pdf.k)   # its first two lines,
+            text = block.items[0] if block.items else block.text            # as tall as they are
+            wrapped = words.wrap(words.pieces(text), self.pdf.epw - self.indent - 12)
+            return sum(words.line_height(line) for line in wrapped[:2]) + 0.5 * LINE
         return 2.5 * LINE
 
     def quote(self, block: Block) -> None:
@@ -259,8 +267,8 @@ class FormulaWriter:
         pdf = self.pdf
         strong, pale = alert_colors(block.alert) if block.alert else ("#d0d7de", "")
         pdf.ln(LINE * 0.2)
-        if pdf.get_y() + 3 * LINE > pdf.page_break_trigger:   # no room for its title and a line or
-            pdf.add_page()                                     # two: it starts on the next page
+        if pdf.get_y() + self.least(block) > pdf.page_break_trigger and not at_page_top(pdf):
+            pdf.add_page()                 # no room for its title and first lines: on the next page
         self.boxed(lambda: self.quote_inside(block, strong), fill=rgb(pale) if pale else None,
                    bar=rgb(strong))
         pdf.ln(LINE * 0.5)
