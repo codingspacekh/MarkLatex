@@ -5,6 +5,7 @@ from pathlib import Path
 
 APPEARANCES = ("Light", "Dark", "System")
 MIN_FONT_SIZE, MAX_FONT_SIZE = 10, 28
+MIN_SPLIT, MAX_SPLIT = 0.2, 0.8
 
 
 @dataclass
@@ -13,6 +14,7 @@ class Settings:
     autosave: bool = True              # save by itself a moment after you stop typing
     show_preview: bool = True
     show_sidebar: bool = True          # the list of notes on the left
+    split: float = 0.5                 # how much of the width the editor gets; the preview has the rest
     appearance: str = "Dark"           # one of APPEARANCES
     font_size: int = 15
     preview_font: str = ""             # a font family like "Georgia"; "" means the system's font
@@ -45,6 +47,7 @@ class Settings:
         if settings.appearance not in APPEARANCES:
             settings.appearance = cls.appearance
         settings.font_size = clamp_font_size(settings.font_size)
+        settings.split = clamp_split(settings.split)
         return settings
 
     def save(self) -> bool:
@@ -62,6 +65,11 @@ class Settings:
         except OSError:
             return False
         return True
+
+
+def clamp_split(split: float) -> float:
+    """From MIN_SPLIT to MAX_SPLIT, so neither the editor nor the preview gets too thin."""
+    return max(MIN_SPLIT, min(float(split), MAX_SPLIT))
 
 
 def clamp_font_size(size: float) -> int:

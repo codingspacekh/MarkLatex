@@ -3,6 +3,7 @@ from dataclasses import replace
 from markdown_notes.markup.parser import is_web_address
 from markdown_notes.markup.rich_text import NOTE_LINK, Table, backlink_runs, to_runs
 from markdown_notes.models.note_index import NoteIndex, current_texts
+from markdown_notes.models.settings import clamp_split
 
 PREVIEW_DELAY = 300            # milliseconds: wait for a pause in typing
 
@@ -23,6 +24,13 @@ class PreviewPresenter:
 
     def start(self):
         self.window.show_preview(self.settings.show_preview)
+        self.window.set_split(self.settings.split)
+
+    def split_changed(self, split):
+        """The bar between the editor and the preview was dragged (or double-clicked)."""
+        self.settings.split = clamp_split(split)
+        self.settings.save()
+        self.window.set_split(self.settings.split)
 
     def on_workspace_event(self, event, document):
         if event in ("activated", "renamed"):

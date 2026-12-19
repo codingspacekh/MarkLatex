@@ -195,9 +195,9 @@ class SettingsTest(unittest.TestCase):
     def test_out_of_range_values_are_fixed(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
-            path.write_text('{"font_size": 200, "appearance": "Purple"}')
+            path.write_text('{"font_size": 200, "appearance": "Purple", "split": 0.99}')
             settings = Settings.load(path)
-            self.assertEqual((settings.font_size, settings.appearance), (28, "Dark"))
+            self.assertEqual((settings.font_size, settings.appearance, settings.split), (28, "Dark", 0.8))
 
     def test_the_file_has_only_settings(self):
         with tempfile.TemporaryDirectory() as folder:

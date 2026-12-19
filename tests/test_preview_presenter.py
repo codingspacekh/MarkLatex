@@ -35,6 +35,14 @@ class PreviewPresenterTest(unittest.TestCase):
     def texts(self):
         return [run.text for run in self.preview.runs]
 
+    def test_the_bar_between_editor_and_preview_is_remembered(self):
+        self.assertEqual(self.window.split, 0.5)                 # the default: half each
+        self.presenter.split_changed(0.65)
+        self.assertEqual(self.window.split, 0.65)
+        self.assertEqual(Settings.load(self.settings.path).split, 0.65)
+        self.presenter.split_changed(0.05)                       # dragged nearly to the edge
+        self.assertEqual(self.window.split, 0.2)                 # the editor stays usable
+
     def test_opening_shows_it_at_once(self):
         self.assertEqual(self.texts(), ["Hello\n"])
 

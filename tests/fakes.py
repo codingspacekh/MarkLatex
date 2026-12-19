@@ -145,6 +145,9 @@ class FakeWindow:
     def show_preview(self, visible):
         self.preview_visible = visible
 
+    def set_split(self, split):
+        self.split = split
+
     def schedule(self, milliseconds, function):
         job = f"job{len(self.jobs)}-{id(function)}"
         self.jobs[job] = function

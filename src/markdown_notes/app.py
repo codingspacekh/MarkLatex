@@ -47,6 +47,7 @@ def build():
     window.tabs.presenter = editor
     window.editor.presenter = editor
     window.preview.presenter = preview
+    window.divider.presenter = preview
     window.sidebar.search.presenter = search
     window.toolbar.add_buttons([             # (label, tooltip, what it does)
         ("☰", "Show or hide the list of notes  (Ctrl+\\)", notes.toggle_sidebar),

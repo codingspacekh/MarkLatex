@@ -13,6 +13,8 @@ SELECTED = ("gray78", "gray26")
 TEXT = ("gray10", "gray90")
 MUTED = ("gray40", "gray60")
 ACCENT = "#3b8ed0"
+DIVIDER = ("gray82", "gray18")             # the bar between the editor and the preview
+DIVIDER_HOVER = ("gray65", "gray35")
 QUIET = {"fg_color": "transparent", "text_color": TEXT, "hover_color": SELECTED, "anchor": "w"}
 # A drop-down menu (CTkOptionMenu) that looks like a quiet box, not a bright blue button.
 # dynamic_resizing=False keeps it the same width whatever is chosen.

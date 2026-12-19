@@ -3,7 +3,9 @@ import sys
 import customtkinter as ctk
 
 from markdown_notes.config import APP_NAME, MIN_SIZE, WINDOW_SIZE
+from markdown_notes.models.settings import clamp_split
 from markdown_notes.views import dialogs
+from markdown_notes.views.divider import Divider
 from markdown_notes.views.editor import Editor
 from markdown_notes.views.history_dialog import HistoryDialog
 from markdown_notes.views.icon import set_app_icon
@@ -38,15 +40,19 @@ class MainWindow(ctk.CTk):
         self.toolbar = Toolbar(self)
         self.toolbar.grid(row=1, column=1, sticky="ew")
 
-        # the editor and the preview share row 2, side by side
+        # the editor and the preview share row 2, side by side, with a bar between them
         self.panes = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
         self.panes.grid(row=2, column=1, sticky="nsew")
         self.panes.grid_rowconfigure(0, weight=1)
-        self.panes.grid_columnconfigure((0, 1), weight=1, uniform="half")   # equal widths
         self.editor = Editor(self.panes)
         self.editor.grid(row=0, column=0, sticky="nsew")
+        self.divider = Divider(self.panes, self)
+        self.divider.grid(row=0, column=1, sticky="ns")
         self.preview = Preview(self.panes)
-        self.preview.grid(row=0, column=1, sticky="nsew", padx=(2, 0))
+        self.preview.grid(row=0, column=2, sticky="nsew")
+        self.split = 0.5                      # how much of the width the editor gets
+        self.preview_visible = True
+        self.set_split(self.split)
         self.status = StatusBar(self)
         self.status.grid(row=3, column=1, sticky="ew")
 
@@ -106,12 +112,29 @@ class MainWindow(ctk.CTk):
         self.preview.set_font(family=family)
 
     def show_preview(self, visible):
+        self.preview_visible = visible
         if visible:
-            self.preview.grid()                       # grid() again remembers the old place
-            self.panes.grid_columnconfigure(1, weight=1, uniform="half")
+            self.divider.grid()                       # grid() again remembers the old place
+            self.preview.grid()
         else:
+            self.divider.grid_remove()
             self.preview.grid_remove()
-            self.panes.grid_columnconfigure(1, weight=0, uniform="")
+        self.set_split(self.split)
+
+    def set_split(self, split):
+        """Give the editor this part of the width (0.5 = half) and the preview the rest.
+
+        Columns in the same "uniform" group get widths in proportion to their weights:
+        weights 600 and 400 give 60% and 40%. The divider's column has weight 0, so it
+        keeps its own small width."""
+        self.split = clamp_split(split)
+        editor = round(self.split * 1000)
+        if self.preview_visible:
+            self.panes.grid_columnconfigure(0, weight=editor, uniform="panes")
+            self.panes.grid_columnconfigure(2, weight=1000 - editor, uniform="panes")
+        else:                                         # the editor gets everything
+            self.panes.grid_columnconfigure(0, weight=1, uniform="")
+            self.panes.grid_columnconfigure(2, weight=0, uniform="")
 
     def show_status(self, text):
         self.status.show_message(text)
