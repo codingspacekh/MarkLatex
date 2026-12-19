@@ -100,10 +100,23 @@ class ExporterTest(unittest.TestCase):
                          [True, True, False, False])
 
     def test_which_blocks_the_pdf_draws_itself(self):
-        note = "words\n\n![a](b.png)\n\n| a |\n|---|\n\n> said\n\n```\nx\n```"
-        [plain, picture, table, quote, code] = parse(note)
-        self.assertEqual([drawn_here(b) for b in (plain, picture, table, quote, code)],
-                         [True, False, True, True, False])
+        note = "words\n\n![a](b.png)\n\n| a |\n|---|\n\n> said\n\n```\nx\n```\n\n---"
+        [plain, picture, table, quote, code, rule] = parse(note)
+        self.assertEqual([drawn_here(b) for b in (plain, picture, table, quote, code, rule)],
+                         [True, False, True, True, True, True])
+
+    def test_a_letter_the_font_lacks_comes_from_the_fallback(self):
+        from fpdf import FPDF
+
+        from markdown_notes.exporters.pdf_exporter import NotesPDF, Words, load_fonts
+        pdf = NotesPDF()
+        pdf.typefaces = load_fonts(pdf)
+        if not pdf.typefaces.fallback:
+            self.skipTest("the app's fonts or DejaVu Sans aren't there")
+        pdf.add_page()
+        pieces = Words(pdf, 11, gap=1).pieces("x∈A")
+        self.assertEqual([(p.text, p.style) for p in pieces], [("x", ""), ("∈", "fallback"), ("A", "")])
+        self.assertIsInstance(pdf, FPDF)
 
     def test_safe_keeps_what_the_fonts_have(self):
         from markdown_notes.exporters.pdf_exporter import safe

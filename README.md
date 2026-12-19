@@ -113,6 +113,15 @@ box's own title; without them the title is the kind, like "Tip".
 
 The preview, the web page and the PDF all show the boxes in their colours.
 
+## Web page and PDF
+
+The HTML and PDF buttons save the note to share or print. Both use the same fonts:
+Sora for headings, Source Sans 3 for the text and Source Code Pro for code. They are
+free fonts that come with the app (src/markdown_notes/assets/fonts, with their licences),
+and the PDF carries them inside it, so it looks the same on every computer. A letter
+they don't have comes from DejaVu Sans, which matplotlib brings along. The web page
+loads the fonts from the internet, and uses the computer's own fonts without it.
+
 ## Comments
 
 `<!-- like this -->` is a note to yourself: it shows in the editor (in grey), but not in

@@ -1,3 +1,4 @@
+import dataclasses
 import io
 import re
 import unicodedata
@@ -13,12 +14,66 @@ from markdown_notes.markup.html_renderer import block_html
 from markdown_notes.markup.parser import Block, Span, parse, parse_inline
 from markdown_notes.markup.table_layout import column_widths
 
-FONT = "Helvetica"
-SIZE = 12                       # points
-LINE = 6.5                      # mm from one line of text to the next
+SIZE = 11.5                     # points
+LINE = 6.2                      # mm from one line of text to the next
 DPI = 300                       # formulas are drawn this sharp
 MM = 25.4                       # mm in an inch
-BULLET = "•"                    # safe() makes it the bullet of the PDF's built-in fonts
+BULLET = "•"
+
+# Colours, the same as the preview's light theme.
+TEXT_COLOR = (31, 35, 40)
+MUTED = (87, 96, 106)           # a quote's words
+ACCENT = (207, 34, 46)          # bullets
+CODE_BACKGROUND = (234, 238, 242)
+RULE_COLOR = (208, 215, 222)
+LINK_BLUE = (9, 105, 218)
+
+
+@dataclass(frozen=True)
+class Fonts:
+    """The fonts of one PDF: families for the text, the headings and code."""
+    text: str
+    heading: str
+    code: str
+    unicode: bool               # any letter? The PDF's built-in fonts only have cp1252's (safe())
+    math_scale: float           # how much bigger than the text formulas are drawn, to match its
+                                # letters: LaTeX's are smaller than most fonts' at the same size
+    fallback: str = ""          # a font for the letters the others don't have, like ∈
+
+
+# The fonts that come with the app (assets/fonts): free fonts, see the README there.
+FONT_FOLDER = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+FONT_FILES = {                  # (family, style) -> file
+    ("SourceSans3", ""): "SourceSans3-Regular.ttf", ("SourceSans3", "I"): "SourceSans3-It.ttf",
+    ("SourceSans3", "B"): "SourceSans3-Bold.ttf", ("SourceSans3", "BI"): "SourceSans3-BoldIt.ttf",
+    ("SourceCodePro", ""): "SourceCodePro-Regular.ttf",
+}
+HEADING_FILE = "Sora-Bold.ttf"
+BUNDLED = Fonts("SourceSans3", "Sora", "SourceCodePro", unicode=True, math_scale=1.12)
+BUILT_IN = Fonts("Helvetica", "Helvetica", "Courier", unicode=False, math_scale=1.2)
+
+
+def load_fonts(pdf: FPDF) -> Fonts:
+    """Put the app's fonts into the PDF. If a file is missing or broken, the PDF uses
+    its built-in fonts instead, which every PDF reader has."""
+    try:
+        for (family, style), file in FONT_FILES.items():
+            pdf.add_font(family, style, FONT_FOLDER / file)
+        for style in ("", "B", "I", "BI"):              # a heading is always bold
+            pdf.add_font("Sora", style, FONT_FOLDER / HEADING_FILE)
+    except (OSError, ValueError):
+        return BUILT_IN
+    try:                                                 # for letters our fonts don't have, like ∈
+        import matplotlib
+        dejavu = Path(matplotlib.get_data_path()) / "fonts" / "ttf" / "DejaVuSans.ttf"
+        pdf.add_font("DejaVuSans", "", dejavu)
+    except (ImportError, OSError, ValueError):
+        return BUNDLED
+    return dataclasses.replace(BUNDLED, fallback="DejaVuSans")
+
+
+def fonts(pdf: FPDF) -> Fonts:
+    return pdf.typefaces if isinstance(pdf, NotesPDF) else BUILT_IN
 
 
 class PdfExporter(Exporter):
@@ -31,9 +86,11 @@ class PdfExporter(Exporter):
         written here instead (drawn_here): word by word (FormulaWriter), or cell by cell
         (TableWriter)."""
         pdf = NotesPDF()
-        pdf.set_title(safe(title))
+        pdf.typefaces = load_fonts(pdf)
+        pdf.set_title(title)
         pdf.add_page()
-        pdf.set_font(FONT, size=SIZE)
+        pdf.set_font(pdf.typefaces.text, size=SIZE)
+        pdf.set_text_color(*TEXT_COLOR)
         html = HtmlWriter(pdf, notes_folder, self)
         for block in parse(text):
             if drawn_here(block):
@@ -65,8 +122,10 @@ class HtmlWriter:
         self.waiting = []
         html = self.exporter.fix_image_paths(html, self.notes_folder, PdfExporter.check_image)
         html = html.replace("<img ", '<img width="300" ')   # keep pictures a sensible size
-        self.pdf.set_font(FONT, size=SIZE)
-        self.pdf.write_html(safe(html))
+        family = fonts(self.pdf)
+        self.pdf.set_font(family.text, size=SIZE)
+        self.pdf.write_html(safe(html, self.pdf), font_family=family.text, pre_code_font=family.code,
+                            li_prefix_color=ACCENT)
 
     def write(self, block: Block) -> None:
         self.waiting.append(block)
@@ -74,9 +133,9 @@ class HtmlWriter:
 
 
 def drawn_here(block: Block) -> bool:
-    """Words, formulas, tables and quotes are laid out by this file. Code, rules and
-    pictures go in as HTML, which fpdf2 draws well."""
-    if block.kind in ("math", "table", "quote") or block.nested:
+    """Words, formulas, tables, quotes, code and rules are laid out by this file.
+    A paragraph with a picture goes in as HTML, which fpdf2 draws well."""
+    if block.kind in ("math", "table", "quote", "rule", "code") or block.nested:
         return True
     if block.kind not in ("heading", "paragraph", "list", "numbered"):
         return False
@@ -92,9 +151,8 @@ def has_formulas(block: Block) -> bool:
     return any(span.kind == "math" for line in lines for span in parse_inline(line))
 
 
-# fpdf2's own heading sizes (points) and the space above them (mm), so these match.
-HEADINGS = {1: (24, 5.9), 2: (18, 5.5), 3: (14, 5.2), 4: (12, 5.1), 5: (10, 4.9), 6: (8, 4.8)}
-DARK_RED = (150, 0, 0)          # fpdf2's heading colour
+# Heading sizes (points) and the space above them (mm).
+HEADINGS = {1: (22, 4.0), 2: (16, 6.5), 3: (13, 5.0), 4: (11.5, 4.5), 5: (11, 4.0), 6: (10, 4.0)}
 
 
 class FormulaWriter:
@@ -107,7 +165,7 @@ class FormulaWriter:
         self.line: float = LINE                           # mm
         self.indent: float = 0                            # mm: more inside a quote
         self.italic = False                               # True inside a quote
-        self.color: tuple[int, int, int] = (0, 0, 0)      # the words' colour
+        self.color: tuple[int, int, int] = TEXT_COLOR     # the words' colour
 
     def write(self, block: Block) -> None:
         pdf = self.pdf
@@ -118,7 +176,19 @@ class FormulaWriter:
             TableWriter(pdf, self.indent).write(block)
         elif block.kind == "quote":
             self.quote(block)
-        elif not drawn_here(block):                        # a code block, a rule ... inside a quote
+        elif block.kind == "code":
+            pdf.ln(LINE * 0.2)
+            self.boxed(lambda: self.code_lines(block.text), fill=CODE_BACKGROUND)
+            pdf.ln(LINE * 0.6)
+        elif block.kind == "rule":                         # a light line across the page
+            pdf.ln(LINE * 0.6)
+            pdf.set_draw_color(*RULE_COLOR)
+            pdf.set_line_width(0.4)
+            pdf.line(pdf.l_margin + self.indent, pdf.get_y(), pdf.l_margin + pdf.epw, pdf.get_y())
+            pdf.set_line_width(0.2)
+            pdf.set_draw_color(0)
+            pdf.ln(LINE * 0.6)
+        elif not drawn_here(block):                        # a picture inside a quote
             pdf.set_left_margin(pdf.l_margin + self.indent)
             self.html.write(block)
             pdf.set_left_margin(pdf.l_margin - self.indent)
@@ -126,7 +196,12 @@ class FormulaWriter:
             self.size, space = HEADINGS[block.level]
             self.line = self.size / pdf.k * 1.25           # the font's height and a little more
             pdf.ln(space)
-            self.lines([block.text], indent=self.indent, color=DARK_RED)
+            self.lines([block.text], indent=self.indent, family=fonts(pdf).heading)
+            if block.level <= 2:                           # a thin line under the big ones
+                pdf.set_draw_color(*RULE_COLOR)
+                pdf.line(pdf.l_margin + self.indent, pdf.get_y(), pdf.l_margin + pdf.epw, pdf.get_y())
+                pdf.set_draw_color(0)
+                pdf.ln(1.5)
             self.size, self.line = SIZE, LINE
             return                                         # the next block brings its own space
         elif block.kind == "paragraph":
@@ -145,17 +220,24 @@ class FormulaWriter:
 
     def quote(self, block: Block) -> None:
         """The blocks inside a quote, moved in, with a line down the left side. A quote is
-        grey and slanted; an alert (> [!TIP]) has a coloured title and a pale box behind
-        it. The box can only be drawn once the words are in, when its size is known, so
-        it is put behind them (behind()), on each page the quote is on."""
+        grey and slanted; an alert (> [!TIP]) has a coloured title and a pale box behind it."""
         pdf = self.pdf
         strong, pale = alert_colors(block.alert) if block.alert else ("#d0d7de", "")
         pdf.ln(LINE * 0.2)
         if pdf.get_y() + 3 * LINE > pdf.page_break_trigger:   # no room for its title and a line or
             pdf.add_page()                                     # two: it starts on the next page
+        self.boxed(lambda: self.quote_inside(block, strong), fill=rgb(pale) if pale else None,
+                   bar=rgb(strong))
+        pdf.ln(LINE * 0.5)
+
+    def boxed(self, content, fill=None, bar=None) -> None:  # type: ignore[no-untyped-def]
+        """Write content(), with a box behind it: a fill colour, a line down its left
+        side (bar), or both. The box can only be drawn once the content is in, when
+        its size is known, so it is put behind it (behind()), on each page it is on."""
+        pdf = self.pdf
         first, top = pdf.page, pdf.get_y()
         start = len(pdf.pages[first].contents)            # where the box goes in, behind the words
-        self.quote_inside(block, strong)
+        content()
         last, bottom = pdf.page, pdf.get_y()
         left = pdf.l_margin + self.indent
         for page in range(first, last + 1):
@@ -164,14 +246,35 @@ class FormulaWriter:
             if below - above < 0.5:                        # nothing of it on this page
                 continue
             def box(above: float = above, below: float = below) -> None:
-                if pale:
-                    pdf.set_fill_color(*rgb(pale))
-                    pdf.rect(left, above, pdf.epw - self.indent, below - above, style="F")
-                pdf.set_draw_color(*rgb(strong))
-                pdf.set_line_width(0.8)
-                pdf.line(left + 0.4, above, left + 0.4, below)
+                if fill:
+                    pdf.set_fill_color(*fill)
+                    pdf.rect(left, above, pdf.epw - self.indent, below - above, style="F",
+                             round_corners=bar is None, corner_radius=1.2)
+                if bar:
+                    pdf.set_draw_color(*bar)
+                    pdf.set_line_width(0.8)
+                    pdf.line(left + 0.4, above, left + 0.4, below)
             behind(pdf, page, start if page == first else 0, box)
-        pdf.ln(LINE * 0.5)
+
+    def code_lines(self, code: str) -> None:
+        """A code block's lines, as they are: every space kept, a line too long for the
+        page carried on below it."""
+        pdf = self.pdf
+        size = self.size * CODE_SCALE
+        height = size / pdf.k * 1.45
+        pdf.set_font(fonts(pdf).code, "", size)
+        left = pdf.l_margin + self.indent + 4
+        fits = max(10, int((pdf.epw - self.indent - 8) / pdf.get_string_width("M")))   # letters a line
+        pdf.ln(2.5)
+        for line in code.expandtabs(4).split("\n"):
+            for chunk in [line[at:at + fits] for at in range(0, len(line), fits)] or [""]:
+                if pdf.get_y() + height > pdf.page_break_trigger:
+                    pdf.add_page()
+                top = pdf.get_y()
+                pdf.set_text_color(*TEXT_COLOR)
+                pdf.text(left, top + height * 0.72, safe(chunk, pdf))
+                pdf.set_y(top + height)
+        pdf.ln(2.5)
 
     def quote_inside(self, block: Block, strong: str) -> None:
         self.pdf.ln(LINE * 0.3)
@@ -181,25 +284,25 @@ class FormulaWriter:
             self.lines([f"**{block.title}**"], indent=self.indent, color=rgb(strong))
             self.pdf.ln(-LINE * 0.25)
         else:
-            self.italic, self.color = True, (87, 96, 106)       # grey, like the preview
+            self.italic, self.color = True, MUTED               # grey, like the preview
         for inner in block.blocks:
             self.write(inner)
         self.indent, self.italic, self.color = saved
         self.pdf.set_text_color(*self.color)
 
     def lines(self, texts: list[str], indent: float = 0, italic: bool = False, marker=None,
-              start: int = 1, color: tuple[int, int, int] | None = None) -> None:
+              start: int = 1, color: tuple[int, int, int] | None = None, family: str = "") -> None:
         """Each text as lines of words and formulas, wrapped to the page. marker(n)
         gives a list item's bullet or number, which goes before its first line."""
         pdf = self.pdf
-        words = Words(pdf, self.size, gap=self.line - self.size / pdf.k)
+        words = Words(pdf, self.size, gap=self.line - self.size / pdf.k, family=family)
         color = color or self.color
         for number, text in enumerate(texts, start=start):
             left = pdf.l_margin + indent
             mark: list[Piece] = []
             if marker:
-                bullet = not marker(number)[0].isdigit()           # bullets are red, like fpdf2's
-                mark = words.pieces(marker(number), color=(190, 0, 0) if bullet else color)
+                bullet = not marker(number)[0].isdigit()
+                mark = words.pieces(marker(number), color=ACCENT if bullet else color)
             room = words.width(mark) + (pdf.get_string_width(" ") if mark else 0)
             pieces = words.pieces(text, "I" if italic else "", color)
             for row, line in enumerate(words.wrap(pieces, pdf.epw - indent - room)):
@@ -217,12 +320,13 @@ class FormulaWriter:
         """A formula on its own line, in the middle of the page, and its equation
         number, if it has one, at the right side: (1)."""
         pdf = self.pdf
-        drawn = formula.draw(latex, SIZE * 1.35, "#000000", dpi=DPI, display=True)
+        drawn = formula.draw(latex, SIZE * fonts(pdf).math_scale * 1.12, "#%02x%02x%02x" % TEXT_COLOR,
+                             dpi=DPI, display=True)
         pdf.ln(LINE * 0.3)
         top = pdf.get_y()
         if drawn is None:                                  # can't be drawn: show the LaTeX
-            pdf.set_font("Courier", size=SIZE)
-            pdf.multi_cell(0, LINE, safe(f"$${latex}$$"), align="C")
+            pdf.set_font(fonts(pdf).code, size=SIZE)
+            pdf.multi_cell(0, LINE, safe(f"$${latex}$$", pdf), align="C")
             height = pdf.get_y() - top
         else:
             width, height = drawn.width / DPI * MM, drawn.height / DPI * MM
@@ -233,9 +337,9 @@ class FormulaWriter:
             pdf.set_y(top + height)
         if number:
             below = pdf.get_y()
-            pdf.set_font(FONT, size=SIZE)
+            pdf.set_font(fonts(pdf).text, size=SIZE)
             pdf.set_xy(pdf.l_margin, top + height / 2 - LINE / 2)          # level with its middle
-            pdf.cell(pdf.epw, LINE, safe(f"({number})"), align="R")
+            pdf.cell(pdf.epw, LINE, f"({number})", align="R")
             pdf.set_xy(pdf.l_margin, below)
         pdf.ln(LINE * 0.3)
 
@@ -247,6 +351,7 @@ class NotesPDF(FPDF):
     def __init__(self) -> None:
         super().__init__()
         self.ends: dict[int, float] = {}
+        self.typefaces = BUILT_IN               # (FPDF has a .fonts of its own)
 
     def add_page(self, *args, **kwargs) -> None:  # type: ignore[no-untyped-def, override]
         if self.page:
@@ -284,17 +389,16 @@ class Piece:
     above: float
     below: float
     text: str = ""
-    style: str = ""                                       # "B", "I", "U" ... ; "code" for Courier
+    style: str = ""                                       # "B", "I", "U" ... ; "code" for the code font
     png: bytes = b""                                      # a formula's picture
-    color: tuple[int, int, int] = (0, 0, 0)
+    color: tuple[int, int, int] = TEXT_COLOR
     link: str = ""
+    lead: float = 0                                       # mm before its letters (code's badge)
 
 
 WORD = re.compile(r"\S+\s*|\s+")                          # a word with the spaces after it
-LINK_BLUE = (9, 105, 218)
-# LaTeX's letters are smaller than Helvetica's, so formulas are drawn a little
-# bigger to match the words (the preview does the same).
-MATH_SCALE = 1.2
+CODE_PAD = 0.8                                            # mm of badge on each side of `code`
+CODE_SCALE = 0.88                                         # code letters are big: a little smaller
 
 
 class Words:
@@ -302,18 +406,21 @@ class Words:
     itself, but gives every line the same height, so a tall formula would run into
     the line above. Here each line is as tall as its tallest piece."""
 
-    def __init__(self, pdf: FPDF, size: float, gap: float):
+    def __init__(self, pdf: FPDF, size: float, gap: float, family: str = ""):
         self.pdf, self.size, self.gap = pdf, size, gap   # points; mm between two lines
         self.em = size / pdf.k                            # the font's size in mm
+        self.fonts = fonts(pdf)
+        self.family = family or self.fonts.text           # the words' font (a heading's: Sora)
 
-    def pieces(self, text: str, style: str = "", color: tuple[int, int, int] = (0, 0, 0)) -> list[Piece]:
+    def pieces(self, text: str, style: str = "", color: tuple[int, int, int] = TEXT_COLOR) -> list[Piece]:
         """The text cut into words and formulas. style is for all of it: "B" in a table's
         header, "I" in a quote."""
         pdf = self.pdf
         found: list[Piece] = []
         for span in parse_inline(text.replace("\n", " ").replace("\t", " ")):
             if span.kind == "math":
-                drawn = formula.draw(span.text, self.size * MATH_SCALE, "#%02x%02x%02x" % color, dpi=DPI)
+                drawn = formula.draw(span.text, self.size * self.fonts.math_scale, "#%02x%02x%02x" % color,
+                                     dpi=DPI)
                 if drawn is not None:
                     width, height, depth = (pixels / DPI * MM
                                             for pixels in (drawn.width, drawn.height, drawn.depth))
@@ -325,22 +432,49 @@ class Words:
             link = span.target if span.kind == "link" else ""
             self.font(kind)
             words = f"[{span.text}]" if span.kind == "image" else span.text
+            first = len(found)
             for word in WORD.findall(words):
-                bare = safe(word.rstrip())
+                bare = safe(word.rstrip(), pdf)
                 space = pdf.get_string_width(" ") * (len(word) - len(word.rstrip()))
                 if not bare:                               # just spaces: they go after the last piece
                     if found:
                         found[-1].space += space
                     continue
-                found.append(Piece(pdf.get_string_width(bare), space, 0.75 * self.em, 0.25 * self.em,
-                                   bare, kind, b"", LINK_BLUE if link else color, link))
+                for part, part_style in self.by_font(bare, kind):
+                    self.font(part_style)
+                    found.append(Piece(pdf.get_string_width(part), 0, 0.75 * self.em, 0.25 * self.em,
+                                       part, part_style, b"", LINK_BLUE if link else color, link))
+                found[-1].space = space
+                self.font(kind)
+            if kind == "code" and len(found) > first:      # room for its badge at both ends
+                found[first].lead = CODE_PAD
+                found[first].width += CODE_PAD
+                found[-1].width += CODE_PAD
         return found
 
+    def by_font(self, word: str, style: str) -> list[tuple[str, str]]:
+        """The word cut where the font lacks a letter, like ∈: those letters get the
+        fallback font ("fallback"). Most words come back whole."""
+        self.font(style)
+        if not self.fonts.fallback:
+            return [(word, style)]
+        has = self.pdf.current_font.cmap
+        parts: list[tuple[str, str]] = []
+        for letter in word:
+            wanted = style if ord(letter) in has else "fallback"
+            if parts and parts[-1][1] == wanted:
+                parts[-1] = (parts[-1][0] + letter, wanted)
+            else:
+                parts.append((letter, wanted))
+        return parts
+
     def font(self, style: str) -> None:
-        if style == "code":
-            self.pdf.set_font("Courier", "", self.size)
+        if style == "fallback":
+            self.pdf.set_font(self.fonts.fallback, "", self.size)
+        elif style == "code":
+            self.pdf.set_font(self.fonts.code, "", self.size * CODE_SCALE)
         else:
-            self.pdf.set_font(FONT, style, self.size)
+            self.pdf.set_font(self.family, style, self.size)
 
     @staticmethod
     def width(pieces: list[Piece]) -> float:
@@ -374,17 +508,32 @@ class Words:
         pdf = self.pdf
         baseline = top + self.gap / 2 + (self.above(line) if above is None else above)
         x = left
-        for piece in line:
+        for number, piece in enumerate(line):
+            if piece.style == "code" and (number == 0 or line[number - 1].style != "code"):
+                self.badge(line[number:], x, baseline)
             if piece.png:
                 pdf.image(io.BytesIO(piece.png), x=x, y=baseline - piece.above, w=piece.width,
                           h=piece.above + piece.below)
             else:
                 self.font(piece.style)
                 pdf.set_text_color(*piece.color)
-                pdf.text(x, baseline, piece.text)
+                pdf.text(x + piece.lead, baseline, piece.text)
                 if piece.link:
                     pdf.link(x, baseline - piece.above, piece.width, piece.above + piece.below, piece.link)
             x += piece.width + piece.space
+
+    def badge(self, line: list[Piece], x: float, baseline: float) -> None:
+        """A pale rounded box behind `code`, as far as the code goes on this line."""
+        width = 0.0
+        for number, piece in enumerate(line):
+            if piece.style != "code":
+                break
+            width += piece.width
+            if number + 1 < len(line) and line[number + 1].style == "code":
+                width += piece.space                       # the space between two of its words
+        self.pdf.set_fill_color(*CODE_BACKGROUND)
+        self.pdf.rect(x, baseline - 0.78 * self.em, width, 1.04 * self.em, style="F",
+                      round_corners=True, corner_radius=0.7)
 
 
 class TableWriter:
@@ -392,7 +541,7 @@ class TableWriter:
     cells: no formulas, no bold. Here each cell is cut into words and formulas
     (Words), wrapped to its column like the preview does (table_layout), and each row
     is as tall as its tallest cell."""
-    SIZE = 11                                             # points: a little smaller than the text
+    SIZE = 10.5                                           # points: a little smaller than the text
     GAP = 4.0                                             # mm between two columns
     EDGE = 1.5                                            # mm before the first and after the last
     PAD = 1.3                                             # mm above and below the words in a row
@@ -431,18 +580,18 @@ class TableWriter:
                 pdf.add_page()
                 top = pdf.get_y()
             if number == 0:                                # the header row is shaded
-                pdf.set_fill_color(234, 238, 242)
+                pdf.set_fill_color(*CODE_BACKGROUND)
                 pdf.rect(left, top, right - left, height, style="F")
             x = left + self.EDGE
             for lines, width, align in zip(cells, widths, block.align, strict=True):
                 self.draw_cell(lines, x, top + self.PAD + above - words.above(lines[0]), width, align)
                 x += width + self.GAP
-            pdf.set_draw_color(208, 215, 222)              # a light line under every row
+            pdf.set_draw_color(*RULE_COLOR)                # a light line under every row
             pdf.line(left, top + height, right, top + height)
             pdf.set_draw_color(0)
             pdf.set_y(top + height)
-        pdf.set_font(FONT, size=SIZE)
-        pdf.set_text_color(0)
+        pdf.set_font(fonts(pdf).text, size=SIZE)
+        pdf.set_text_color(*TEXT_COLOR)
         pdf.ln(LINE * 0.6)
 
     def draw_cell(self, lines: list[list[Piece]], left: float, top: float, width: float, align: str) -> None:
@@ -458,12 +607,15 @@ def rgb(color: str) -> tuple[int, int, int]:
     return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
 
 
-def safe(text: str) -> str:
-    """The built-in PDF fonts only have the letters of Windows' "cp1252": Latin
+def safe(text: str, pdf: FPDF | None = None) -> str:
+    """The app's fonts have every letter (or DejaVu Sans does), so with them text
+    goes in as it is. The built-in PDF fonts only have the letters of Windows' "cp1252": Latin
     letters, and dashes, curly quotes and ... too. Other letters become "?" instead
     of crashing. (fpdf2's add_font() can load a font with more letters.) fpdf2 wants
     them as Latin-1 text, which keeps each one's number: – is 150 in both.
     A letter with an accent the fonts don't have loses the accent: Erdős -> Erdos."""
+    if pdf is not None and fonts(pdf).unicode:
+        return text
     def plain(match: re.Match[str]) -> str:
         bare = unicodedata.normalize("NFKD", match[0])[0]      # ő -> o and its accent
         return bare if bare != match[0] and bare.encode("cp1252", "ignore") else "?"

@@ -29,7 +29,8 @@ markdown-notes = "markdown_notes.__main__:main"    # a command that starts the a
 where = ["src"]                                     # the code lives in src/
 
 [tool.setuptools.package-data]
-markdown_notes = ["assets/*.png", "assets/*.ico"]   # the app icon, installed with the code
+markdown_notes = ["assets/*.png", "assets/*.ico",   # the app icon, installed with the code
+                  "assets/fonts/*"]                 # and the PDF's fonts
 
 [tool.ruff]                                         # the linter: ruff check .
 line-length = 110

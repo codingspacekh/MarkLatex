@@ -33,16 +33,27 @@ ALERT_CSS = "\n".join(
     f"  .markdown-alert-{kind} .markdown-alert-title {{ color: {strong}; }}"
     for kind in ALERT_COLORS for strong, pale in [alert_colors(kind)])
 
+# The same fonts as the PDF, from the internet like KaTeX. Without a connection the page
+# uses the computer's own fonts instead.
+FONT_LINKS = "\n".join(
+    f'<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/{name}@5/{style}.css">'
+    for name, style in [("source-sans-3", "400"), ("source-sans-3", "400-italic"), ("source-sans-3", "700"),
+                        ("source-sans-3", "700-italic"), ("sora", "700"), ("source-code-pro", "400")])
+
 PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>{title}</title>
+{FONT_LINKS}
 <style>
-  body {{ font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto;
-         padding: 0 16px; line-height: 1.6; color: #1f2328; }}
-  h1, h2, h3 {{ line-height: 1.25; }}
-  code, pre {{ font-family: Consolas, Menlo, monospace; background: #f0f2f4; border-radius: 4px; }}
+  body {{ font-family: "Source Sans 3", system-ui, sans-serif; font-size: 17px; max-width: 760px;
+         margin: 40px auto; padding: 0 16px; line-height: 1.6; color: #1f2328; }}
+  h1, h2, h3, h4 {{ font-family: Sora, system-ui, sans-serif; font-weight: 700; line-height: 1.25; }}
+  h1, h2 {{ padding-bottom: 0.25em; border-bottom: 1px solid #d0d7de; }}
+  hr {{ border: none; border-top: 1px solid #d0d7de; margin: 24px 0; }}
+  code, pre {{ font-family: "Source Code Pro", Consolas, Menlo, monospace; font-size: 0.9em;
+              background: #eaeef2; border-radius: 4px; }}
   code {{ padding: 1px 4px; }}
   pre {{ padding: 12px; overflow-x: auto; }}
   blockquote {{ margin: 0; padding-left: 16px; border-left: 4px solid #d0d7de; color: #57606a; }}
@@ -76,7 +87,8 @@ class HtmlExporter(Exporter):
         scripts = MERMAID if 'class="mermaid"' in body else ""     # only pages with diagrams
         if 'class="math' in body:                                  # or with formulas
             scripts += KATEX
-        page = PAGE.format(title=escape(title), body=body, scripts=scripts, ALERT_CSS=ALERT_CSS)
+        page = PAGE.format(title=escape(title), body=body, scripts=scripts, ALERT_CSS=ALERT_CSS,
+                           FONT_LINKS=FONT_LINKS)
         Path(path).write_text(page, encoding="utf-8")
 
     @staticmethod
