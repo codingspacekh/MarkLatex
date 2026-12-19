@@ -177,6 +177,13 @@ class SettingsTest(unittest.TestCase):
             settings = Settings.load(path)
             self.assertEqual((settings.font_size, settings.autosave), (15, False))
 
+    def test_out_of_range_values_are_fixed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            path.write_text('{"font_size": 200, "appearance": "Purple"}')
+            settings = Settings.load(path)
+            self.assertEqual((settings.font_size, settings.appearance), (28, "Dark"))
+
     def test_settings_without_a_file_only_live_in_memory(self):
         Settings().save()                                    # no file: nothing to do, no crash
 

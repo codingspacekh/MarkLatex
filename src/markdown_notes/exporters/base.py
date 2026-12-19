@@ -3,6 +3,8 @@ from abc import ABC, abstractmethod
 from html import escape, unescape
 from pathlib import Path
 
+from markdown_notes.markup.parser import is_web_address
+
 IMAGE_TAG = re.compile(r'<img alt="([^"]*)" src="([^"]+)" />')   # as html_renderer writes it
 
 
@@ -24,7 +26,7 @@ class Exporter(ABC):
         the picture is left out and its alt text is shown in [brackets]."""
         def replace(match):
             alt, src = match[1], match[2]
-            if "://" in src:
+            if is_web_address(src):
                 return match[0]                          # a web address: leave it alone
             # src is HTML here ("a&amp;b.png"): unescape it to get the real file name
             new_src = change(Path(notes_folder) / unescape(src))

@@ -3,13 +3,16 @@ import json
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
+APPEARANCES = ("Light", "Dark", "System")
+MIN_FONT_SIZE, MAX_FONT_SIZE = 10, 28
+
 
 @dataclass
 class Settings:
     notes_folder: str = ""             # "" means the default folder in config.py
     autosave: bool = True              # save by itself a moment after you stop typing
     show_preview: bool = True
-    appearance: str = "Dark"           # "Dark", "Light" or "System"
+    appearance: str = "Dark"           # one of APPEARANCES
     font_size: int = 15
     pinned: list = field(default_factory=list)      # names of pinned notes
 
@@ -34,6 +37,9 @@ class Settings:
             value = data.get(setting.name)
             if isinstance(value, type(default)):
                 setattr(settings, setting.name, value)
+        if settings.appearance not in APPEARANCES:
+            settings.appearance = cls.appearance
+        settings.font_size = clamp_font_size(settings.font_size)
         return settings
 
     def save(self):
@@ -49,3 +55,8 @@ class Settings:
         except OSError:
             return False
         return True
+
+
+def clamp_font_size(size):
+    """A whole number from MIN_FONT_SIZE to MAX_FONT_SIZE (a slider gives 19.6)."""
+    return max(MIN_FONT_SIZE, min(int(size), MAX_FONT_SIZE))

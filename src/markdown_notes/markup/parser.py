@@ -48,6 +48,11 @@ class Span:
     target: str = ""            # where a link goes, or the image file
 
 
+def is_web_address(address):
+    """True for "https://example.com/cat.png", False for "images/cat.png"."""
+    return "://" in address
+
+
 def starts_block(line):
     """True if this line starts something new, so a paragraph must stop."""
     return bool(line.startswith((FENCE, ">")) or HEADING.match(line) or RULE.match(line)

@@ -1,5 +1,7 @@
 import customtkinter as ctk
 
+from markdown_notes.models.settings import APPEARANCES, MAX_FONT_SIZE, MIN_FONT_SIZE
+
 
 class SettingsDialog(ctk.CTkToplevel):
     """Appearance, text size and autosave. Changes happen as soon as you click."""
@@ -11,7 +13,7 @@ class SettingsDialog(ctk.CTkToplevel):
         self.transient(parent)
 
         ctk.CTkLabel(self, text="Appearance", anchor="w").pack(fill="x", padx=20, pady=(18, 4))
-        mode = ctk.CTkSegmentedButton(self, values=["Light", "Dark", "System"],
+        mode = ctk.CTkSegmentedButton(self, values=list(APPEARANCES),
                                       command=presenter.appearance_changed)
         mode.set(settings.appearance)
         mode.pack(fill="x", padx=20)
@@ -21,7 +23,8 @@ class SettingsDialog(ctk.CTkToplevel):
         def size_moved(value):
             self.size_label.configure(text=f"Text size: {int(value)}")
             presenter.font_size_changed(value)
-        size = ctk.CTkSlider(self, from_=10, to=28, number_of_steps=18, command=size_moved)
+        size = ctk.CTkSlider(self, from_=MIN_FONT_SIZE, to=MAX_FONT_SIZE,
+                             number_of_steps=MAX_FONT_SIZE - MIN_FONT_SIZE, command=size_moved)
         size.set(settings.font_size)
         size.pack(fill="x", padx=20)
         self.size_label.configure(text=f"Text size: {settings.font_size}")

@@ -1,5 +1,6 @@
 from dataclasses import replace
 
+from markdown_notes.markup.parser import is_web_address
 from markdown_notes.markup.rich_text import NOTE_LINK, backlink_runs, to_runs
 from markdown_notes.models.note_index import NoteIndex, current_texts
 
@@ -53,7 +54,7 @@ class PreviewPresenter:
 
     def with_full_path(self, run):
         """A note says "images/cat.png". The view needs to know which folder that is in."""
-        if "image" in run.tags and "://" not in run.target:
+        if "image" in run.tags and not is_web_address(run.target):
             return replace(run, target=str(self.store.folder / run.target))
         return run
 

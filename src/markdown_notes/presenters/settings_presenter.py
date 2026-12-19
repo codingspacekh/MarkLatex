@@ -1,3 +1,6 @@
+from markdown_notes.models.settings import clamp_font_size
+
+
 class SettingsPresenter:
     """The Settings window. Every change is used straight away and saved."""
 
@@ -19,7 +22,7 @@ class SettingsPresenter:
         self.window.apply_appearance(mode)
 
     def font_size_changed(self, size):
-        size = max(10, min(int(size), 28))
+        size = clamp_font_size(size)
         if size == self.settings.font_size:
             return                           # the slider sends lots of the same number
         self.settings.font_size = size

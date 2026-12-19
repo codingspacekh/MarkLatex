@@ -4,6 +4,8 @@ from markdown_notes.views import dialogs
 from markdown_notes.views.search_panel import SearchPanel
 from markdown_notes.views.theme import DROPDOWN, MUTED, QUIET, SELECTED, SIDEBAR
 
+ALL_NOTES = "All notes"                        # the first choice in the tag menu
+
 
 class Sidebar(ctk.CTkFrame):
     """The left side: the list of notes, or the search panel.
@@ -32,7 +34,7 @@ class Sidebar(ctk.CTkFrame):
         self.pages.pack(fill="both", expand=True, pady=4)
         self.notes_page = ctk.CTkFrame(self.pages, fg_color="transparent")
         self.tag_labels = {}                       # "#school (2)" -> "school"
-        self.tag_menu = ctk.CTkOptionMenu(self.notes_page, values=["All notes"], height=28,
+        self.tag_menu = ctk.CTkOptionMenu(self.notes_page, values=[ALL_NOTES], height=28,
                                           **DROPDOWN, command=self.on_tag_menu)
         self.tag_menu.pack(fill="x", padx=10, pady=(4, 0))
         self.list = ctk.CTkScrollableFrame(self.notes_page, fg_color="transparent")
@@ -72,13 +74,13 @@ class Sidebar(ctk.CTkFrame):
         self.folder.configure(text=f"Folder: {name}  (change)")
 
     def on_tag_menu(self, label):
-        self.presenter.tag_chosen(self.tag_labels.get(label))   # None for "All notes"
+        self.presenter.tag_chosen(self.tag_labels.get(label))   # None for ALL_NOTES
 
     def show_tags(self, tag_counts, selected):
         self.tag_labels = {f"#{tag}  ({count})": tag for tag, count in tag_counts}
-        self.tag_menu.configure(values=["All notes", *self.tag_labels])
+        self.tag_menu.configure(values=[ALL_NOTES, *self.tag_labels])
         label = next((label for label, tag in self.tag_labels.items() if tag == selected),
-                     "All notes")
+                     ALL_NOTES)
         self.tag_menu.set(label)
 
     def show_notes(self, notes, pinned=()):
