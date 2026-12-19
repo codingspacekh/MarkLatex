@@ -64,7 +64,11 @@ def block_html(block: Block) -> str:
         tag = f" \\tag{{{block.number}}}" if block.number else ""
         return f'<div class="math display">{escape(block.text + tag, quote=False)}</div>'
     if block.kind == "quote":
-        return f"<blockquote>\n<p>{inline_html(block.text)}</p>\n</blockquote>"
+        inside = "\n".join(block_html(inner) for inner in block.blocks)
+        if block.alert:                                   # the same HTML GitHub makes
+            title = f'<p class="markdown-alert-title">{inline_html(block.title)}</p>'
+            return f'<div class="markdown-alert markdown-alert-{block.alert}">\n{title}\n{inside}\n</div>'
+        return f"<blockquote>\n{inside}\n</blockquote>"
     if block.kind in ("list", "numbered"):
         tag = "ul" if block.kind == "list" else "ol"
         items = "\n".join(f"<li>{inline_html(item)}</li>" for item in block.items)

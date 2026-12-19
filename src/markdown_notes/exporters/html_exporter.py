@@ -4,6 +4,7 @@ from html import escape
 from pathlib import Path
 
 from markdown_notes.exporters.base import Exporter
+from markdown_notes.markup.alerts import ALERT_COLORS, alert_colors
 from markdown_notes.markup.html_renderer import to_html
 
 # Mermaid turns the text of each <pre class="mermaid"> into a drawing when the page opens.
@@ -26,6 +27,12 @@ KATEX = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16/
 </script>
 """
 
+# Each kind of alert in its own colours: the line down its side, its title, and behind it.
+ALERT_CSS = "\n".join(
+    f"  .markdown-alert-{kind} {{ border-color: {strong}; background: {pale}; }}\n"
+    f"  .markdown-alert-{kind} .markdown-alert-title {{ color: {strong}; }}"
+    for kind in ALERT_COLORS for strong, pale in [alert_colors(kind)])
+
 PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -39,6 +46,11 @@ PAGE = """<!DOCTYPE html>
   code {{ padding: 1px 4px; }}
   pre {{ padding: 12px; overflow-x: auto; }}
   blockquote {{ margin: 0; padding-left: 16px; border-left: 4px solid #d0d7de; color: #57606a; }}
+  blockquote > :first-child, .markdown-alert > :nth-child(2) {{ margin-top: 0; }}
+  blockquote > :last-child, .markdown-alert > :last-child {{ margin-bottom: 0; }}
+  .markdown-alert {{ margin: 16px 0; padding: 8px 16px; border-left: 4px solid; border-radius: 0 6px 6px 0; }}
+  .markdown-alert-title {{ margin: 0 0 6px; font-weight: 600; }}
+{ALERT_CSS}
   img {{ max-width: 100%; }}
   .tag {{ background: #d8f3f1; color: #1b7c83; padding: 1px 6px; border-radius: 10px; }}
   table {{ border-collapse: collapse; margin: 16px 0; }}
@@ -64,7 +76,7 @@ class HtmlExporter(Exporter):
         scripts = MERMAID if 'class="mermaid"' in body else ""     # only pages with diagrams
         if 'class="math' in body:                                  # or with formulas
             scripts += KATEX
-        page = PAGE.format(title=escape(title), body=body, scripts=scripts)
+        page = PAGE.format(title=escape(title), body=body, scripts=scripts, ALERT_CSS=ALERT_CSS)
         Path(path).write_text(page, encoding="utf-8")
 
     @staticmethod

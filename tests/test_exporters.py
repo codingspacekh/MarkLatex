@@ -6,7 +6,7 @@ from PIL import Image
 
 from markdown_notes.exporters import EXPORTERS
 from markdown_notes.exporters.base import Exporter
-from markdown_notes.exporters.pdf_exporter import has_formulas, plain_table_cells
+from markdown_notes.exporters.pdf_exporter import TableWriter, drawn_here, has_formulas
 from markdown_notes.markup.parser import parse
 from markdown_notes.models.note_store import NoteStore
 from markdown_notes.models.workspace import Workspace
@@ -97,7 +97,11 @@ class ExporterTest(unittest.TestCase):
     def test_which_blocks_have_formulas(self):
         [heading, paragraph, plain, table] = parse("# $x$\n\nThe $y$\n\nno maths\n\n| $z$ |\n|---|")
         self.assertEqual([has_formulas(b) for b in (heading, paragraph, plain, table)],
-                         [True, True, False, False])          # a table goes in as HTML
+                         [True, True, False, False])
+
+    def test_which_blocks_the_pdf_draws_itself(self):
+        [plain, table, quote, code] = parse("words\n\n| a |\n|---|\n\n> said\n\n```\nx\n```")
+        self.assertEqual([drawn_here(b) for b in (plain, table, quote, code)], [False, True, True, False])
 
     def test_pdf_with_a_table(self):
         path = self.folder / "scores.pdf"
@@ -105,10 +109,24 @@ class ExporterTest(unittest.TestCase):
         EXPORTERS["pdf"].export("Scores", table, self.folder, path)
         self.assertEqual(path.read_bytes()[:5], b"%PDF-")
 
-    def test_pdf_table_cells_lose_their_marks(self):
-        html = '<td style="text-align: left;"><strong>big</strong> <a href="x">cat</a></td>'
-        self.assertEqual(plain_table_cells(html), '<td align="left">big cat</td>')
-        self.assertEqual(plain_table_cells("<thead>\n<tr>\n<th>a</th>"), "<thead>\n<tr>\n<th>a</th>")
+    def test_pdf_table_cells_wrap_but_never_cut_a_formula(self):
+        from fpdf import FPDF
+        pdf = FPDF()
+        pdf.add_page()
+        writer = TableWriter(pdf)
+        pieces = writer.pieces("one two three $\\frac{a}{b}$ four", header=False)
+        self.assertEqual([p.text for p in pieces], ["one", "two", "three", "", "four"])   # "" : the formula
+        self.assertTrue(pieces[3].png)
+        lines = writer.wrap(pieces, pieces[0].width + pieces[0].space + pieces[1].width)
+        self.assertEqual([[p.text for p in line] for line in lines],
+                         [["one", "two"], ["three", ""], ["four"]])
+
+    def test_pdf_with_quotes_and_alerts(self):
+        path = self.folder / "alerts.pdf"
+        note = ("> **Tips**\n>\n> - one $x$\n> - two\n\n> [!TIP] Tips & tricks\n> - $\\frac{a}{b}$\n\n"
+                "> [!WARNING]\n> ```\n> code in a box\n> ```\n> | a | $b$ |\n> |---|---|\n> | 1 | 2 |")
+        EXPORTERS["pdf"].export("Alerts", note, self.folder, path)
+        self.assertEqual(path.read_bytes()[:5], b"%PDF-")
 
     def test_html_picture_with_an_ampersand_in_its_name(self):
         Image.new("RGB", (4, 4), "red").save(self.folder / "images" / "fish&chips.png")

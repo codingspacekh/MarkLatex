@@ -11,7 +11,7 @@ in plain Python, so it can be tested without a window.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from markdown_notes.markup.parser import parse, parse_inline
+from markdown_notes.markup.parser import Block, parse, parse_inline
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
 DIAGRAM_CAPTION = "Diagram: the HTML export draws it\n"
@@ -80,9 +80,41 @@ def with_gaps(lines: list[str], tags: tuple[str, ...]) -> list[Run]:
     return runs
 
 
+# Inside a quote, words and list items get the quote's look. An alert is not grey and
+# slanted like a quote but a coloured box: "alert" and "alert_li", plus "alert_tip" ...
+QUOTE_TAGS = {"p": "quote", "li": "quote_li"}
+ALERT_TAGS = {"p": "alert", "li": "alert_li"}
+
+
 def to_runs(text: str) -> list[Run | Table]:
+    return block_runs(parse(text))
+
+
+def quote_runs(block: Block) -> list[Run | Table]:
+    """The blocks inside a quote, in the quote's style. An alert starts with its title,
+    and every run in it also gets its kind ("alert_tip"), which colours the box."""
+    if not block.alert:
+        return [retag(run, QUOTE_TAGS) for run in block_runs(block.blocks)] + [Run("\n", ("gap",))]
+    kind = (f"alert_{block.alert}",)
+    title = ("alert_title",) + kind + (f"alert_title_{block.alert}",)
+    runs: list[Run | Table] = [Run(block.title + "\n", title)]
+    for run in block_runs(block.blocks):
+        run = retag(run, ALERT_TAGS)
+        runs.append(run if isinstance(run, Table) else Run(run.text, run.tags + kind, run.target))
+    return runs + [Run("\n", ("gap",))]                # so the next block doesn't touch it
+
+
+def retag(run: Run | Table, names: dict[str, str]) -> Run | Table:
+    """The run with its first tag (its block's style) swapped, if names has it."""
+    if isinstance(run, Table):
+        return run
+    first, *rest = run.tags
+    return Run(run.text, (names.get(first, first), *rest), run.target)
+
+
+def block_runs(blocks: list[Block]) -> list[Run | Table]:
     runs: list[Run | Table] = []
-    for block in parse(text):
+    for block in blocks:
         if block.kind == "heading":
             tag = f"h{min(block.level, 3)}"              # h4, h5, h6 look like h3
             runs += heading_runs(block.text, tag)
@@ -111,10 +143,11 @@ def to_runs(text: str) -> list[Run | Table]:
                 runs.append(Run(marker, ("li", "marker")))
                 runs += inline_runs(item, "li")
                 runs.append(Run("\n", ("li",)))
-        else:                                            # paragraph or quote
-            base = "quote" if block.kind == "quote" else "p"
-            runs += inline_runs(block.text, base)
-            runs.append(Run("\n", (base,)))
+        elif block.kind == "quote":
+            runs += quote_runs(block)
+        else:                                            # a paragraph
+            runs += inline_runs(block.text, "p")
+            runs.append(Run("\n", ("p",)))
     return runs
 
 

@@ -18,7 +18,7 @@ class ParserTest(unittest.TestCase):
             Block("paragraph", "Some words\nmore words"),
             Block("list", items=["a", "b"]),
             Block("numbered", items=["one"]),
-            Block("quote", "wise"),
+            Block("quote", "wise", blocks=[Block("paragraph", "wise")]),
             Block("rule"),
         ])
 
@@ -69,6 +69,7 @@ class CompareWithLibraryTest(unittest.TestCase):
         "- eggs\n- milk\n- rice",
         "1. first\n2. second",
         "> A quote",
+        "> **Tips**\n>\n> - one\n> - two",                  # blocks inside a quote
         "```\nprint('hi')\n```",
         "---",
         "[Python](https://www.python.org) and ![a cat](cat.png)",
@@ -166,6 +167,29 @@ class MathTest(unittest.TestCase):
     def test_html_for_a_numbered_equation(self):          # KaTeX draws the \tag
         self.assertEqual(to_html("\\begin{equation} x \\end{equation}"),
                          '<div class="math display">x \\tag{1}</div>')
+
+
+class QuoteTest(unittest.TestCase):
+
+    def test_a_list_inside_a_quote(self):
+        [quote] = parse("> **Tips**\n>\n> - one\n> - two")
+        self.assertEqual(quote.blocks, [Block("paragraph", "**Tips**"), Block("list", items=["one", "two"])])
+        self.assertEqual(quote.alert, "")
+
+    def test_alerts_like_on_github(self):
+        [tip, warning] = parse("> [!TIP] Tips & tricks\n> - one\n\n> [!warning]\n> Careful.")
+        self.assertEqual((tip.alert, tip.title), ("tip", "Tips & tricks"))
+        self.assertEqual(tip.blocks, [Block("list", items=["one"])])
+        self.assertEqual((warning.alert, warning.title), ("warning", "Warning"))     # no title: its kind
+        self.assertEqual(warning.blocks, [Block("paragraph", "Careful.")])
+
+    def test_an_unknown_kind_is_a_plain_quote(self):
+        [quote] = parse("> [!HINT] no")
+        self.assertEqual((quote.alert, quote.blocks), ("", [Block("paragraph", "[!HINT] no")]))
+
+    def test_alert_html_is_like_githubs(self):
+        self.assertEqual(to_html("> [!NOTE]\n> Hi"), '<div class="markdown-alert markdown-alert-note">\n'
+                         '<p class="markdown-alert-title">Note</p>\n<p>Hi</p>\n</div>')
 
 
 class CommentTest(unittest.TestCase):

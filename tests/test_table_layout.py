@@ -1,7 +1,7 @@
 import unittest
 
 from markdown_notes.markup.rich_text import Run, to_runs
-from markdown_notes.markup.table_layout import GAP, PAD, column_widths, lay_out, tab_stops, wrap
+from markdown_notes.markup.table_layout import GAP, PAD, column_widths, lay_out, run_size, tab_stops, wrap
 
 
 def measure(text):
@@ -39,8 +39,8 @@ class TableLayoutTest(unittest.TestCase):
 
     def test_bold_stays_bold_on_the_next_line(self):
         cell = [Run("one ", ("td",)), Run("two three", ("td", "bold"))]
-        self.assertEqual(wrap(cell, 70, measure), [[Run("one ", ("td",)), Run("two", ("td", "bold"))],
-                                                   [Run("three", ("td", "bold"))]])
+        self.assertEqual(wrap(cell, 70, run_size(measure)),
+                         [[Run("one ", ("td",)), Run("two", ("td", "bold"))], [Run("three", ("td", "bold"))]])
 
     def test_rows_are_shaded_and_spaced(self):
         runs, _ = lay_out(table("| a |\n|---|\n| 1 |\n| 2 |"), None, measure)
@@ -66,6 +66,19 @@ class TableLayoutTest(unittest.TestCase):
         x2 = PAD + 40 + GAP
         x3 = x2 + 50 + GAP
         self.assertEqual(stops, [PAD, "left", x2 + 50, "right", x3 + 30, "center", x3 + 60 + PAD, "left"])
+
+
+class FormulaInTableTest(unittest.TestCase):
+    """A formula is a picture: measure_math says how wide, and it is never cut."""
+
+    def test_a_formula_is_measured_by_its_picture(self):
+        _, stops = lay_out(table("| a |\n|---|\n| $\\frac{\\pi}{6}$ |"), None, measure, lambda latex: 30)
+        self.assertEqual(stops, [PAD, "left", PAD + 30 + PAD, "left"])   # 30 wide, not 10 a letter
+
+    def test_a_formula_is_never_cut_or_split(self):
+        cell = [Run("x ", ("td",)), Run(r"\frac{a b}{c}", ("td", "math")), Run(" y", ("td",))]
+        lines = wrap(cell, 25, run_size(measure, lambda latex: 40))
+        self.assertIn([Run(r"\frac{a b}{c}", ("td", "math"))], lines)   # whole, on a line of its own
 
 
 if __name__ == "__main__":

@@ -9,7 +9,9 @@ table is wider than the preview, the columns get narrower and long cells take mo
 one line, like on a web page. A word too long for its column is cut into pieces.
 
 It only needs measure(text) -> pixels, so it is plain Python and can be tested
-without a window (the tests say every letter is 10 pixels wide).
+without a window (the tests say every letter is 10 pixels wide). A formula is a
+picture, not letters: measure_math(latex) -> pixels says how wide it is drawn, and
+a formula is never cut or wrapped.
 """
 import re
 from collections.abc import Callable
@@ -22,12 +24,14 @@ PAD = 10                        # pixels before the first column and after the l
 WORD = re.compile(r"\S+\s*|\s+")  # a word with the spaces after it
 
 
-def lay_out(table: Table, room: int | None, measure: Measure) -> tuple[list[Run], list[int | str]]:
+def lay_out(table: Table, room: int | None, measure: Measure,
+            measure_math: Measure | None = None) -> tuple[list[Run], list[int | str]]:
     """The table's runs (lines, tabs between the cells) and its tab stops.
     room is how many pixels wide it may be; None means as wide as it likes."""
-    natural = [max(cell_width(row[column], measure) for row in table.rows)
+    size = run_size(measure, measure_math)
+    natural = [max(cell_width(row[column], size) for row in table.rows)
                for column in range(len(table.align))]
-    least = [max(longest_word(row[column], measure) for row in table.rows)
+    least = [max(longest_word(row[column], size) for row in table.rows)
              for column in range(len(table.align))]
     space = None if room is None else room - 2 * PAD - GAP * (len(natural) - 1)
     widths = column_widths(natural, least, space)
@@ -35,7 +39,7 @@ def lay_out(table: Table, room: int | None, measure: Measure) -> tuple[list[Run]
     for number, row in enumerate(table.rows):
         base = "th" if number == 0 else "td"             # the header row, or a row of the body
         shade = ("stripe",) if number and number % 2 == 0 else ()  # every 2nd row of the body
-        cells = [wrap(cell, width, measure) for cell, width in zip(row, widths, strict=True)]
+        cells = [wrap(cell, width, size) for cell, width in zip(row, widths, strict=True)]
         height = max(1, *(len(lines) for lines in cells))
         for line in range(height):
             # Space above a row's first line and below its last, so the shading has some room.
@@ -99,20 +103,60 @@ def tab_stops(widths: list[int], align: list[str]) -> list[int | str]:
     return stops + [x - GAP + PAD, "left"]
 
 
+Size = Callable[[Run], int]
+
+
+def run_size(measure: Measure, measure_math: Measure | None = None) -> Size:
+    """How wide a run is drawn: a formula by its picture, words by their letters."""
+    def size(run: Run) -> int:
+        if is_formula(run) and measure_math is not None:
+            return measure_math(run.text)
+        return measure(run.text)
+    return size
+
+
+def is_formula(run: Run) -> bool:
+    return "math" in run.tags
+
+
+def stripped(run: Run, side: str = "both") -> Run:
+    """The run without spaces at its end, its start, or both. A formula has none."""
+    if is_formula(run):
+        return run
+    text = {"end": run.text.rstrip, "start": run.text.lstrip}.get(side, run.text.strip)()
+    return Run(text, run.tags, run.target)
+
+
 def words(cell: list[Run]) -> list[Run]:
-    """The cell's runs cut into words, each keeping its run's tags."""
-    return [Run(word, run.tags, run.target) for run in cell for word in WORD.findall(run.text)]
+    """The cell's runs cut into words, each keeping its run's tags. A formula stays whole."""
+    pieces = []
+    for run in cell:
+        if is_formula(run):
+            pieces.append(run)
+        else:
+            pieces += [Run(word, run.tags, run.target) for word in WORD.findall(run.text)]
+    return pieces
 
 
-def cell_width(cell: list[Run], measure: Measure) -> int:
-    return measure("".join(run.text for run in cell).strip())
+def cell_width(cell: list[Run], size: Size) -> int:
+    """How wide the cell is on one line, without the spaces at its two ends. It adds
+    up its words one by one, just as wrap() does, so that wrap() agrees it fits."""
+    pieces = words(cell)
+    while pieces and not (pieces[0].text.strip() or is_formula(pieces[0])):
+        pieces = pieces[1:]                              # no spaces at the start
+    while pieces and not (pieces[-1].text.strip() or is_formula(pieces[-1])):
+        pieces = pieces[:-1]                             # nor at the end
+    if not pieces:
+        return 0
+    *most, last = pieces
+    return sum(size(word) for word in most) + size(stripped(last, "end"))
 
 
-def longest_word(cell: list[Run], measure: Measure) -> int:
-    return max([measure(word.text.strip()) for word in words(cell)], default=0)
+def longest_word(cell: list[Run], size: Size) -> int:
+    return max([size(stripped(word)) for word in words(cell)], default=0)
 
 
-def wrap(cell: list[Run], width: int, measure: Measure) -> list[list[Run]]:
+def wrap(cell: list[Run], width: int, size: Size) -> list[list[Run]]:
     """The cell's runs as lines no wider than width. The spaces at the end of a
     line don't count, because nobody sees them."""
     lines: list[list[Run]] = [[]]
@@ -120,26 +164,27 @@ def wrap(cell: list[Run], width: int, measure: Measure) -> list[list[Run]]:
     for word in words(cell):
         if not lines[-1] and not word.text.strip():
             continue                                     # no spaces at the start of a line
-        if lines[-1] and used + measure(word.text.rstrip()) > width:
+        if lines[-1] and used + size(stripped(word, "end")) > width:
             lines.append([])                             # it doesn't fit: a new line
             used = 0
-            word = Run(word.text.lstrip(), word.tags, word.target)
-        for piece in cut(word, width, measure):          # usually just the word itself
-            if lines[-1] and used + measure(piece.text.rstrip()) > width:
+            word = stripped(word, "start")
+        for piece in cut(word, width, size):             # usually just the word itself
+            if lines[-1] and used + size(stripped(piece, "end")) > width:
                 lines.append([])
                 used = 0
             lines[-1].append(piece)
-            used += measure(piece.text)
+            used += size(piece)
     return [join_up(line) for line in lines if line]
 
 
-def cut(word: Run, width: int, measure: Measure) -> list[Run]:
-    """A word wider than width, cut into pieces that fit. Most words come back whole."""
-    if measure(word.text.rstrip()) <= width:
+def cut(word: Run, width: int, size: Size) -> list[Run]:
+    """A word wider than width, cut into pieces that fit. Most words come back whole,
+    and a formula always does: half a formula can't be drawn."""
+    if is_formula(word) or size(stripped(word, "end")) <= width:
         return [word]
     pieces = [""]
     for letter in word.text:
-        if pieces[-1] and measure(pieces[-1] + letter) > width:
+        if pieces[-1] and size(Run(pieces[-1] + letter, word.tags)) > width:
             pieces.append("")
         pieces[-1] += letter
     return [Run(piece, word.tags, word.target) for piece in pieces]
@@ -150,10 +195,10 @@ def join_up(line: list[Run]) -> list[Run]:
     preview has fewer pieces to insert."""
     runs: list[Run] = []
     for word in line:
-        if runs and (runs[-1].tags, runs[-1].target) == (word.tags, word.target):
+        if runs and (runs[-1].tags, runs[-1].target) == (word.tags, word.target) and not is_formula(word):
             runs[-1] = Run(runs[-1].text + word.text, word.tags, word.target)
         else:
             runs.append(word)
     if runs:                                             # no spaces at the end
-        runs[-1] = Run(runs[-1].text.rstrip(), runs[-1].tags, runs[-1].target)
+        runs[-1] = stripped(runs[-1], "end")
     return runs

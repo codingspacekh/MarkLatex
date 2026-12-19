@@ -7,7 +7,8 @@ import customtkinter as ctk
 from PIL import Image, ImageTk
 
 from markdown_notes.markup import formula
-from markdown_notes.markup.rich_text import Table
+from markdown_notes.markup.alerts import ALERT_COLORS, alert_colors
+from markdown_notes.markup.rich_text import Run, Table
 from markdown_notes.markup.table_layout import lay_out
 from markdown_notes.views.theme import MONO, PREVIEW
 
@@ -77,6 +78,11 @@ class Preview(ctk.CTkFrame):
             "li": dict(font=font(), lmargin1=12, lmargin2=34, spacing3=4),
             "quote": dict(font=font(italic=True), lmargin1=16, lmargin2=16,
                           spacing1=6, spacing3=10),
+            "quote_li": dict(font=font(italic=True), lmargin1=28, lmargin2=50, spacing3=4),
+            # An alert (> [!TIP]): a coloured box. Its colours come from alert_tip ... (apply_colors)
+            "alert_title": dict(font=font(bold=True), lmargin1=16, lmargin2=16, spacing1=8, spacing3=4),
+            "alert": dict(font=font(), lmargin1=16, lmargin2=16, rmargin=8, spacing3=6),
+            "alert_li": dict(font=font(), lmargin1=28, lmargin2=50, rmargin=8, spacing3=4),
             "codeblock": dict(font=(MONO, -(size - 1)), lmargin1=12, lmargin2=12,
                               spacing1=1, spacing3=1),
             "rule": dict(font=font(), justify="center", spacing3=10),
@@ -122,6 +128,11 @@ class Preview(ctk.CTkFrame):
         self.text.tag_configure("stripe", background=colors["stripe"])
         self.text.tag_configure("tag", foreground=colors["tag"], background=colors["tag_background"])
         self.text.tag_configure("wikilink", foreground=colors["wikilink"])
+        self.text.tag_configure("quote_li", foreground=colors["muted"])
+        for kind in ALERT_COLORS:
+            strong, pale = alert_colors(kind, dark=ctk.get_appearance_mode() == "Dark")
+            self.text.tag_configure(f"alert_{kind}", background=pale, lmargincolor=pale)
+            self.text.tag_configure(f"alert_title_{kind}", foreground=strong)
         for tag in ("code", "codeblock"):
             self.text.tag_configure(tag, background=colors["code_background"])
         self.text.tag_configure("math_error", foreground=colors["accent"])
@@ -153,7 +164,8 @@ class Preview(ctk.CTkFrame):
             self.insert_picture(run)
             return
         if ("math" in run.tags or "math_block" in run.tags) and run.text != "\n":
-            self.insert_formula(run)
+            self.insert_formula(run)          # not the table's tag: a picture with tab
+                                              # stops of its own starts a new line (Tk)
             return
         tags = run.tags + extra_tags
         if run.target:                           # remember where this piece of link goes
@@ -165,10 +177,14 @@ class Preview(ctk.CTkFrame):
         """Lay the table out as wide as the preview is now (table_layout.py), and give
         its tag a tab stop for each column."""
         room = self.text.winfo_width() - 2 * PADDING - 4
-        runs, stops = lay_out(table, room if room > 0 else None, self.table_font.measure)
+        runs, stops = lay_out(table, room if room > 0 else None, self.table_font.measure,
+                              self.formula_width)
         # tabular: the 3rd tab always goes to the 3rd stop.  wrap none: tkinter mustn't
         # break a row's line itself; lay_out already made the lines short enough.
-        self.text.tag_configure(tag, tabs=stops, tabstyle="tabular", wrap="none")
+        # But with wrap none, Tk starts a new line before a picture that comes after a
+        # tab, so a table with formulas uses wrap word (its lines fit anyway).
+        has_formulas = any("math" in run.tags for run in runs)
+        self.text.tag_configure(tag, tabs=stops, tabstyle="tabular", wrap="word" if has_formulas else "none")
         for number, run in enumerate(runs):
             self.insert_run(run, (tag,), f"{tag}-{number}")
 
@@ -194,23 +210,40 @@ class Preview(ctk.CTkFrame):
             self.show_runs(self.runs)
 
     # ---------- formulas ----------
+    def picture_for(self, run):
+        """The picture of a math run, drawn the size and colour of the words around it,
+        or None if mathtext can't draw it."""
+        display = "math_block" in run.tags
+        base = run.tags[0]                       # p, li, h1, quote, td, math_block, equation ...
+        colors = PREVIEW[ctk.get_appearance_mode()]
+        color = colors["muted"] if base in ("quote", "quote_li") else colors["text"]
+        font = tkfont.Font(font=self.text.tag_cget(base, "font") or self.text.tag_cget("p", "font"))
+        size = self.size * (1.25 if display else 1) * self.font_scale(base)
+        return self.formula_picture(run.text, size, color, display, font)
+
+    def formula_width(self, latex):
+        """How wide a formula in a table cell will be drawn, so the table can make room."""
+        picture = self.picture_for(Run(latex, ("td", "math")))
+        if picture is None:                      # it will be shown as its LaTeX, in red
+            return self.table_font.measure(f"${latex}$")
+        return picture.width() + 2               # + padx on both sides
+
     def insert_formula(self, run):
         """Draw the LaTeX as a picture (markup/formula.py). In a sentence its baseline
         sits on the text's baseline; a formula on its own line is centred."""
         display = "math_block" in run.tags
-        base = run.tags[0]                       # p, li, h1, quote, math_block, equation ...
-        colors = PREVIEW[ctk.get_appearance_mode()]
-        color = colors["muted"] if base == "quote" else colors["text"]
-        font = tkfont.Font(font=self.text.tag_cget(base, "font") or self.text.tag_cget("p", "font"))
-        size = self.size * (1.25 if display else 1) * self.font_scale(base)
-        picture = self.formula_picture(run.text, size, color, display, font)
+        base = run.tags[0]
+        picture = self.picture_for(run)
         if picture is None:                  # LaTeX mathtext can't draw: show it, in red
             marks = "$$" if display else "$"
             self.text.insert("end", f"{marks}{run.text}{marks}", (base, "math_error"))
             return
         start = self.text.index("end-1c")
         self.text.image_create("end", image=picture, align="center", padx=1)
-        self.text.tag_add(base, start)       # so a formula on its own line is centred
+        # Its block's style: centred on its own line, an alert's colour behind it ...
+        # (Not a numbered equation's math_block: that one is placed by its margin, below.)
+        for tag in (run.tags if base != "equation" else (base,)):
+            self.text.tag_add(tag, start)
         if base == "equation":
             # Centring would also centre its number, so the line gets a left margin
             # instead, just big enough to put the picture in the middle.

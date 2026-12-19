@@ -63,5 +63,19 @@ class RichTextTest(unittest.TestCase):
                           ("three\n", ("codeblock", "gap_below")), ("\n", ("gap",))])
 
 
+class QuoteRunsTest(unittest.TestCase):
+
+    def test_a_list_in_a_quote_keeps_the_quote_look(self):
+        runs = to_runs("> - one\n\nafter")
+        self.assertEqual(runs[:3], [Run("•  ", ("quote_li", "marker")), Run("one", ("quote_li",)),
+                                    Run("\n", ("quote_li",))])
+        self.assertEqual(runs[3], Run("\n", ("gap",)))        # so the next block doesn't touch it
+
+    def test_an_alert_has_a_title_and_its_colour_on_every_run(self):
+        runs = to_runs("> [!TIP] Tips\n> Go.")
+        self.assertEqual(runs[0], Run("Tips\n", ("alert_title", "alert_tip", "alert_title_tip")))
+        self.assertEqual(runs[1], Run("Go.", ("alert", "alert_tip")))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -71,9 +71,28 @@ up on their = signs (`aligned`) and `array`. Cells are split with `&`, rows with
 The preview and the PDF draw formulas with matplotlib. It knows most everyday LaTeX
 (fractions, roots, powers, sums, integrals, limits, Greek letters) but has no rows and
 columns, so the app lays those out itself (markup/formula_grid.py). A formula that
-can't be drawn shows as its LaTeX, in red in the preview. In the PDF,
-a formula inside a table also shows as its LaTeX. The web page draws every formula
-with KaTeX, loaded from the internet when the page opens.
+can't be drawn shows as its LaTeX, in red in the preview. Formulas work in tables too:
+a column is made wide enough for its formulas, and a formula is never cut in two.
+The web page draws every formula with KaTeX, loaded from the internet when the page opens.
+
+## Quotes and tips boxes
+
+A line starting with `>` is a quote. What is inside a quote is Markdown too, so it can
+hold a list, a formula, a table, or code:
+
+    > **Remember**
+    >
+    > - Check your answer by putting it back in.
+    > - $\sqrt{x^2} = |x|$, not $x$.
+
+GitHub's alerts make a coloured box with a title. There are five kinds: `[!NOTE]`,
+`[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` and `[!CAUTION]`. Words after the kind are the
+box's own title; without them the title is the kind, like "Tip".
+
+    > [!TIP] Tips & tricks
+    > - Sketch the graph first.
+
+The preview, the web page and the PDF all show the boxes in their colours.
 
 ## Comments
 

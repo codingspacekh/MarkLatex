@@ -24,6 +24,8 @@ NONUMBER_COMMAND = re.compile(r"\\(?:nonumber|notag)\b")
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 # A ``` code block, or `code` in a sentence: a comment written there is shown.
 CODE = re.compile(r"(^```.*?^```[ \t]*$|`[^`\n]+`)", re.MULTILINE | re.DOTALL)
+# > [!TIP] starts an alert, a coloured box, like on GitHub. A title of your own may follow.
+ALERT = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(.*)$", re.IGNORECASE)
 # One cell of the line under a table's header: dashes, with a : at the side to line up to.
 DELIMITER_CELL = re.compile(r"^\s*:?-+:?\s*$")
 PIPE = re.compile(r"(?<!\\)\|")                        # a | that isn't written as \|
@@ -63,6 +65,9 @@ class Block:
     rows: list[list[str]] = field(default_factory=list)   # for table: the header row first
     align: list[str] = field(default_factory=list)  # for table: "left", "center", "right" or ""
     number: str = ""            # for math: its equation number, like "1", or "" for none
+    blocks: list["Block"] = field(default_factory=list)   # for quote: the blocks inside it
+    alert: str = ""             # for quote: "note", "tip", "important", "warning", "caution" or ""
+    title: str = ""             # for an alert: the words at its top, like "Tip"
 
 
 @dataclass
@@ -181,6 +186,19 @@ def without_comments(text: str) -> str:
     return "".join(part if number % 2 else COMMENT.sub("", part) for number, part in enumerate(parts))
 
 
+def parse_quote(lines: list[str]) -> Block:
+    """What is inside a quote is Markdown too, so it can hold a list, a formula ...
+
+        > [!TIP] Tips & tricks          an alert: its kind, and its title (or just "Tip")
+        > - Check your answer.          then the blocks inside it"""
+    text = "\n".join(lines).strip()
+    alert = title = ""
+    if lines and (match := ALERT.match(lines[0].strip())):
+        alert, title = match[1].lower(), match[2].strip() or match[1].capitalize()
+        lines = lines[1:]
+    return Block("quote", text, blocks=parse("\n".join(lines)), alert=alert, title=title)
+
+
 def parse(text: str) -> list[Block]:
     """Split Markdown text into blocks."""
     lines = without_comments(text.replace("\r\n", "\n")).split("\n")
@@ -213,9 +231,9 @@ def parse(text: str) -> list[Block]:
         elif line.startswith(">"):
             quoted = []
             while i < len(lines) and lines[i].startswith(">"):
-                quoted.append(lines[i][1:].strip())
+                quoted.append(lines[i][2:] if lines[i].startswith("> ") else lines[i][1:])
                 i += 1
-            blocks.append(Block("quote", "\n".join(quoted)))
+            blocks.append(parse_quote(quoted))
         elif BULLET.match(line) or NUMBERED.match(line):
             pattern = BULLET if BULLET.match(line) else NUMBERED
             items = []
