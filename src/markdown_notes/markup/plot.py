@@ -337,6 +337,7 @@ FONT_FOLDER = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 FONT_FILES = ["SourceSans3-Regular.ttf", "SourceSans3-It.ttf", "SourceSans3-Bold.ttf"]
 TEXT_SIZE = 9.0                                            # points
 WIDTH = 5.0                                                # inches: a graph's width
+DRAWING_VERSION = 2       # change it when drawings change: old ones in the cache are then not used
 TALLEST = 2.6                                              # inches: a drawing narrows to stay below it
 
 
@@ -361,7 +362,8 @@ def draw(source: str, dpi: int = 100, dark: bool = False, paper: str = "#ffffff"
         import matplotlib
     except ImportError:
         return None
-    file = formula.cache_file(f"plot|{matplotlib.__version__}|{source}|{dpi}|{dark}|{paper}|{kind}")
+    versions = f"{DRAWING_VERSION}|{matplotlib.__version__}"
+    file = formula.cache_file(f"plot|{versions}|{source}|{dpi}|{dark}|{paper}|{kind}")
     if file is not None and kind == "png" and file.exists():
         try:
             with Image.open(file) as saved:
