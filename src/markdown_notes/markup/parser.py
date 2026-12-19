@@ -28,7 +28,12 @@ COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 # A ``` code block, or `code` in a sentence: a comment written there is shown.
 CODE = re.compile(r"(^```.*?^```[ \t]*$|`[^`\n]+`)", re.MULTILINE | re.DOTALL)
 # > [!TIP] starts an alert, a coloured box, like on GitHub. A title of your own may follow.
-ALERT = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(.*)$", re.IGNORECASE)
+ALERT = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|QUOTE|EXAMPLE)\][ \t]*(.*)$", re.IGNORECASE)
+# ## Lesson {.band}: a heading's classes, after a space at its end (Pandoc writes them so).
+HEADING_CLASSES = re.compile(r"\s+\{((?:\s*\.[\w-]+)+)\s*\}\s*$")
+# ::: grid 5  ...  ::: a list laid out in columns, like a test's answers A to E.
+DIV = re.compile(r"^:::+\s*(\w*)\s*(\d*)\s*$")
+GRID_ROOM = 90                                     # letters across the page, to choose the columns
 # One cell of the line under a table's header: dashes, with a : at the side to line up to.
 DELIMITER_CELL = re.compile(r"^\s*:?-+:?\s*$")
 PIPE = re.compile(r"(?<!\\)\|")                        # a | that isn't written as \|
@@ -51,6 +56,7 @@ INLINE = re.compile(
     rf"|(?P<paren>{PAREN_MATH})"
     rf"|(?P<wikilink>{WIKILINK})"
     r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
+    r"|(?P<badge>\[(?P<badge_text>[^\]\n]+)\]\{\.(?P<badge_color>[\w-]+)\})"   # [EASY]{.green}
     r"|(?P<link>\[(?P<label>[^\]]+)\]\((?P<href>[^)\s]+)\))"
     r"|(?P<bold>\*\*(?P<bold_text>[^*]+?)\*\*)"
     r"|(?P<italic>(?<![*\w])\*(?P<italic_text>[^*\s][^*]*?)\*(?!\*))"
@@ -72,13 +78,15 @@ class Block:
     blocks: list["Block"] = field(default_factory=list)   # for quote: the blocks inside it
     alert: str = ""             # for quote: "note", "tip", "important", "warning", "caution" or ""
     title: str = ""             # for an alert: the words at its top, like "Tip"
+    style: str = ""             # for a heading: its classes, like "band blue" (## Lesson {.band .blue})
+    plain: bool = False         # for a table: no header and no lines (a ::: grid)
 
 
 @dataclass
 class Span:
-    kind: str                   # text, bold, italic, code, math, link, image, wikilink, tag
+    kind: str                   # text, bold, italic, code, math, link, image, wikilink, tag, badge
     text: str                   # what is shown (for an image: the alt text)
-    target: str = ""            # where a link goes, or the image file
+    target: str = ""            # where a link goes, or the image file, or a badge's colour
 
 
 def is_web_address(address: str) -> bool:
@@ -88,7 +96,7 @@ def is_web_address(address: str) -> bool:
 
 def starts_block(line: str) -> bool:
     """True if this line starts something new, so a paragraph must stop."""
-    return bool(line.startswith((FENCE, ">"))
+    return bool(line.startswith((FENCE, ">", ":::"))
                 or line.strip().startswith(tuple(opening for opening, _ in MATH_FENCES))
                 or HEADING.match(line) or RULE.match(line) or PAGE_BREAK.match(line)
                 or BULLET.match(line) or NUMBERED.match(line))
@@ -203,6 +211,36 @@ def parse_quote(lines: list[str]) -> Block:
     return Block("quote", text, blocks=parse_blocks("\n".join(lines)), alert=alert, title=title)
 
 
+def parse_div(name: str, count: str, text: str) -> list[Block]:
+    """::: grid (or ::: grid 3): the items of the list inside, in columns, as a
+    table with no header or lines. Without a count, as many columns as fit. Any
+    other ::: just holds its blocks."""
+    inside = parse_blocks(text)
+    items = [item for block in inside if block.kind in ("list", "numbered") for item in block.items]
+    if name != "grid" or not items:
+        return inside
+    columns = int(count) if count else grid_columns(items)
+    columns = max(1, min(columns, len(items)))
+    rows = [items[start:start + columns] for start in range(0, len(items), columns)]
+    rows[-1] += [""] * (columns - len(rows[-1]))
+    return [Block("table", rows=rows, align=[""] * columns, plain=True)]
+
+
+def shown_length(item: str) -> int:
+    """Roughly how many letters an answer shows: "**A.** $\\sqrt{2}$" -> 4."""
+    return len(re.sub(r"\\[a-z]+|[*$\\{}]", "", item))
+
+
+def grid_columns(items: list[str]) -> int:
+    """The most columns (up to 6) whose widest items fit across the page."""
+    sizes = [shown_length(item) for item in items]
+    for columns in range(min(len(items), 6), 1, -1):
+        widest = [max(sizes[column::columns]) for column in range(columns)]
+        if sum(widest) + 4 * columns <= GRID_ROOM:
+            return columns
+    return 1
+
+
 def indent(line: str) -> int:
     """How many spaces a line starts with (a tab counts as 4)."""
     line = line.expandtabs(4)
@@ -271,8 +309,19 @@ def parse_blocks(text: str) -> list[Block]:
             latex, number, equations = equation_number(latex, opening, equations)
             blocks.append(Block("math", latex, number=number))
         elif match := HEADING.match(line):
-            blocks.append(Block("heading", match[2], level=len(match[1])))
+            text, style = match[2], ""
+            if classes := HEADING_CLASSES.search(text):    # ## Lesson {.band}
+                text, style = text[:classes.start()], " ".join(classes[1].replace(".", " ").split())
+            blocks.append(Block("heading", text, level=len(match[1]), style=style))
             i += 1
+        elif match := DIV.match(line):                     # ::: grid ... :::
+            inside = []
+            i += 1
+            while i < len(lines) and not DIV.match(lines[i]):
+                inside.append(lines[i])
+                i += 1
+            i += 1                                         # skip the closing :::
+            blocks += parse_div(match[1].lower(), match[2], "\n".join(inside))
         elif RULE.match(line):
             blocks.append(Block("rule"))
             i += 1
@@ -327,6 +376,8 @@ def parse_inline(text: str) -> list[Span]:
             spans.append(Span("image", match["alt"], match["src"]))
         elif match["link"]:
             spans.append(Span("link", match["label"], match["href"]))
+        elif match["badge"]:
+            spans.append(Span("badge", match["badge_text"], match["badge_color"].lower()))
         elif match["bold"]:
             spans.append(Span("bold", match["bold_text"]))
         else:

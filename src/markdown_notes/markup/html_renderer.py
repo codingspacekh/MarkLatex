@@ -29,6 +29,8 @@ def inline_html(text: str) -> str:
             parts.append(f'<a class="wikilink" href="{quote(span.target)}.html">{words}</a>')
         elif span.kind == "tag":
             parts.append(f'<span class="tag">{words}</span>')
+        elif span.kind == "badge":                        # [EASY]{.green}
+            parts.append(f'<span class="badge badge-{escape(span.target)}">{words}</span>')
         elif span.kind == "image":
             parts.append(f'<img alt="{escape(span.text)}" src="{escape(span.target)}" />')
         else:
@@ -44,14 +46,27 @@ def table_html(block: Block) -> str:
             style = f' style="text-align: {align};"' if align else ""
             parts.append(f"<{tag}{style}>{inline_html(cell)}</{tag}>")
         return "<tr>\n" + "\n".join(parts) + "\n</tr>"
+    if block.plain:
+        return grid_html(block)
     header, *body = block.rows
     rows = "".join(row(cells, "td") + "\n" for cells in body)
     return f"<table>\n<thead>\n{row(header, 'th')}\n</thead>\n<tbody>\n{rows}</tbody>\n</table>"
 
 
+def grid_html(block: Block) -> str:
+    """A ::: grid: its answers in a row that wraps. Each gets an equal share of the
+    line, or more if it needs it; on a narrow page they go on to the next line."""
+    items = [cell for row in block.rows for cell in row if cell]
+    count = len(block.align)
+    style = f"--share: calc((100% - {count} * 1.5em) / {count});"
+    cells = "".join(f"<div>{inline_html(item)}</div>\n" for item in items)
+    return f'<div class="grid" style="{style}">\n{cells}</div>'
+
+
 def block_html(block: Block) -> str:
-    if block.kind == "heading":
-        return f"<h{block.level}>{inline_html(block.text)}</h{block.level}>"
+    if block.kind == "heading":                           # ## Lesson {.band}: class="band"
+        classes = f' class="{escape(block.style)}"' if block.style else ""
+        return f"<h{block.level}{classes}>{inline_html(block.text)}</h{block.level}>"
     if block.kind == "rule":
         return "<hr />"
     if block.kind == "pagebreak":                         # printing starts a new page here

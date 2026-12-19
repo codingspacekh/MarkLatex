@@ -7,7 +7,14 @@ import customtkinter as ctk
 from PIL import Image, ImageTk
 
 from markdown_notes.markup import formula, plot
-from markdown_notes.markup.alerts import ALERT_COLORS, alert_colors
+from markdown_notes.markup.alerts import (
+    ALERT_COLORS,
+    BADGE_COLORS,
+    BAND_COLORS,
+    alert_colors,
+    badge_colors,
+    band_colors,
+)
 from markdown_notes.markup.rich_text import Run, Table
 from markdown_notes.markup.table_layout import lay_out
 from markdown_notes.views.theme import MONO, PREVIEW
@@ -120,6 +127,13 @@ class Preview(ctk.CTkFrame):
             "plot_problem": dict(font=font(0.85), justify="center", spacing3=2),
             "image": dict(),
             "muted": dict(),
+            # ## Lesson {.band}: a heading in a coloured band, as wide as the preview (its
+            # colours come from band_ink ... in apply_colors). Then [EASY]{.green} badges,
+            # made after the bands, so a badge in a band keeps its own colours.
+            "band": dict(lmargin1=10, lmargin2=10, rmargin=0),
+            **{f"band_{name}": dict() for name in BAND_COLORS},
+            "badge": dict(font=font(0.8, bold=True)),
+            **{f"badge_{name}": dict() for name in BADGE_COLORS},
         }
         for name, options in tags.items():
             self.text.tag_configure(name, **options)
@@ -152,6 +166,15 @@ class Preview(ctk.CTkFrame):
         for tag in ("code", "codeblock", "h1_code", "h2_code", "h3_code"):
             self.text.tag_configure(tag, background=colors["code_background"])
         self.text.tag_configure("code_margin", lmargincolor=colors["background"])
+        dark = ctk.get_appearance_mode() == "Dark"
+        for name in BAND_COLORS:
+            back, words = band_colors(name, dark)
+            self.text.tag_configure(f"band_{name}", background=back, foreground=words, lmargincolor=back,
+                                    rmargincolor=back)
+        for name in BADGE_COLORS:
+            words, back = badge_colors(name, dark)
+            self.text.tag_configure(f"badge_{name}", background=back, foreground=words)
+            self.text.tag_raise(f"badge_{name}")         # over a box's colours (made above)
         self.text.tag_configure("math_error", foreground=colors["accent"])
         self.redraw()                        # formulas are pictures: draw them in the new colour
 
@@ -240,6 +263,9 @@ class Preview(ctk.CTkFrame):
         base = run.tags[0]                       # p, li, h1, quote, td, math_block, equation ...
         colors = PREVIEW[ctk.get_appearance_mode()]
         color = colors["muted"] if base in ("quote", "quote_li") else colors["text"]
+        band = next((tag for tag in run.tags if tag.startswith("band_")), None)
+        if band:                                 # in a heading's band: the band's words' colour
+            color = self.text.tag_cget(band, "foreground") or color
         if base == "alert_title":                # in an alert's title: the title's colour
             kind = next(tag for tag in run.tags if tag.startswith("alert_title_"))
             color = self.text.tag_cget(kind, "foreground") or color

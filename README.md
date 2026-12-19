@@ -195,13 +195,38 @@ hold a list, a formula, a table, or code:
     > - $\sqrt{x^2} = |x|$, not $x$.
 
 GitHub's alerts make a coloured box with a title. There are five kinds: `[!NOTE]`,
-`[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` and `[!CAUTION]`. Words after the kind are the
+`[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` and `[!CAUTION]`, and two more from Obsidian:
+`[!QUOTE]` (a plain grey box) and `[!EXAMPLE]` (teal). Words after the kind are the
 box's own title; without them the title is the kind, like "Tip".
 
     > [!TIP] Tips & tricks
     > - Sketch the graph first.
 
 The preview, the web page and the PDF all show the boxes in their colours.
+
+## Badges, bands and answer grids
+
+Three things a worksheet often needs. They are written the way Pandoc writes them, so
+other Markdown tools show them as plain words.
+
+    # Module 9 [Geometry]{.blue}
+
+    ## Lesson 1: Angles {.band}
+
+    Example 1 [EASY]{.green}
+
+    ::: grid
+    - **A.** $30°$
+    - **B.** $45°$
+    - **C.** $60°$
+    :::
+
+| Write | What you get |
+|-------|--------------|
+| `[EASY]{.green}` | the word in a small coloured badge: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple` or `grey` |
+| `## Lesson {.band}` | the heading in a dark band across the page; `{.band .blue}` makes it blue |
+| `::: grid` … `:::` | the list inside laid out in equal columns, as many as fit, like a test's answers A to E |
+| `::: grid 2` | the same, in 2 columns |
 
 ## Web page and PDF
 
@@ -239,9 +264,11 @@ The web page uses them too when it is printed; on screen it stays one column.
 
 The PDF keeps lines together like a word processor: a paragraph never leaves its
 first line alone at the bottom of a page, or its last line alone at the top of the
-next; a heading always stays with the text under it; and a long table repeats its
-header row on each page. The web page asks the browser to do the same when it is
-printed; Chrome and Edge also print its header and footer.
+next; a heading always stays with the text under it; a question stays with the
+drawing under it, and the drawing with its `::: grid` of answers; and a long table
+repeats its header row on each page. In a narrow column, a grid's answers that don't
+fit on one line go on to the next. The web page asks the browser to do the same when
+it is printed; Chrome and Edge also print its header and footer.
 
 ## Comments
 

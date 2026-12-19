@@ -31,10 +31,12 @@ class Table:
     preview is, and only the preview knows that: it uses markup/table_layout.py."""
     rows: list[list[list[Run]]]  # rows of cells; a cell is a list of runs (bold, links ...)
     align: list[str]            # each column: "left", "center", "right" or ""
+    plain: bool = False         # no header row, no shading: a ::: grid
 
     def map_runs(self, change: Callable[[Run], Run]) -> "Table":
         """The same table with change() done to every run in it."""
-        return Table([[[change(run) for run in cell] for cell in row] for row in self.rows], self.align)
+        return Table([[[change(run) for run in cell] for cell in row] for row in self.rows], self.align,
+                     self.plain)
 
 
 def inline_runs(text: str, base: str) -> list[Run]:
@@ -49,6 +51,8 @@ def inline_runs(text: str, base: str) -> list[Run]:
             runs.append(Run(span.text, (base, "link", "wikilink"), NOTE_LINK + span.target))
         elif span.kind == "tag":
             runs.append(Run(span.text, (base, "tag")))
+        elif span.kind == "badge":                       # [EASY]{.green}: a coloured badge
+            runs.append(Run(f" {span.text} ", (base, "badge", f"badge_{span.target}")))
         else:                                            # bold, italic, code, link
             runs.append(Run(span.text, (base, span.kind), span.target))
     return glue_punctuation(runs)
@@ -81,10 +85,13 @@ def heading_runs(text: str, tag: str) -> list[Run]:
     runs: list[Run] = []
     words = ""
     for span in parse_inline(text):
-        if span.kind in ("math", "code"):
+        if span.kind in ("math", "code", "badge"):
             if words:
                 runs.append(Run(words, (tag,)))
-            runs.append(Run(span.text, (tag, "math" if span.kind == "math" else f"{tag}_code")))
+            if span.kind == "badge":                     # in a heading: the heading's size
+                runs.append(Run(f" {span.text} ", (tag, f"badge_{span.target}")))
+            else:
+                runs.append(Run(span.text, (tag, "math" if span.kind == "math" else f"{tag}_code")))
             words = ""
         else:
             words += span.text
@@ -151,7 +158,12 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
     for block in blocks:
         if block.kind == "heading":
             tag = f"h{min(block.level, 3)}"              # h4, h5, h6 look like h3
-            runs += heading_runs(block.text, tag)
+            if "band" in block.style.split():           # ## Lesson {.band}: in a coloured band
+                colour = next((word for word in block.style.split() if word != "band"), "ink")
+                runs += [Run(run.text, run.tags + ("band", f"band_{colour}"), run.target)
+                         for run in heading_runs(block.text, tag)]
+            else:
+                runs += heading_runs(block.text, tag)
         elif block.kind == "code" and block.language == "plot":   # a graph or drawing (markup/plot.py)
             runs += [Run(block.text, ("plot",)), Run("\n", ("plot",))]
         elif block.kind == "code":
@@ -166,9 +178,10 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             runs.append(Run(block.text, ("math_block",)))
             runs.append(Run("\n", ("math_block",)))
         elif block.kind == "table":
-            rows = [[inline_runs(cell.replace("\t", " "), "th" if number == 0 else "td") for cell in row]
-                    for number, row in enumerate(block.rows)]      # row 0 is the header
-            runs.append(Table(rows, block.align))
+            header = not block.plain                     # a ::: grid has none
+            rows = [[inline_runs(cell.replace("\t", " "), "th" if number == 0 and header else "td")
+                     for cell in row] for number, row in enumerate(block.rows)]      # row 0 is the header
+            runs.append(Table(rows, block.align, block.plain))
             # A short empty line after the table. (Space below its last row would be shaded too.)
             runs.append(Run("\n", ("gap",)))
         elif block.kind == "rule":

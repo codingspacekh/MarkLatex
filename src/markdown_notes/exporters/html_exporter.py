@@ -4,7 +4,14 @@ from html import escape
 from pathlib import Path
 
 from markdown_notes.exporters.base import Exporter
-from markdown_notes.markup.alerts import ALERT_COLORS, alert_colors
+from markdown_notes.markup.alerts import (
+    ALERT_COLORS,
+    BADGE_COLORS,
+    BAND_COLORS,
+    alert_colors,
+    badge_colors,
+    band_colors,
+)
 from markdown_notes.markup.front_matter import PLACE, fill_in, split_front_matter, three_parts, today
 from markdown_notes.markup.html_renderer import to_html
 
@@ -37,6 +44,17 @@ ALERT_CSS = "\n".join(
     f"  .markdown-alert-{kind} {{ border-color: {strong}; background: {pale}; }}\n"
     f"  .markdown-alert-{kind} .markdown-alert-title {{ color: {strong}; }}"
     for kind in ALERT_COLORS for strong, pale in [alert_colors(kind)])
+# Badges ([EASY]{.green}) and headings in a band (## Lesson {.band .blue}) in their colours.
+BADGE_CSS = "\n".join(
+    ["  .badge { font-size: 0.8em; font-weight: 600; padding: 1px 7px; border-radius: 4px; }",
+     "  .band { padding: 4px 12px; border: none; border-radius: 4px; }",
+     "  .grid { display: flex; flex-wrap: wrap; gap: 4px 1.5em; margin: 8px 0 16px; break-inside: avoid; }",
+     "  .grid > div { flex: 0 1 auto; min-width: var(--share); }"]
+    + [f"  .badge-{name} {{ color: {words}; background: {back}; }}"
+       for name in BADGE_COLORS for words, back in [badge_colors(name)]]
+    # .band alone is dark ink; .band.blue (two classes) wins over it.
+    + [f"  .band{'' if name == 'ink' else '.' + name} {{ background: {back}; color: {words}; }}"
+       for name in BAND_COLORS for back, words in [band_colors(name)]])
 
 # The same fonts as the PDF, from the internet like KaTeX. Without a connection the page
 # uses the computer's own fonts instead.
@@ -67,6 +85,7 @@ PAGE = """<!DOCTYPE html>
   .markdown-alert {{ margin: 16px 0; padding: 8px 16px; border-left: 4px solid; border-radius: 0 6px 6px 0; }}
   .markdown-alert-title {{ margin: 0 0 6px; font-weight: 600; }}
 {ALERT_CSS}
+{BADGE_CSS}
   img {{ max-width: 100%; }}
   .tag {{ background: #d8f3f1; color: #1b7c83; padding: 1px 6px; border-radius: 10px; }}
   table {{ border-collapse: collapse; margin: 16px 0; }}
@@ -89,6 +108,8 @@ PAGE = """<!DOCTYPE html>
     p, li {{ orphans: 2; widows: 2; }}
     h1, h2, h3, h4, h5, h6 {{ break-after: avoid-page; }}
     tr, img, pre, div.math, figure, .markdown-alert-title {{ break-inside: avoid; }}
+    /* a question stays with its drawing, and the drawing with its answers */
+    p:has(+ figure.plot), figure.plot:has(+ .grid), p:has(+ .grid) {{ break-after: avoid; }}
   }}
 {PAGE_CSS}
 </style>
@@ -115,7 +136,7 @@ class HtmlExporter(Exporter):
         margins = page_css(settings.get("header", ""), settings.get("footer", ""), values)
         margins += print_layout(settings)
         page = PAGE.format(title=escape(title), body=body, scripts=scripts, ALERT_CSS=ALERT_CSS,
-                           FONT_LINKS=FONT_LINKS, PAGE_CSS=margins)
+                           BADGE_CSS=BADGE_CSS, FONT_LINKS=FONT_LINKS, PAGE_CSS=margins)
         Path(path).write_text(page, encoding="utf-8")
 
     @staticmethod

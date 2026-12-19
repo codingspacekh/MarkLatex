@@ -1,7 +1,17 @@
 import unittest
 
 from markdown_notes.markup.rich_text import Run, to_runs
-from markdown_notes.markup.table_layout import GAP, PAD, column_widths, lay_out, run_size, tab_stops, wrap
+from markdown_notes.markup.table_layout import (
+    GAP,
+    PAD,
+    column_widths,
+    grid_rows,
+    grid_widths,
+    lay_out,
+    run_size,
+    tab_stops,
+    wrap,
+)
 
 
 def measure(text):
@@ -83,3 +93,20 @@ class FormulaInTableTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GridWidthsTest(unittest.TestCase):
+    def test_equal_shares(self):
+        self.assertEqual(grid_widths([10, 20, 30], 300), [100, 100, 100])
+
+    def test_a_wide_column_keeps_its_width(self):
+        self.assertEqual(grid_widths([10, 10, 10, 150], 300), [50, 50, 50, 150])
+
+    def test_too_wide_gives_none(self):
+        self.assertIsNone(grid_widths([200, 200], 300))
+
+    def test_answers_go_on_fewer_rows_when_narrow(self):
+        cells = ["A", "B", "C", "D", "E", ""]
+        self.assertEqual(grid_rows(cells, [10] * 6, 100, 10, 5, ""), [["A", "B", "C", "D", "E"]])
+        self.assertEqual(grid_rows(cells, [30] * 6, 100, 5, 5, ""), [["A", "B", "C"], ["D", "E", ""]])
+        self.assertEqual(grid_rows(cells, [90] * 6, 100, 5, 5, ""), [["A"], ["B"], ["C"], ["D"], ["E"]])

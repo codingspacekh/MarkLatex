@@ -198,3 +198,38 @@ class WebArcTest(unittest.TestCase):
             EXPORTERS["html"].export("Arc", "$\\arc{AB}$", folder, path)
             page = path.read_text()
         self.assertIn('"\\\\arc": "\\\\overgroup{#1}"', page)     # \\arc in the page: \arc in JavaScript
+
+
+@unittest.skipIf(pymupdf is None, "pymupdf isn't installed")
+class KeepTogetherTest(unittest.TestCase):
+    """A question's heading, its words, its drawing and its answers stay on one page,
+    wherever the page ends."""
+    QUESTION = ("#### Question 7\n\nIn the figure, the circle has radius 1. Find the area of the "
+                "shaded part of it.\n\n```plot\ncircle: (0, 0) radius 1\n```\n\n"
+                "::: grid\n- **A.** 1\n- **B.** 2\n- **C.** 3\n:::\n")
+
+    def pages(self, text: str) -> "pymupdf.Document":
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "keep.pdf"
+        EXPORTERS["pdf"].export("Keep", text, folder.name, path)
+        return pymupdf.open(path)
+
+    def test_wherever_the_page_ends(self):
+        for filler in range(14, 30):                      # the question starts lower each time
+            with self.subTest(filler=filler):
+                document = self.pages("\n\n".join(["A line of words."] * filler) + "\n\n" + self.QUESTION)
+                drawing = next(page.number for page in document if page.get_images())
+                for words in ("Question 7", "shaded part", "A."):
+                    found = next(page.number for page in document if words in page.get_text())
+                    self.assertEqual(found, drawing)
+
+    def test_a_short_paragraph_stays_with_its_heading(self):
+        three_lines = "Words that fill a line. " * 14
+        for filler in range(22, 30):
+            with self.subTest(filler=filler):
+                document = self.pages("\n\n".join(["A line of words."] * filler)
+                                      + f"\n\n#### Heading\n\n{three_lines}")
+                heading = next(page.number for page in document if "Heading" in page.get_text())
+                words = next(page.number for page in document if "fill a line" in page.get_text())
+                self.assertEqual(heading, words)

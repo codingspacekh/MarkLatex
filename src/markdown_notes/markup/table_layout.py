@@ -15,10 +15,12 @@ a formula is never cut or wrapped.
 """
 import re
 from collections.abc import Callable
+from typing import TypeVar
 
 from markdown_notes.markup.rich_text import Run, Table
 
 Measure = Callable[[str], int]
+C = TypeVar("C")                # a cell: its words, or its runs
 GAP = 24                        # pixels between two columns
 PAD = 10                        # pixels before the first column and after the last
 WORD = re.compile(r"\S+\s*|\s+")  # a word with the spaces after it
@@ -29,16 +31,23 @@ def lay_out(table: Table, room: int | None, measure: Measure,
     """The table's runs (lines, tabs between the cells) and its tab stops.
     room is how many pixels wide it may be; None means as wide as it likes."""
     size = run_size(measure, measure_math)
+    if table.plain and room:                             # a ::: grid: fewer columns, if need be
+        answers = [cell for row in table.rows for cell in row]
+        rows = grid_rows(answers, [cell_width(cell, size) for cell in answers], room - 2 * PAD, GAP,
+                         len(table.align), [])
+        table = Table(rows, [""] * len(rows[0]), plain=True)
     natural = [max(cell_width(row[column], size) for row in table.rows)
                for column in range(len(table.align))]
     least = [max(longest_word(row[column], size) for row in table.rows)
              for column in range(len(table.align))]
     space = None if room is None else room - 2 * PAD - GAP * (len(natural) - 1)
     widths = column_widths(natural, least, space)
+    if table.plain and space and (shares := grid_widths(natural, space)):   # a ::: grid: spread out
+        widths = shares
     runs = []
     for number, row in enumerate(table.rows):
-        base = "th" if number == 0 else "td"             # the header row, or a row of the body
-        shade = ("stripe",) if number and number % 2 == 0 else ()  # every 2nd row of the body
+        base = "th" if number == 0 and not table.plain else "td"   # the header row, or a row of the body
+        shade = ("stripe",) if number and number % 2 == 0 and not table.plain else ()   # every 2nd row
         cells = [wrap(cell, width, size) for cell, width in zip(row, widths, strict=True)]
         height = max(1, *(len(lines) for lines in cells))
         for line in range(height):
@@ -52,6 +61,35 @@ def lay_out(table: Table, room: int | None, measure: Measure,
             runs.append(Run("\t", tags))               # up to the right side, so the shading is even
             runs.append(Run("\n", ("td",) + edge))     # td, not th: th is shaded, and this mustn't be
     return runs, tab_stops(widths, table.align)
+
+
+def grid_rows(cells: list[C], sizes: list[int], room: int, gap: int, columns: int, blank: C) -> list[list[C]]:
+    """A grid's answers (cells, row by row, and how wide each is) in as many columns,
+    up to columns, as fit in room: on a narrow page, 5 answers may go 3 and 2."""
+    while cells and not cells[-1]:                     # the blanks that filled the last row
+        cells, sizes = cells[:-1], sizes[:-1]
+    count = max(1, min(columns, len(cells)))
+    while count > 1 and sum(max(sizes[c::count]) for c in range(count)) + gap * (count - 1) > room:
+        count -= 1
+    rows = [cells[start:start + count] for start in range(0, len(cells), count)] or [[blank]]
+    rows[-1] += [blank] * (count - len(rows[-1]))
+    return rows
+
+
+def grid_widths(natural: list[int], space: int) -> list[int] | None:
+    """A grid's columns share the space equally, like answers A to E on a test. A
+    column wider than its share keeps its own width, and the others share the rest.
+    None if they don't fit at all."""
+    if sum(natural) > space:
+        return None
+    wide: set[int] = set()
+    while True:
+        rest = space - sum(natural[c] for c in wide)
+        share = rest // (len(natural) - len(wide))
+        more = {c for c, width in enumerate(natural) if width > share} - wide
+        if not more:
+            return [natural[c] if c in wide else share for c in range(len(natural))]
+        wide |= more
 
 
 def column_widths(natural: list[int], least: list[int], space: int | None) -> list[int]:
