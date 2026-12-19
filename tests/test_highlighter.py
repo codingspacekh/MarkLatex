@@ -20,6 +20,13 @@ class HighlighterTest(unittest.TestCase):
     def test_formulas(self):
         self.assertEqual(found("costs $5, area $\\pi r^2$"), [("math", "$\\pi r^2$")])
         self.assertEqual(found("$$\nx = 1\n$$"), [("math", "$$\nx = 1\n$$")])
+        self.assertEqual(found(r"so \(x\)"), [("math", r"\(x\)")])
+        self.assertEqual(found("\\[\nx\n\\]"), [("math", "\\[\nx\n\\]")])
+        self.assertEqual(found("\\begin{equation}\nx\n\\end{equation}"),
+                         [("math", "\\begin{equation}\nx\n\\end{equation}")])
+
+    def test_comments(self):
+        self.assertEqual(found("a <!-- not\nshown --> b"), [("comment", "<!-- not\nshown -->")])
 
     def test_bold_and_italic(self):
         self.assertEqual(found("**big** and *small*"),

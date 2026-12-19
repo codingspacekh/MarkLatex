@@ -91,6 +91,9 @@ def to_runs(text: str) -> list[Run | Table]:
                 runs.append(Run(DIAGRAM_CAPTION, ("caption",)))
             runs += with_gaps(block.text.split("\n"), ("codeblock",))
             runs.append(Run("\n", ("gap",)))            # so the next paragraph doesn't touch it
+        elif block.kind == "math" and block.number:     # numbered: in the middle, (1) at the right
+            runs += [Run(block.text, ("equation", "math_block")),
+                     Run(f"\t({block.number})", ("equation",)), Run("\n", ("equation",))]
         elif block.kind == "math":                       # a formula on its own line
             runs.append(Run(block.text, ("math_block",)))
             runs.append(Run("\n", ("math_block",)))

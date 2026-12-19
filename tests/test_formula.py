@@ -22,6 +22,12 @@ class FormulaTest(unittest.TestCase):
         self.assertIsNone(draw(r"\frac{a}{", 15, "#000000"))   # broken LaTeX
         self.assertIsNone(draw("   ", 15, "#000000"))
 
+    def test_words_in_a_formula(self):                    # mathtext only knows the \math... kind
+        self.assertEqual(mathtext_latex(r"\textbf{To boldly go}", display=False), r"\mathbf{To\ boldly\ go}")
+        self.assertEqual(mathtext_latex(r"\textit{a b}", display=False), r"\mathit{a\ b}")
+        self.assertEqual(mathtext_latex(r"C\textsc{anidae}", display=False), r"C\mathrm{anidae}")
+        self.assertIsNotNone(draw(r"\textbf{To boldly go}", 15, "#000000"))
+
     def test_display_formulas_get_full_size_fractions(self):
         self.assertEqual(mathtext_latex(r"\displaystyle \frac{a}{b}", display=True), r"\dfrac{a}{b}")
         self.assertEqual(mathtext_latex(r"\frac{a}{b}", display=False), r"\frac{a}{b}")

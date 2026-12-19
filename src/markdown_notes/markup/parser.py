@@ -14,7 +14,16 @@ RULE = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")          # ---  or  ***  or  __
 BULLET = re.compile(r"^\s*[-*+]\s+(.*)$")
 NUMBERED = re.compile(r"^\s*\d+[.)]\s+(.*)$")
 FENCE = "```"
-MATH_FENCE = "$$"               # $$ on its own line starts (and ends) a formula on its own line
+# A formula on its own lines starts with one of these and ends with its partner.
+# equation* before equation, because "\begin{equation*}" also starts with "\begin{equation".
+MATH_FENCES = [("$$", "$$"), (r"\[", r"\]"), (r"\begin{equation*}", r"\end{equation*}"),
+               (r"\begin{equation}", r"\end{equation}")]
+TAG_COMMAND = re.compile(r"\\tag\*?\{([^{}]*)\}")        # \tag{A}: the equation's own number
+LABEL_COMMAND = re.compile(r"\\label\{[^{}]*\}")
+NONUMBER_COMMAND = re.compile(r"\\(?:nonumber|notag)\b")
+COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+# A ``` code block, or `code` in a sentence: a comment written there is shown.
+CODE = re.compile(r"(^```.*?^```[ \t]*$|`[^`\n]+`)", re.MULTILINE | re.DOTALL)
 # One cell of the line under a table's header: dashes, with a : at the side to line up to.
 DELIMITER_CELL = re.compile(r"^\s*:?-+:?\s*$")
 PIPE = re.compile(r"(?<!\\)\|")                        # a | that isn't written as \|
@@ -28,11 +37,13 @@ WIKILINK = r"\[\[(?P<wiki_name>[^\[\]\n]+)\]\]"
 # A formula in a sentence: $x^2$. So that "it costs $5 and $10" stays text, like on
 # GitHub: no space just inside the $ signs, and no digit straight after the closing $.
 MATH = r"(?<![\\$])\$(?P<math_text>[^\s$](?:[^$\n]*?[^\s\\$])?)\$(?![\d$])"
+PAREN_MATH = r"\\\((?P<paren_text>[^\n]+?)\\\)"          # \(x^2\), the LaTeX way to write $x^2$
 
 INLINE = re.compile(
     r"(?P<code>`(?P<code_text>[^`]+)`)"
     r"|(?P<dollar>\\\$)"                                 # \$ is just a dollar sign
     rf"|(?P<math>{MATH})"
+    rf"|(?P<paren>{PAREN_MATH})"
     rf"|(?P<wikilink>{WIKILINK})"
     r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
     r"|(?P<link>\[(?P<label>[^\]]+)\]\((?P<href>[^)\s]+)\))"
@@ -51,6 +62,7 @@ class Block:
     language: str = ""          # for code: what follows ``` like "python" or "mermaid"
     rows: list[list[str]] = field(default_factory=list)   # for table: the header row first
     align: list[str] = field(default_factory=list)  # for table: "left", "center", "right" or ""
+    number: str = ""            # for math: its equation number, like "1", or "" for none
 
 
 @dataclass
@@ -67,7 +79,8 @@ def is_web_address(address: str) -> bool:
 
 def starts_block(line: str) -> bool:
     """True if this line starts something new, so a paragraph must stop."""
-    return bool(line.startswith((FENCE, ">")) or line.strip().startswith(MATH_FENCE)
+    return bool(line.startswith((FENCE, ">"))
+                or line.strip().startswith(tuple(opening for opening, _ in MATH_FENCES))
                 or HEADING.match(line) or RULE.match(line)
                 or BULLET.match(line) or NUMBERED.match(line))
 
@@ -114,35 +127,65 @@ def parse_table(lines: list[str], i: int) -> tuple[Block, int]:
     return Block("table", rows=rows, align=align), i
 
 
-def parse_math(lines: list[str], i: int) -> tuple[Block, int] | None:
-    """A formula on its own line(s), from a line starting with $$ to one ending with $$:
+def parse_math(lines: list[str], i: int) -> tuple[str, str, int] | None:
+    """A formula on its own line(s), between a pair of MATH_FENCES:
 
         $$                                  $$ x = \\frac{1}{2} $$
         x = \\frac{1}{2}            or
         $$
 
-    The block and the number of the line after it, or None if no $$ closes it
-    (then it is just text, so a stray $$ can't swallow the rest of the note)."""
-    first = lines[i].strip()[len(MATH_FENCE):]
-    if first.endswith(MATH_FENCE):                         # all on one line
-        latex = first[:-len(MATH_FENCE)].strip()
-        return (Block("math", latex), i + 1) if latex else None
+    (LaTeX, the fence it opened with, the number of the line after it), or None if
+    nothing closes it: then it is just text, so a stray $$ can't swallow the rest of
+    the note."""
+    line = lines[i].strip()
+    fence = next((pair for pair in MATH_FENCES if line.startswith(pair[0])), None)
+    if fence is None:
+        return None
+    opening, closing = fence
+    first = line[len(opening):]
+    if first.rstrip().endswith(closing):                   # all on one line
+        latex = first.rstrip()[:-len(closing)].strip()
+        return (latex, opening, i + 1) if latex else None
     found = [first]
     for j in range(i + 1, len(lines)):
         line = lines[j].rstrip()
-        if line.endswith(MATH_FENCE):
-            found.append(line[:-len(MATH_FENCE)])
-            return Block("math", "\n".join(found).strip()), j + 1
+        if line.endswith(closing):
+            found.append(line[:-len(closing)])
+            return "\n".join(found).strip(), opening, j + 1
         if not line.strip():
             return None                                    # a blank line: it never closed
         found.append(line)
     return None
 
 
+def equation_number(latex: str, opening: str, count: int) -> tuple[str, str, int]:
+    """Like LaTeX: every \\begin{equation} gets the next number, \\tag{A} gives it
+    "A" instead, and \\nonumber gives it none. \\label{...} only matters for
+    \\ref{...} in LaTeX, which notes don't have, so it is taken out.
+    Gives (the LaTeX without those, its number or "", the count so far)."""
+    tag = TAG_COMMAND.search(latex)
+    latex = LABEL_COMMAND.sub("", TAG_COMMAND.sub("", latex)).strip()
+    if NONUMBER_COMMAND.search(latex):
+        return NONUMBER_COMMAND.sub("", latex).strip(), "", count
+    if tag:
+        return latex, tag[1], count
+    if opening == r"\begin{equation}":
+        return latex, str(count + 1), count + 1
+    return latex, "", count
+
+
+def without_comments(text: str) -> str:
+    """<!-- a comment --> is a note to the writer: like on GitHub, it isn't shown.
+    Inside code it is just code, so it stays."""
+    parts = CODE.split(text)                               # the code is the odd parts
+    return "".join(part if number % 2 else COMMENT.sub("", part) for number, part in enumerate(parts))
+
+
 def parse(text: str) -> list[Block]:
     """Split Markdown text into blocks."""
-    lines = text.replace("\r\n", "\n").split("\n")
+    lines = without_comments(text.replace("\r\n", "\n")).split("\n")
     blocks = []
+    equations = 0                                          # numbered equations so far
     i = 0
     while i < len(lines):
         line = lines[i]
@@ -157,9 +200,10 @@ def parse(text: str) -> list[Block]:
             i += 1                                         # skip the closing ```
         elif not line.strip():                             # blank lines only separate
             i += 1
-        elif line.strip().startswith(MATH_FENCE) and (found := parse_math(lines, i)):
-            block, i = found
-            blocks.append(block)
+        elif found := parse_math(lines, i):
+            latex, opening, i = found
+            latex, number, equations = equation_number(latex, opening, equations)
+            blocks.append(Block("math", latex, number=number))
         elif match := HEADING.match(line):
             blocks.append(Block("heading", match[2], level=len(match[1])))
             i += 1
@@ -206,6 +250,9 @@ def parse_inline(text: str) -> list[Span]:
             spans.append(Span("text", "$"))
         elif match["math"]:
             spans.append(Span("math", match["math_text"]))
+        elif match["paren"]:
+            latex = match["paren_text"].strip()
+            spans.append(Span("math", latex) if latex else Span("text", match[0]))
         elif match["wikilink"]:
             name = match["wiki_name"].strip()
             spans.append(Span("wikilink", name, name))

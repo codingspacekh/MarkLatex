@@ -30,6 +30,7 @@ class Preview(ctk.CTkFrame):
         self.targets = {}                    # tag name -> link address
         self.pictures = {}                   # path -> PhotoImage, so they load only once
         self.formulas = {}                   # (latex, size, colour, display) -> PhotoImage
+        self.line_width, self.equations = 600, 0   # for numbered equations (show_runs)
         self.size = 15                       # text size in pixels
         self.family = ""                     # font family; "" means the system's font
         self.runs = None                     # what is shown now
@@ -97,6 +98,8 @@ class Preview(ctk.CTkFrame):
             "wikilink": dict(),
             "backlinks": dict(font=font(0.9), spacing1=24),
             "math_block": dict(justify="center", spacing1=8, spacing3=12),
+            # A numbered equation: its number goes to a tab stop at the right side (show_runs).
+            "equation": dict(font=font(), spacing1=8, spacing3=12, wrap="none"),
             "math_error": dict(font=(MONO, -(size - 1))),
             "image": dict(),
             "muted": dict(),
@@ -132,6 +135,10 @@ class Preview(ctk.CTkFrame):
         self.text.configure(state="normal")
         self.text.delete("1.0", "end")
         self.targets = {}
+        width = self.text.winfo_width() - 2 * PADDING - 4
+        self.line_width = width if width > 100 else 600          # not on screen yet
+        self.text.tag_configure("equation", tabs=(self.line_width, "right"))
+        self.equations = 0
         for number, run in enumerate(runs):
             if isinstance(run, Table):
                 self.insert_table(run, f"table-{number}")
@@ -177,7 +184,8 @@ class Preview(ctk.CTkFrame):
 
     def lay_out_again(self):
         self.job = None
-        if self.runs and any(isinstance(run, Table) for run in self.runs):
+        # Tables and numbered equations depend on how wide the preview is.
+        if self.runs and any(isinstance(run, Table) or "equation" in run.tags for run in self.runs):
             self.show_runs(self.runs)
 
     def redraw(self):
@@ -190,7 +198,7 @@ class Preview(ctk.CTkFrame):
         """Draw the LaTeX as a picture (markup/formula.py). In a sentence its baseline
         sits on the text's baseline; a formula on its own line is centred."""
         display = "math_block" in run.tags
-        base = "math_block" if display else run.tags[0]           # p, li, h1, quote ...
+        base = run.tags[0]                       # p, li, h1, quote, math_block, equation ...
         colors = PREVIEW[ctk.get_appearance_mode()]
         color = colors["muted"] if base == "quote" else colors["text"]
         font = tkfont.Font(font=self.text.tag_cget(base, "font") or self.text.tag_cget("p", "font"))
@@ -203,6 +211,13 @@ class Preview(ctk.CTkFrame):
         start = self.text.index("end-1c")
         self.text.image_create("end", image=picture, align="center", padx=1)
         self.text.tag_add(base, start)       # so a formula on its own line is centred
+        if base == "equation":
+            # Centring would also centre its number, so the line gets a left margin
+            # instead, just big enough to put the picture in the middle.
+            self.equations += 1
+            tag = f"equation-{self.equations}"
+            self.text.tag_configure(tag, lmargin1=max(0, (self.line_width - picture.width()) // 2))
+            self.text.tag_add(tag, start)
 
     def font_scale(self, tag):
         """1.7 for h1, 1.0 for normal text ..."""

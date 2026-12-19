@@ -24,6 +24,12 @@ ALIASES = {
     r"\textstyle": "",
 }
 COMMAND = re.compile(r"\\[a-zA-Z]+")
+# Words in a formula: \textbf{To boldly go}. mathtext has the \math... kind instead, which
+# skips spaces, so they become "\ " (a space that stays).  No small caps: plain.
+TEXT_STYLES = {"textbf": "mathbf", "textit": "mathit", "emph": "mathit", "textrm": "mathrm",
+               "textup": "mathrm", "textnormal": "mathrm", "textsf": "mathsf", "texttt": "mathtt",
+               "textsc": "mathrm"}
+TEXT_COMMAND = re.compile(r"\\(" + "|".join(TEXT_STYLES) + r")\{([^{}]*)\}")
 
 
 @dataclass(frozen=True)
@@ -44,7 +50,9 @@ def mathtext_latex(latex: str, display: bool) -> str:
         if display and command == r"\frac":
             return r"\dfrac"
         return ALIASES.get(command, command)
-    return COMMAND.sub(swap, latex).strip()
+    def words(match: re.Match[str]) -> str:
+        return "\\" + TEXT_STYLES[match[1]] + "{" + match[2].replace(" ", "\\ ") + "}"
+    return COMMAND.sub(swap, TEXT_COMMAND.sub(words, latex)).strip()
 
 
 @lru_cache(maxsize=256)                 # typing re-draws the preview: don't draw it all again

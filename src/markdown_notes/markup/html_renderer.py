@@ -60,8 +60,9 @@ def block_html(block: Block) -> str:
         return f"<pre><code{language}>{code}\n</code></pre>"
     if block.kind == "table":
         return table_html(block)
-    if block.kind == "math":
-        return f'<div class="math display">{escape(block.text, quote=False)}</div>'
+    if block.kind == "math":                              # KaTeX puts a \tag at the right side
+        tag = f" \\tag{{{block.number}}}" if block.number else ""
+        return f'<div class="math display">{escape(block.text + tag, quote=False)}</div>'
     if block.kind == "quote":
         return f"<blockquote>\n<p>{inline_html(block.text)}</p>\n</blockquote>"
     if block.kind in ("list", "numbered"):

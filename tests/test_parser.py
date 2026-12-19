@@ -133,6 +133,55 @@ class MathTest(unittest.TestCase):
         self.assertEqual(to_html("$x < 1$"), '<p><span class="math">x &lt; 1</span></p>')
         self.assertEqual(to_html("$$\nx\n$$"), '<div class="math display">x</div>')
 
+    # The LaTeX way to write them works too.
+    def test_backslash_brackets_in_a_sentence(self):
+        self.assertEqual(self.spans(r"so \(e=mc^2\)."),
+                         [("text", "so "), ("math", "e=mc^2"), ("text", ".")])
+        self.assertEqual(self.spans(r"empty \( \)"), [("text", "empty "), ("text", r"\( \)")])
+
+    def test_backslash_square_brackets_on_their_own_lines(self):
+        self.assertEqual([(b.kind, b.text) for b in parse("\\[\nx = 1\n\\]")], [("math", "x = 1")])
+        self.assertEqual([(b.kind, b.text) for b in parse(r"\[ x \]")], [("math", "x")])
+        self.assertEqual(parse("\\[\nnever closed\n\nnext")[0].kind, "paragraph")
+
+    def blocks(self, text):
+        return [(b.kind, b.text, b.number) for b in parse(text)]
+
+    def test_numbered_equations(self):
+        note = ("\\begin{equation}\na\n\\end{equation}\n\n$$ b $$\n\n"
+                "\\begin{equation} c \\end{equation}")
+        self.assertEqual(self.blocks(note), [("math", "a", "1"), ("math", "b", ""), ("math", "c", "2")])
+
+    def test_equation_star_has_no_number(self):
+        self.assertEqual(self.blocks("\\begin{equation*}\na\n\\end{equation*}"), [("math", "a", "")])
+
+    def test_tag_nonumber_and_label(self):
+        note = ("\\begin{equation} a \\tag{A} \\end{equation}\n"
+                "\\begin{equation} b \\nonumber \\end{equation}\n"
+                "\\begin{equation} c \\label{eq:c} \\end{equation}\n"
+                "$$ d \\tag{B} $$")
+        self.assertEqual(self.blocks(note), [("math", "a", "A"), ("math", "b", ""),
+                                             ("math", "c", "1"), ("math", "d", "B")])
+
+    def test_html_for_a_numbered_equation(self):          # KaTeX draws the \tag
+        self.assertEqual(to_html("\\begin{equation} x \\end{equation}"),
+                         '<div class="math display">x \\tag{1}</div>')
+
+
+class CommentTest(unittest.TestCase):
+
+    def test_comments_are_not_shown(self):
+        self.assertEqual([(b.kind, b.text) for b in parse("<!-- note to self -->\nShown <!-- not --> here")],
+                         [("paragraph", "Shown  here")])
+
+    def test_a_comment_over_lines(self):
+        self.assertEqual([b.text for b in parse("A\n\n<!-- one\n\ntwo -->\n\nB")], ["A", "B"])
+
+    def test_in_a_code_block_it_is_code(self):
+        self.assertEqual([(b.kind, b.text) for b in parse("```\n<!-- x -->\n```")],
+                         [("code", "<!-- x -->")])
+        self.assertEqual(parse("Write `<!-- x -->` for one")[0].text, "Write `<!-- x -->` for one")
+
 
 class TableTest(unittest.TestCase):
 

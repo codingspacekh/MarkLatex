@@ -84,7 +84,7 @@ class FormulaWriter:
     def write(self, block: Block) -> None:
         pdf = self.pdf
         if block.kind == "math":
-            self.display(block.text)
+            self.display(block.text, block.number)
         elif block.kind == "heading":
             self.size, space = HEADINGS[block.level]
             self.line = self.size / pdf.k * 1.25           # the font's height and a little more
@@ -175,17 +175,30 @@ class FormulaWriter:
         pdf.image(io.BytesIO(drawn.png), x=x + pdf.c_margin, y=baseline - (height - depth), w=width, h=height)
         pdf.set_x(x + width)
 
-    def display(self, latex: str) -> None:
-        """A formula on its own line, in the middle of the page."""
+    def display(self, latex: str, number: str = "") -> None:
+        """A formula on its own line, in the middle of the page, and its equation
+        number, if it has one, at the right side: (1)."""
         pdf = self.pdf
         drawn = formula.draw(latex, SIZE * 1.2, "#000000", dpi=DPI, display=True)
-        if drawn is None:
+        pdf.ln(LINE * 0.3)
+        top = pdf.get_y()
+        if drawn is None:                                  # can't be drawn: show the LaTeX
             pdf.set_font("Courier", size=SIZE)
             pdf.multi_cell(0, LINE, safe(f"$${latex}$$"), align="C")
-            return
-        width, height = drawn.width / DPI * MM, drawn.height / DPI * MM
-        pdf.ln(LINE * 0.3)
-        pdf.image(io.BytesIO(drawn.png), x="C", w=width, h=height)   # it moves the page down itself
+            height = pdf.get_y() - top
+        else:
+            width, height = drawn.width / DPI * MM, drawn.height / DPI * MM
+            if top + height > pdf.page_break_trigger:      # no room left on this page
+                pdf.add_page()
+                top = pdf.get_y()
+            pdf.image(io.BytesIO(drawn.png), x="C", y=top, w=width, h=height)
+            pdf.set_y(top + height)
+        if number:
+            below = pdf.get_y()
+            pdf.set_font(FONT, size=SIZE)
+            pdf.set_xy(pdf.l_margin, top + height / 2 - LINE / 2)          # level with its middle
+            pdf.cell(pdf.epw, LINE, safe(f"({number})"), align="R")
+            pdf.set_xy(pdf.l_margin, below)
         pdf.ln(LINE * 0.3)
 
 

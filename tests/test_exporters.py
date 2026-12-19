@@ -79,6 +79,13 @@ class ExporterTest(unittest.TestCase):
         self.assertEqual(path.read_bytes()[:5], b"%PDF-")
         self.assertIn(b"/Image", path.read_bytes())           # the formulas are pictures
 
+    def test_pdf_with_numbered_equations(self):
+        path = self.folder / "numbered.pdf"
+        note = ("\\begin{equation}\nE = mc^2\n\\end{equation}\n\n"
+                "\\begin{equation} \\begin{matrix} a \\end{matrix} \\end{equation}")   # can't be drawn
+        EXPORTERS["pdf"].export("Numbered", note, self.folder, path)
+        self.assertEqual(path.read_bytes()[:5], b"%PDF-")
+
     def test_which_blocks_have_formulas(self):
         [heading, paragraph, plain, table] = parse("# $x$\n\nThe $y$\n\nno maths\n\n| $z$ |\n|---|")
         self.assertEqual([has_formulas(b) for b in (heading, paragraph, plain, table)],

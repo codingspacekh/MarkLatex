@@ -52,6 +52,16 @@ Write LaTeX between dollar signs: `$A = \pi r^2$` in a sentence, or on lines of 
 "It costs $5 and $10" stays text, like on GitHub: a formula has no space just inside
 its $ signs, and no digit straight after the closing $. `\$` is always a dollar sign.
 
+The LaTeX ways work too: `\(A = \pi r^2\)` in a sentence, and `\[ ... \]` on lines of
+its own. A formula in `\begin{equation} ... \end{equation}` gets a number at the right
+side, (1), (2), ... like in LaTeX. `\begin{equation*}` or `\nonumber` gives it none, and
+`\tag{A}` gives it its own. Words in a formula can be `\textbf{bold}` or `\textit{italic}`.
+
+## Comments
+
+`<!-- like this -->` is a note to yourself: it shows in the editor (in grey), but not in
+the preview or an export. Inside code it is just code, so it shows.
+
 The preview and the PDF draw formulas with matplotlib. It knows most everyday LaTeX
 (fractions, roots, powers, sums, integrals, Greek letters) but not all of it: a formula
 it can't draw, like a matrix, shows as its LaTeX, in red in the preview. In the PDF,

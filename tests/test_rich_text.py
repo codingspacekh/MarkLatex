@@ -51,6 +51,11 @@ class RichTextTest(unittest.TestCase):
         self.assertEqual(to_runs("# Area $\\pi r^2$"),
                          [Run("Area ", ("h1",)), Run("\\pi r^2", ("h1", "math")), Run("\n", ("h1",))])
 
+    def test_a_numbered_equation(self):                   # the number goes after a tab
+        self.assertEqual(to_runs("\\begin{equation}\nx^2\n\\end{equation}"),
+                         [Run("x^2", ("equation", "math_block")), Run("\t(1)", ("equation",)),
+                          Run("\n", ("equation",))])
+
     def test_space_only_around_a_code_block_not_between_its_lines(self):
         runs = to_runs("```\none\ntwo\nthree\n```")
         self.assertEqual([(run.text, run.tags) for run in runs],
