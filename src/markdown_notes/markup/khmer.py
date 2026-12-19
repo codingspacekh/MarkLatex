@@ -1,16 +1,18 @@
 """Khmer text: finding it, and where a line of it may break.
 
 Khmer writes no spaces between words; a space ends a phrase. So a line can't wait for
-a space to break, or a long phrase would run off the page. Finding the words needs a
-dictionary, so here a line may break between two syllables instead, the way many
-programs do it. A writer who wants it to break between words only can put a
-zero-width space (U+200B) between them: a line breaks there first.
+a space to break, or a long phrase would run off the page. A line breaks between two
+words instead, which needs a dictionary: ICU's list of Khmer words, the one browsers
+use (assets/words). Words that aren't in it, like names, may break between two
+syllables. A zero-width space (U+200B) is a place to break too, if a writer wants one.
 
 A syllable is a consonant (or a vowel that stands alone) with the marks that belong
 to it: the ្ sign and the consonant it puts under it ("subscript"), vowel signs, and
 other signs. A break never goes between those, or the letters would fall apart.
 """
+import gzip
 import re
+from functools import cache
 from pathlib import Path
 
 KHMER = re.compile(r"[\u1780-\u17ff\u19e0-\u19ff]")    # Khmer letters, and Khmer symbols
@@ -83,3 +85,70 @@ def syllables(word: str) -> list[str]:
                 joined.append(cluster)
         parts += joined
     return [part for part in parts if part]
+
+
+WORD_LIST = Path(__file__).resolve().parent.parent / "assets" / "words" / "khmer-words.txt.gz"
+NOT_LETTERS = re.compile(r"^[^\u1780-\u17d3\u17dd]+|[^\u1780-\u17d3\u17dd]+$")   # ( ) ។ ៗ 1 2 ... at its ends
+
+
+@cache
+def dictionary() -> tuple[frozenset[str], int]:
+    """The Khmer words, and the most clusters one has. Empty if the list is missing."""
+    try:
+        text = gzip.decompress(WORD_LIST.read_bytes()).decode("utf-8")
+    except (OSError, EOFError, UnicodeDecodeError):
+        return frozenset(), 0
+    lines = (line.strip() for line in text.splitlines() if not line.lstrip().startswith("#"))   # (# notes)
+    found = frozenset(line for line in lines if line)
+    return found, max((len(clusters(word)) for word in found), default=0)
+
+
+def is_word(text: str) -> bool:
+    """True for a Khmer word in the dictionary: "ចូល", or "(ចូល)" with its brackets."""
+    return NOT_LETTERS.sub("", text) in dictionary()[0]
+
+
+def word_breaks(text: str) -> list[str]:
+    """The text cut where a line may break: between words, and after zero-width spaces.
+        "សន្លឹកសង្ខេបរូបវិទ្យា" -> ["សន្លឹក", "សង្ខេប", "រូបវិទ្យា"]
+    It picks the cut with the fewest letters left over that aren't in a word, then
+    the fewest words (longer words are more likely right: ICU does the same). Letters
+    left over, like a name, may still break between their syllables."""
+    parts: list[str] = []
+    for piece in re.split(f"(?<={ZERO_WIDTH_SPACE})", text):
+        parts += words_in(piece)
+    return [part for part in parts if part]
+
+
+def words_in(text: str) -> list[str]:
+    found = clusters(text)
+    longest = dictionary()[1]
+    if not longest or not has_khmer(text):
+        return syllables(text)
+    # best[i]: the best cut of the first i clusters, as (left-over clusters, words, cuts)
+    best: list[tuple[int, int, list[tuple[int, bool]]]] = [(0, 0, [])]
+    for end in range(1, len(found) + 1):
+        left, count, cuts = best[end - 1]                  # one cluster that isn't in a word
+        choice = (left + 1, count + 1, [*cuts, (end, False)])
+        for start in range(max(0, end - longest), end):
+            piece = "".join(found[start:end])
+            if is_word(piece) or not NOT_LETTERS.sub("", piece):   # a word, or just ( or ។
+                left, count, cuts = best[start]
+                if (left, count + 1) < choice[:2]:
+                    choice = (left, count + 1, [*cuts, (end, True)])
+        best.append(choice)
+    parts, start, loose = [], 0, ""
+    for end, known in best[-1][2]:
+        piece = "".join(found[start:end])
+        if known:
+            if loose:                                      # letters that aren't a word: by syllables
+                parts += syllables(loose)
+                loose = ""
+            if parts and not NOT_LETTERS.sub("", piece):   # ) or ។ goes with the word before it
+                parts[-1] += piece
+            else:
+                parts.append(piece)
+        else:
+            loose += piece
+        start = end
+    return parts + (syllables(loose) if loose else [])

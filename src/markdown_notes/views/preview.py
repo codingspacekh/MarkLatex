@@ -1,4 +1,5 @@
 import io
+import re
 import tkinter as tk
 import webbrowser
 from pathlib import Path
@@ -18,7 +19,7 @@ from markdown_notes.markup.alerts import (
     pale_band_colors,
 )
 from markdown_notes.markup.khmer import FONT_FAMILY as KHMER_FONT
-from markdown_notes.markup.khmer import has_khmer
+from markdown_notes.markup.khmer import has_khmer, word_breaks
 from markdown_notes.markup.rich_text import Run, Table
 from markdown_notes.markup.table_layout import lay_out
 from markdown_notes.views.fonts import add_app_fonts
@@ -65,6 +66,7 @@ class Preview(ctk.CTkFrame):
         self.text.tag_bind("link", "<Leave>", lambda e: self.text.configure(cursor="arrow"))
         self.text.tag_bind("link", "<Button-1>", self.on_link_click)
         self.text.bind("<Configure>", self.on_resize)
+        self.text.bind("<<Copy>>", self.copy_words)
         self.clear()
 
     def set_font(self, size=None, family=None):
@@ -137,6 +139,7 @@ class Preview(ctk.CTkFrame):
             # A numbered equation: its number goes to a tab stop at the right side (show_runs).
             "equation": dict(font=font(), spacing1=8, spacing3=12, wrap="none"),
             "math_error": dict(font=(MONO, -(size - 1))),
+            "math_left": dict(justify="left", lmargin1=30),    # formulas: left (wins: made later)
             "plot": dict(justify="center", spacing1=8, spacing3=12),
             "plot_problem": dict(font=font(0.85), justify="center", spacing3=2),
             "image": dict(),
@@ -152,7 +155,9 @@ class Preview(ctk.CTkFrame):
             "underlined": dict(underline=True),                            # ## Title {.underline}
             "badge": dict(font=font(0.8, bold=True)),
             **{f"badge_{name}": dict() for name in BADGE_COLORS},
+            **{f"frame_{name}": dict() for name in BADGE_COLORS},         # ::: frame blue
         }
+        tags["word_break"] = dict(font=(family, -1))     # made last: its tiny font wins
         for name, options in tags.items():
             self.text.tag_configure(name, **options)
         self.text.tag_raise("link")               # links win over the block's colour
@@ -193,6 +198,8 @@ class Preview(ctk.CTkFrame):
                                         rmargincolor=back)
         for name in BADGE_COLORS:
             self.text.tag_configure(f"heading_{name}", foreground=badge_colors(name, dark)[0])
+            pale = badge_colors(name, dark)[1]
+            self.text.tag_configure(f"frame_{name}", background=pale, lmargincolor=pale)
         for name in BADGE_COLORS:
             words, back = badge_colors(name, dark)
             self.text.tag_configure(f"badge_{name}", background=back, foreground=words)
@@ -245,7 +252,37 @@ class Preview(ctk.CTkFrame):
         if run.target:                           # remember where this piece of link goes
             self.targets[name] = run.target
             tags = tags + (name,)
+        if self.khmer and not extra_tags and "code" not in tags and has_khmer(run.text):
+            self.insert_khmer(run.text, tags)
+            return
         self.text.insert("end", run.text, tags)
+
+    def copy_words(self, event=None):
+        """Copy the chosen words, without the one-pixel spaces between Khmer words."""
+        if not self.text.tag_ranges("sel"):
+            return "break"
+        at, end = self.text.index("sel.first"), self.text.index("sel.last")
+        words = []
+        while found := self.text.tag_nextrange("word_break", at, end):
+            words.append(self.text.get(at, found[0]))
+            at = found[1]
+        words.append(self.text.get(at, end))
+        self.clipboard_clear()
+        self.clipboard_append("".join(words))
+        return "break"
+
+    def insert_khmer(self, text, tags):
+        """Khmer words, with a space one pixel wide between each two (word_break). Tk only
+        breaks a line at a space: without them it would break inside a word, as Khmer
+        writes no spaces between words (khmer.word_breaks finds them)."""
+        for number, chunk in enumerate(re.split(r"(\s+)", text)):
+            if number % 2:                       # the spaces that were there
+                self.text.insert("end", chunk, tags)
+                continue
+            for count, word in enumerate(word_breaks(chunk) if has_khmer(chunk) else [chunk]):
+                if count:
+                    self.text.insert("end", " ", (*tags, "word_break"))
+                self.text.insert("end", word, tags)
 
     def insert_table(self, table, tag):
         """Lay the table out as wide as the preview is now (table_layout.py), and give
@@ -332,7 +369,8 @@ class Preview(ctk.CTkFrame):
             # instead, just big enough to put the picture in the middle.
             self.equations += 1
             tag = f"equation-{self.equations}"
-            self.text.tag_configure(tag, lmargin1=max(0, (self.line_width - picture.width()) // 2))
+            middle = max(0, (self.line_width - picture.width()) // 2)
+            self.text.tag_configure(tag, lmargin1=30 if "math_left" in run.tags else middle)
             self.text.tag_add(tag, start)
 
     def insert_badge(self, run, extra_tags):

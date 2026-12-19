@@ -50,6 +50,9 @@ def table_html(block: Block) -> str:
         return "<tr>\n" + "\n".join(parts) + "\n</tr>"
     if block.plain:
         return grid_html(block)
+    if block.style == "headless":                         # a form: no header row, page-wide
+        rows = "".join(row(cells, "td") + "\n" for cells in block.rows)
+        return f'<table class="headless">\n<tbody>\n{rows}</tbody>\n</table>'
     header, *body = block.rows
     rows = "".join(row(cells, "td") + "\n" for cells in body)
     return f"<table>\n<thead>\n{row(header, 'th')}\n</thead>\n<tbody>\n{rows}</tbody>\n</table>"
@@ -75,7 +78,8 @@ def block_html(block: Block) -> str:
         return "<hr />"
     if block.kind == "pagebreak":                         # printing starts a new page here
         return '<div class="page-break"></div>'
-    if block.kind == "code" and block.language == "plot" and (svg := plot.svg_data(block.text)):
+    if block.kind == "code" and block.language == "plot" and (svg := plot.svg_data(
+            plot.beside_source(block.text) if plot.placement(block.text) else block.text)):
         picture = base64.b64encode(svg.encode("utf-8")).decode("ascii")   # SVG: sharp at any zoom
         place = f" plot-{side}" if (side := plot.placement(block.text)) else ""   # beside the words
         image = f'<img alt="drawing" src="data:image/svg+xml;base64,{picture}">'
@@ -90,7 +94,11 @@ def block_html(block: Block) -> str:
         return table_html(block)
     if block.kind == "math":                              # KaTeX puts a \tag at the right side
         tag = f" \\tag{{{block.number}}}" if block.number else ""
-        return f'<div class="math display">{escape(block.text + tag, quote=False)}</div>'
+        left = " left" if block.style == "left" else ""  # formulas: left
+        return f'<div class="math display{left}">{escape(block.text + tag, quote=False)}</div>'
+    if block.kind == "frame":                             # ::: frame red: a box with red corners
+        inside = "\n".join(block_html(inner) for inner in block.blocks)
+        return f'<div class="frame frame-{escape(block.style)}">\n{inside}\n</div>'
     if block.kind == "quote":
         inside = "\n".join(block_html(inner) for inner in block.blocks)
         if block.alert:                                   # the same HTML GitHub makes

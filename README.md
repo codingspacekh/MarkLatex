@@ -130,7 +130,9 @@ more points than names, the names go to the first points.
 A drawing with `place: right` goes at the right of the words that come after it, like
 a question with its figure beside it: put the ```` ```plot ```` block before the question.
 The words go beside it until they get past it; a heading, a table or a box starts under
-it. In a PDF with two columns, and in the preview, it stays on its own line.
+it. In a PDF with two columns, and in the preview, it stays on its own line. Beside
+the words it is drawn 9.5 cm wide and shown about 7 cm wide, so its words stay easy to
+read (a `width:` of its own wins).
 A line that can't be drawn is named under the drawing (`plot: line 3: ...`), and the
 rest is still drawn. A `#` line is a comment.
 
@@ -141,6 +143,10 @@ Write LaTeX between dollar signs: `$A = \pi r^2$` in a sentence, or on lines of 
     $$
     x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
     $$
+
+A formula on its own lines is in the middle of the page. `formulas: left` in the
+note's settings puts them all a little in from the left instead, like LaTeX's `fleqn`
+(and like many cheat sheets, where each formula sits in a box).
 
 "It costs $5 and $10" stays text, like on GitHub: a formula has no space just inside
 its $ signs, and no digit straight after the closing $. `\$` is always a dollar sign.
@@ -258,6 +264,10 @@ other Markdown tools show them as plain words.
 | `::: grid` … `:::` | the list inside laid out in equal columns, as many as fit, like a test's answers A to E |
 | `::: grid 2` | the same, in 2 columns |
 | `::: small` … `:::` | the words inside small and grey, like a note under a figure |
+| `::: frame` … `:::` | a thin box around what's inside, its corners in a colour (`::: frame red`): an exam's front page |
+
+A table whose header row is empty (`| | |` on top) is a form: no header row, as wide
+as the page. With dots typed in its cells (`Name: ..........`), it is a candidate box.
 
 In a Khmer note the preview draws a badge with Latin words as a small picture: Khmer
 lines are tall, and a badge as tall as its line would look like a block.
@@ -275,9 +285,11 @@ this themselves; the PDF needs the `uharfbuzz` library (installed with the app).
 Khmer isn't written slanted, so a quote in a Khmer note stays upright (the PDF keeps
 Khmer words in `*italic*` upright too).
 
-Khmer writes no spaces between words, so a line may break between two syllables
-(never inside one). To break only between words, put a zero-width space between them
-(U+200B): a line breaks there.
+Khmer writes no spaces between words, so the app finds them with a dictionary, ICU's
+Khmer word list (the one browsers use; it comes with the app, in assets/words), and a
+line breaks between two words, in the preview and the PDF. A word that isn't in the
+list, like a name, may break between two syllables (never inside one). A zero-width
+space (U+200B) is a place to break too.
 
 Khmer words can be inside a formula too, like `$I_{\text{ចូល}}$` or
 `$x = 2 \text{ ឬ } x = 3$`. matplotlib's formulas have no Khmer letters, so the app keeps

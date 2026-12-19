@@ -9,6 +9,7 @@ import dataclasses
 import re
 from dataclasses import dataclass, field
 
+from markdown_notes.markup.alerts import BADGE_COLORS
 from markdown_notes.markup.front_matter import split_front_matter
 from markdown_notes.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
 
@@ -33,7 +34,7 @@ ALERT = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|QUOTE|EXAMPLE)\][ \
 # ## Lesson {.band}: a heading's classes, after a space at its end (Pandoc writes them so).
 HEADING_CLASSES = re.compile(r"\s+\{((?:\s*\.[\w-]+)+)\s*\}\s*$")
 # ::: grid 5  ...  ::: a list laid out in columns, like a test's answers A to E.
-DIV = re.compile(r"^:::+\s*(\w*)\s*(\d*)\s*$")
+DIV = re.compile(r"^:::+\s*(\w*)\s*([\w-]*)\s*$")      # ::: grid 3, ::: frame red, :::
 GRID_ROOM = 90                                     # letters across the page, to choose the columns
 # One cell of the line under a table's header: dashes, with a : at the side to line up to.
 DELIMITER_CELL = re.compile(r"^\s*:?-+:?\s*$")
@@ -67,20 +68,24 @@ INLINE = re.compile(
 
 @dataclass
 class Block:
-    kind: str                   # heading, paragraph, list, numbered, quote, code, rule, table, math
+    kind: str                   # heading, paragraph, list, numbered, quote, code, rule, table, math,
+                                # frame (::: frame: a box around its blocks)
     text: str = ""              # the words (for code: the code itself; for math: the LaTeX)
     level: int = 0              # 1 to 6, for headings
     items: list[str] = field(default_factory=list)  # for list and numbered
     nested: dict[int, list["Block"]] = field(default_factory=dict)   # item number -> blocks under it
     language: str = ""          # for code: what follows ``` like "python" or "mermaid"
-    rows: list[list[str]] = field(default_factory=list)   # for table: the header row first
+    rows: list[list[str]] = field(default_factory=list)   # for table: the header row first (if any)
     align: list[str] = field(default_factory=list)  # for table: "left", "center", "right" or ""
     number: str = ""            # for math: its equation number, like "1", or "" for none
-    blocks: list["Block"] = field(default_factory=list)   # for quote: the blocks inside it
+    blocks: list["Block"] = field(default_factory=list)   # for quote and frame: the blocks inside
     alert: str = ""             # for quote: "note", "tip", "important", "warning", "caution" or ""
     title: str = ""             # for an alert: the words at its top, like "Tip"
     style: str = ""             # for a heading: its classes, like "band blue" (## Lesson {.band .blue});
-                                # for a numbered list, its kind of number: I A a i ក ១ ("" for 1 2 3)
+                                # for a numbered list, its kind of number: I A a i ក ១ ("" for 1 2 3);
+                                # for a formula, "left" (formulas: left in the note's settings);
+                                # for a table, "headless" (its header row was empty); for a
+                                # frame, its colour
     start: int = 1              # for a numbered list: its first number (II. starts at 2)
     plain: bool = False         # for a table: no header and no lines (a ::: grid)
     small: bool = False         # inside ::: small: small grey words, like a note under a figure
@@ -145,6 +150,8 @@ def parse_table(lines: list[str], i: int) -> tuple[Block, int]:
         cells = split_row(lines[i])
         rows.append((cells + [""] * len(align))[:len(align)])  # as many cells as the header
         i += 1
+    if len(rows) > 1 and not any(cell.strip() for cell in rows[0]):   # | | | : a form, without a
+        return Block("table", rows=rows[1:], align=align, style="headless"), i   # header, page-wide
     return Block("table", rows=rows, align=align), i
 
 
@@ -222,10 +229,13 @@ def parse_div(name: str, count: str, text: str) -> list[Block]:
     inside = parse_blocks(text)
     if name in ("small", "note"):
         return [dataclasses.replace(block, small=True) for block in inside]
+    if name == "frame":                                    # ::: frame red: a box with red corners
+        colour = count.lower() if count.lower() in BADGE_COLORS else "blue"
+        return [Block("frame", blocks=inside, style=colour)]
     items = [item for block in inside if block.kind in ("list", "numbered") for item in block.items]
     if name != "grid" or not items:
         return inside
-    columns = int(count) if count else grid_columns(items)
+    columns = int(count) if count.isdigit() else grid_columns(items)
     columns = max(1, min(columns, len(items)))
     rows = [items[start:start + columns] for start in range(0, len(items), columns)]
     rows[-1] += [""] * (columns - len(rows[-1]))
@@ -294,8 +304,26 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
 
 
 def parse(text: str) -> list[Block]:
-    """Split a note into blocks. The settings at its top (front_matter) are left out."""
-    return parse_blocks(split_front_matter(text)[1])
+    """Split a note into blocks. The settings at its top (front_matter) are left out,
+    but formulas: left puts every formula on its own line at the left (LaTeX's fleqn)."""
+    settings, body = split_front_matter(text)
+    blocks = parse_blocks(body)
+    if settings.get("formulas", "").strip().lower() == "left":
+        for block in every_block(blocks):
+            if block.kind == "math":
+                block.style = "left"
+    return blocks
+
+
+def every_block(blocks: list[Block]) -> list[Block]:
+    """The blocks, and the blocks inside them (in quotes and lists), at every depth."""
+    found = []
+    for block in blocks:
+        found.append(block)
+        found += every_block(block.blocks)
+        for inner in block.nested.values():
+            found += every_block(inner)
+    return found
 
 
 def parse_blocks(text: str) -> list[Block]:

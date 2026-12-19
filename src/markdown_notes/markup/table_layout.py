@@ -46,7 +46,7 @@ def lay_out(table: Table, room: int | None, measure: Measure,
         widths = shares
     runs = []
     for number, row in enumerate(table.rows):
-        base = "th" if number == 0 and not table.plain else "td"   # the header row, or a row of the body
+        base = "th" if number == 0 and table.header and not table.plain else "td"   # the header, or the body
         shade = ("stripe",) if number and number % 2 == 0 and not table.plain else ()   # every 2nd row
         cells = [wrap(cell, width, size) for cell, width in zip(row, widths, strict=True)]
         height = max(1, *(len(lines) for lines in cells))

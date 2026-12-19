@@ -534,6 +534,24 @@ def placement(source: str) -> str:
     return found[1].lower() if found else ""
 
 
+BESIDE = 7.0                                               # cm: a drawing beside the words
+ROOMIER = 1.35                                             # ... drawn this much wider, then shrunk
+
+
+def beside_source(source: str, cm: float = BESIDE) -> str:
+    """A drawing with place: right goes beside the words, about 7 cm wide. Drawn at its
+    own size (5 inches) and then shrunk, its words would come out half size; drawn 7 cm
+    wide, they would crowd it. So it is drawn 9.5 cm wide (width: 9.5): its words come
+    out three quarters size. Not if it says its own width, or is already narrower."""
+    if re.search(r"^\s*width\s*:", source, re.MULTILINE | re.IGNORECASE):
+        return source
+    drawn = draw(source, dpi=50)
+    wide = round(cm * ROOMIER, 1)
+    if drawn is None or drawn.width / 50 * 2.54 <= wide:
+        return source
+    return f"{source}\nwidth: {wide:g}"
+
+
 def meet_of(text: str, original: str) -> list[Point]:
     """Where two lines, a line and a circle, or two circles meet: meet A B, C D /
     meet B at 60°, A C / meet P B, circle O radius 5 / meet circle A radius 3, circle B through C.

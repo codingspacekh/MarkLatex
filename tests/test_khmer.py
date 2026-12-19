@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from markdown_notes.exporters import EXPORTERS
-from markdown_notes.markup.khmer import COENG, ZERO_WIDTH_SPACE, has_khmer, syllables
+from markdown_notes.markup.khmer import COENG, ZERO_WIDTH_SPACE, has_khmer, syllables, word_breaks
 
 try:
     import pymupdf
@@ -38,6 +38,30 @@ class SyllableTest(unittest.TestCase):
 
     def test_other_words_stay_whole(self):
         self.assertEqual(syllables("Kirchhoff៖"), ["Kirchhoff៖"])
+
+
+class WordBreakTest(unittest.TestCase):
+    """A line breaks between dictionary words, not inside them."""
+
+    def test_words(self):
+        self.assertEqual(word_breaks(PHRASE), ["សន្លឹក", "សង្ខេប", "រូបវិទ្យា", "សម្រាប់", "ប្រឡង", "សិស្ស",
+                                               "ពូកែ", "ថ្នាក់", "ជាតិ"])
+        self.assertEqual(word_breaks("ដោះស្រាយក្នុងសំណុំចំនួនកុំផ្លិច"),
+                         ["ដោះស្រាយ", "ក្នុង", "សំណុំ", "ចំនួន", "កុំផ្លិច"])
+
+    def test_marks_stay_with_their_word(self):
+        self.assertEqual(word_breaks("(ចូល)។"), ["(ចូល)។"])
+        self.assertEqual(word_breaks("សមីការ៖"), ["សមីការ៖"])
+
+    def test_nothing_is_lost(self):
+        text = f"ចរន្ត{ZERO_WIDTH_SPACE}ឆ្លាស់Kirchhoffគេបាន"
+        self.assertEqual("".join(word_breaks(text)), text)
+        self.assertEqual(word_breaks("Hello"), ["Hello"])
+
+    def test_a_word_not_in_the_list_breaks_by_syllables(self):
+        parts = word_breaks("ក្រុមហ៊ុនស៊ីសុវត្ថិឡាង")              # a made-up name at the end
+        self.assertEqual("".join(parts), "ក្រុមហ៊ុនស៊ីសុវត្ថិឡាង")
+        self.assertGreater(len(parts), 2)
 
 
 class WebPageTest(unittest.TestCase):

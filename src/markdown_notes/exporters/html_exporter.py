@@ -38,6 +38,10 @@ MERMAID = """<script type="module">
 # the internet; without a connection the LaTeX itself is shown. An arc over AB (\arc{AB})
 # is KaTeX's \overgroup.
 KATEX = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.css">
+<style>   /* formulas: left */
+  .math.left .katex-display { text-align: left; padding-left: 2em; }
+  .math.left .katex-display > .katex { text-align: left; }
+</style>
 <script type="module">
   import katex from "https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.mjs";
   for (const element of document.querySelectorAll(".math")) {
@@ -70,11 +74,21 @@ ALERT_CSS = "\n".join(
     for kind in ALERT_COLORS for strong, pale in [alert_colors(kind)])
 # Badges ([EASY]{.green}) and headings in a band (## Lesson {.band .blue}) in their colours.
 HEADINGS = ":is(h1, h2, h3, h4, h5, h6)"
+# ::: frame: a thin box with its corners in a colour (--c), drawn as 8 short bars: at
+# each corner one across and one down.
+BAR = "linear-gradient(var(--c), var(--c))"
+FRAME_CSS = ("  .frame { border: 1px solid #d0d7de; padding: 4px 18px; margin: 16px 0; display: flow-root;\n"
+             f"    background-repeat: no-repeat; background-image: {', '.join([BAR] * 8)};\n"
+             f"    background-size: {', '.join(['16px 3px', '3px 16px'] * 4)};\n"
+             "    background-position: top left, top left, top right, top right,\n"
+             "      bottom left, bottom left, bottom right, bottom right; }")
 BADGE_CSS = "\n".join(
     ["  .badge { font-size: 0.8em; font-weight: 600; padding: 1px 7px; border-radius: 4px; }",
      "  .band { padding: 4px 12px; border: none; border-radius: 4px; }",
      "  .grid { display: flex; flex-wrap: wrap; gap: 4px 1.5em; margin: 8px 0 16px; break-inside: avoid; }",
-     "  .grid > div { flex: 0 1 auto; min-width: var(--share); }"]
+     "  .grid > div { flex: 0 1 auto; min-width: var(--share); }",
+     FRAME_CSS]
+    + [f"  .frame-{name} {{ --c: {badge_colors(name)[0]}; }}" for name in BADGE_COLORS]
     + [f"  .badge-{name} {{ color: {words}; background: {back}; }}"
        for name in BADGE_COLORS for words, back in [badge_colors(name)]]
     # .band alone is dark ink; .band.blue (two classes) wins over it.
@@ -133,6 +147,7 @@ PAGE = """<!DOCTYPE html>
   table {{ border-collapse: collapse; margin: 16px 0; }}
   th, td {{ border: 1px solid #d0d7de; padding: 6px 13px; }}
   th {{ background: #f0f2f4; }}
+  table.headless {{ width: 100%; }}                 /* a form: its header row was empty */
   pre.mermaid {{ background: none; text-align: center; }}
   div.math {{ text-align: center; margin: 16px 0; overflow-x: auto; }}
   .page-break {{ border-top: 1px dashed #d0d7de; margin: 24px 0; }}
@@ -168,9 +183,10 @@ class HtmlExporter(Exporter):
     extension = ".html"
 
     def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
+        note = text
         settings, text = split_front_matter(text)
         title = settings.get("title", title)
-        body = self.fix_image_paths(to_html(text), notes_folder, self.embed)
+        body = self.fix_image_paths(to_html(note), notes_folder, self.embed)   # (reads formulas: left)
         scripts = MERMAID if 'class="mermaid"' in body else ""     # only pages with diagrams
         if 'class="math' in body:                                  # or with formulas
             scripts += KATEX

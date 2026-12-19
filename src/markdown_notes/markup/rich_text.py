@@ -35,11 +35,12 @@ class Table:
     rows: list[list[list[Run]]]  # rows of cells; a cell is a list of runs (bold, links ...)
     align: list[str]            # each column: "left", "center", "right" or ""
     plain: bool = False         # no header row, no shading: a ::: grid
+    header: bool = True         # its first row is its header (not in a form: | | | on top)
 
     def map_runs(self, change: Callable[[Run], Run]) -> "Table":
         """The same table with change() done to every run in it."""
         return Table([[[change(run) for run in cell] for cell in row] for row in self.rows], self.align,
-                     self.plain)
+                     self.plain, self.header)
 
 
 def inline_runs(text: str, base: str) -> list[Run]:
@@ -179,16 +180,18 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             runs += with_gaps(block.text.split("\n"), ("codeblock",))
             runs.append(Run("\n", ("gap",)))            # so the next paragraph doesn't touch it
         elif block.kind == "math" and block.number:     # numbered: in the middle, (1) at the right
-            runs += [Run(block.text, ("equation", "math_block")),
+            left = ("math_left",) * (block.style == "left")
+            runs += [Run(block.text, ("equation", "math_block", *left)),
                      Run(f"\t({block.number})", ("equation",)), Run("\n", ("equation",))]
         elif block.kind == "math":                       # a formula on its own line
-            runs.append(Run(block.text, ("math_block",)))
-            runs.append(Run("\n", ("math_block",)))
+            left = ("math_left",) * (block.style == "left")             # formulas: left
+            runs.append(Run(block.text, ("math_block", *left)))
+            runs.append(Run("\n", ("math_block", *left)))
         elif block.kind == "table":
-            header = not block.plain                     # a ::: grid has none
+            header = not block.plain and block.style != "headless"   # a ::: grid or a form has none
             rows = [[inline_runs(cell.replace("\t", " "), "th" if number == 0 and header else "td")
                      for cell in row] for number, row in enumerate(block.rows)]      # row 0 is the header
-            runs.append(Table(rows, block.align, block.plain))
+            runs.append(Table(rows, block.align, block.plain, header))
             # A short empty line after the table. (Space below its last row would be shaded too.)
             runs.append(Run("\n", ("gap",)))
         elif block.kind == "rule":
@@ -204,6 +207,12 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                 runs += [deeper(run) for run in block_runs(block.nested.get(number - 1, []))]
         elif block.kind == "quote":
             runs += quote_runs(block)
+        elif block.kind == "frame":                      # ::: frame: like a box with no title,
+            colour = f"frame_{block.style}"              # pale in the frame's colour
+            for run in block_runs(block.blocks):
+                run = inside_box(retag(run, ALERT_TAGS))
+                runs.append(run if isinstance(run, Table) else Run(run.text, (*run.tags, colour), run.target))
+            runs.append(Run("\n", ("gap",)))
         else:                                            # a paragraph
             runs += inline_runs(block.text, "p")
             runs.append(Run("\n", ("p",)))
