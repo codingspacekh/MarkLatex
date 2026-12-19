@@ -185,7 +185,7 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                 looks += (f"heading_{look.colour}",)
             looks += ("centered",) * look.center + ("underlined",) * look.underline
             runs += [Run(run.text, run.tags + looks, run.target) for run in heading_runs(block.text, tag)]
-        elif block.kind == "code" and block.language == "plot":   # a graph or drawing (markup/plot.py)
+        elif block.kind == "code" and block.language == "plot":   # a graph or drawing (markup/plot/)
             side = (f"plot_{plot.alignment(block.text)}",) * (plot.alignment(block.text) != "center")
             runs += [Run(block.text, ("plot", *side)), Run("\n", ("plot", *side))]
         elif block.kind == "code":

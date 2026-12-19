@@ -277,7 +277,7 @@ class BlockWriter:
         pdf.ln(1.5)
 
     def drawing(self, source: str, keep: float = 0) -> bool:
-        """A ```plot block's graph or drawing (markup/plot.py), in the middle, never
+        """A ```plot block's graph or drawing (markup/plot/), in the middle, never
         wider than the column. keep: room (mm) to leave under it, for the answers that
         go with it (a ::: grid). False if nothing in it could be drawn."""
         pdf = self.pdf

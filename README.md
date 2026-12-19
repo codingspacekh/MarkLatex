@@ -504,6 +504,8 @@ All three run on Windows, macOS and Linux for every push (see .github/workflows/
         models/             data and rules, no widgets: notes on disk
         markup/             reading Markdown: the parser, highlighting, formatting commands
             note.py         a note read once (its settings, blocks, fonts) for every export
+            plot/           ```plot drawings, in parts: expressions, parts, geometry,
+                            reader, measure, painter, drawing (each uses only the ones before)
         exporters/          saving a note as a web page, a PDF, a .tex or a .md file
             base.py         what every exporter does: read the note, then write() it
             pdf/            the PDF, in parts: style, fonts, page, words, tables,

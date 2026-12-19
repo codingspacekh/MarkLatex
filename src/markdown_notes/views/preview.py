@@ -499,7 +499,7 @@ class Preview(ctk.CTkFrame):
             return ImageTk.PhotoImage(padded)
 
     def insert_plot(self, run):
-        """A ```plot block, drawn (markup/plot.py): its words the size of the text,
+        """A ```plot block, drawn (markup/plot/): its words the size of the text,
         and never wider than the preview. Lines it couldn't read are listed under it."""
         colors = PREVIEW[mode()]
         dark = is_dark()

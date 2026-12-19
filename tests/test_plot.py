@@ -10,6 +10,7 @@ from markdown_notes.exporters.pdf.words import Piece, Words
 from markdown_notes.markup import plot
 from markdown_notes.markup.formula import mathtext_latex
 from markdown_notes.markup.html_renderer import to_html
+from markdown_notes.markup.plot import drawing, geometry, measure, parts
 from markdown_notes.markup.rich_text import to_runs
 
 GRAPH = """axes: x "t", y "v"
@@ -50,7 +51,7 @@ class KhmerWithMathsTest(unittest.TestCase):
     """Khmer words with a $formula$: matplotlib's formulas have no Khmer letters."""
 
     def test_as_one_formula(self):
-        self.assertEqual(plot.as_latex("ចម្ងាយ $d$ m"), r"\text{ចម្ងាយ }{d}\text{ m}")
+        self.assertEqual(drawing.as_latex("ចម្ងាយ $d$ m"), r"\text{ចម្ងាយ }{d}\text{ m}")
 
     def test_drawn_as_our_formula(self):
         source = 'axes: x "$t$ (វិនាទី)", y "v"\npoint: (1, 1)\ntext: (1, 1) "ចំណុច $M$" right'
@@ -156,7 +157,7 @@ class ReadTest(unittest.TestCase):
 
     def test_bounds_hold_everything(self):
         panels, _ = plot.read("circle: (0, 0) radius 2\npoint: (5, 1)")
-        left, right, bottom, top = plot.bounds(panels[0].items)
+        left, right, bottom, top = measure.bounds(panels[0].items)
         self.assertLessEqual(left, -2)
         self.assertGreaterEqual(right, 5)
         self.assertLessEqual(bottom, -2)
@@ -186,7 +187,7 @@ class DrawTest(unittest.TestCase):
     def test_a_tall_drawing_keeps_its_shape(self):
         drawn = plot.draw("rect: (0, 0) (1, 3)", dpi=100)
         self.assertAlmostEqual(drawn.height / drawn.width, 3, delta=0.4)
-        self.assertLessEqual(drawn.height, plot.TALLEST * 100 + 10)
+        self.assertLessEqual(drawn.height, measure.TALLEST * 100 + 10)
 
     def test_svg_for_web_pages(self):
         self.assertIn("<svg", plot.svg_data(GRAPH))
@@ -221,7 +222,7 @@ class NamedPointTest(unittest.TestCase):
     def names(self, source: str) -> dict:  # type: ignore[type-arg]
         names: dict = {}  # type: ignore[type-arg]
         for line in source.strip().split("\n"):
-            found = plot.DEFINITION.match(line)
+            found = parts.DEFINITION.match(line)
             plot.define(found[1], found[2], names)
         return names
 
@@ -309,15 +310,15 @@ sector: B radius 1.5, from 90 to 180, fill pale red"""
 
     def test_arcs_go_anticlockwise_and_in_degrees(self):
         item = plot.read_line("arc: (0, 0) radius 2, from 0° to 90°")
-        self.assertEqual(plot.arc_of(item)[1:], (2, 0, 90))
+        self.assertEqual(geometry.arc_of(item)[1:], (2, 0, 90))
         item = plot.read_line("arc: (0, 0) from (0, 1) to (1, 0)")      # 90° round to 360°
-        self.assertEqual(plot.arc_of(item)[2:], (90, 360))
+        self.assertEqual(geometry.arc_of(item)[2:], (90, 360))
         self.assertEqual(plot.read("sector: (0, 0) radius 2")[1][0][:6], "line 1")
 
     def test_circles(self):
         through = plot.read_line("circle: through (0, 0) (4, 0) (0, 4)")
-        self.assertEqual(plot.circle_of(through), ((2.0, 2.0), 8 ** 0.5))
-        centre, size = plot.circle_of(plot.read_line("circle: inside (0, 0) (6, 0) (0, 8)"))
+        self.assertEqual(geometry.circle_of(through), ((2.0, 2.0), 8 ** 0.5))
+        centre, size = geometry.circle_of(plot.read_line("circle: inside (0, 0) (6, 0) (0, 8)"))
         self.assertAlmostEqual(size, 2)
         self.assertEqual(plot.read("circle: through (0, 0) (1, 1) (2, 2)")[1][0][:6], "line 1")
 
@@ -470,7 +471,7 @@ class MeetTest(unittest.TestCase):
     def names(self, source: str) -> dict:  # type: ignore[type-arg]
         names: dict = {}  # type: ignore[type-arg]
         for line in source.strip().split("\n"):
-            found = plot.DEFINITION.match(line)
+            found = parts.DEFINITION.match(line)
             plot.define(found[1], found[2], names)
         return names
 
@@ -517,7 +518,7 @@ class SquaredPaperTest(unittest.TestCase):
         panel, axes = self.painted("axes: x, y\nsquares: (0, 0) (4, 2)\n"
                                    "polygon: (0, 0) (4, 0) (0, 2), fill pale red")
         self.assertEqual(len(axes.lines), 5 + 3)           # 5 lines down, 3 across
-        self.assertTrue(plot.keeps_shape(panel))            # squares stay square
+        self.assertTrue(measure.keeps_shape(panel))            # squares stay square
         self.assertLess(max(line.get_zorder() for line in axes.lines[:8]), axes.patches[0].get_zorder())
 
     def test_numbers_on_the_axes(self):
@@ -527,10 +528,10 @@ class SquaredPaperTest(unittest.TestCase):
         self.assertNotIn("1", texts)
 
     def test_a_nice_step(self):
-        self.assertEqual(plot.nice_step(10), 2)
-        self.assertEqual(plot.nice_step(100), 20)
-        self.assertEqual(plot.nice_step(3), 0.5)
-        self.assertEqual(plot.number_text(-2.5), "−2.5")
+        self.assertEqual(measure.nice_step(10), 2)
+        self.assertEqual(measure.nice_step(100), 20)
+        self.assertEqual(measure.nice_step(3), 0.5)
+        self.assertEqual(measure.number_text(-2.5), "−2.5")
 
 
 class PlaceTest(unittest.TestCase):

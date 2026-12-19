@@ -18,7 +18,7 @@ sign row above it, or the row says them itself: "f(x): 3, ↘, 1, ↗, +\\infty"
 "-\\infty || +\\infty" at an asymptote.
 
 The table is not drawn here: it is turned into a ```plot drawing (to_plot), of
-lines, words and arrows, which plot.py draws in the preview, web page and PDF.
+lines, words and arrows, which markup/plot/ draws in the preview, web page and PDF.
 """
 import re
 from dataclasses import dataclass

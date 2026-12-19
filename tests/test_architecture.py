@@ -51,23 +51,28 @@ class ArchitectureTest(unittest.TestCase):
 
 
 class LayersTest(unittest.TestCase):
-    """The PDF package's parts each use only the ones before them, so a part can
+    """The parts of a big package each use only the ones before them, so a part can
     be read (and changed) knowing only what comes before it, and no import goes
     round in a circle."""
-    PDF_PARTS = ["style", "fonts", "page", "words", "tables", "margins", "blocks", "exporter"]
+    PACKAGES = {
+        "exporters.pdf": ["style", "fonts", "page", "words", "tables", "margins", "blocks", "exporter"],
+        "markup.plot": ["expressions", "parts", "geometry", "reader", "measure", "painter", "drawing"],
+    }
 
-    def test_pdf_parts_use_only_earlier_ones(self):
+    def test_parts_use_only_earlier_ones(self):
         import ast
-        folder = Path(markdown_notes.__file__).parent / "exporters" / "pdf"
-        self.assertEqual(sorted(self.PDF_PARTS + ["__init__"]), sorted(p.stem for p in folder.glob("*.py")))
-        for number, part in enumerate(self.PDF_PARTS):
-            tree = ast.parse((folder / f"{part}.py").read_text(encoding="utf-8"))
-            for node in ast.walk(tree):
-                module = node.module or "" if isinstance(node, ast.ImportFrom) else ""
-                if module.startswith("markdown_notes.exporters.pdf."):
-                    used = module.rsplit(".", 1)[1]
-                    with self.subTest(part=part, uses=used):
-                        self.assertLess(self.PDF_PARTS.index(used), number)
+        for package, parts in self.PACKAGES.items():
+            folder = Path(markdown_notes.__file__).parent.joinpath(*package.split("."))
+            self.assertEqual(sorted(parts + ["__init__"]), sorted(p.stem for p in folder.glob("*.py")))
+            prefix = f"markdown_notes.{package}."
+            for number, part in enumerate(parts):
+                tree = ast.parse((folder / f"{part}.py").read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    module = node.module or "" if isinstance(node, ast.ImportFrom) else ""
+                    if module.startswith(prefix):
+                        used = module.removeprefix(prefix)
+                        with self.subTest(part=f"{package}.{part}", uses=used):
+                            self.assertLess(parts.index(used), number)
 
 
 class PortsTest(unittest.TestCase):
