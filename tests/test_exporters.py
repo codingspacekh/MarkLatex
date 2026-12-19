@@ -170,8 +170,8 @@ class FakeExporter(Exporter):
     """A pretend strategy: the presenter can't tell the difference."""
     label, extension = "Text", ".txt"
 
-    def export(self, title, text, notes_folder, path):
-        Path(path).write_text(text.upper())
+    def write(self, note, notes_folder, path):
+        path.write_text(note.text.upper())
 
 
 class ExportPresenterTest(unittest.TestCase):

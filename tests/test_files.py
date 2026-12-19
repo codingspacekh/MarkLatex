@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 from markdown_notes.exporters import EXPORTERS
-from markdown_notes.markup.parser import image_sources
+from markdown_notes.markup.parser import parse, spans_of
 from markdown_notes.models.history import VersionHistory
 from markdown_notes.models.note_store import NoteStore, write_text_file
 from markdown_notes.models.settings import Settings
@@ -161,7 +161,8 @@ class ImageSourcesTest(unittest.TestCase):
 
     def test_finds_pictures_but_not_in_code(self):
         text = "# ![a](a.png)\n\n- ![b](b.png)\n\n```\n![c](c.png)\n```\n\nSee ![d](http://x/d.png)"
-        self.assertEqual(image_sources(text), ["a.png", "b.png", "http://x/d.png"])
+        self.assertEqual([span.target for span in spans_of(parse(text), "image")],
+                         ["a.png", "b.png", "http://x/d.png"])
 
     def test_markdown_exporter_is_registered(self):
         self.assertEqual(EXPORTERS["md"].extension, ".md")

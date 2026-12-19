@@ -1,8 +1,8 @@
 from dataclasses import replace
 
-from markdown_notes.markup.front_matter import split_front_matter
+from markdown_notes.markup.note import read_note
 from markdown_notes.markup.parser import is_web_address
-from markdown_notes.markup.rich_text import NOTE_LINK, Table, backlink_runs, to_runs
+from markdown_notes.markup.rich_text import NOTE_LINK, Table, backlink_runs, block_runs
 from markdown_notes.models.note_index import NoteIndex, current_texts
 from markdown_notes.models.settings import clamp_split
 
@@ -51,10 +51,10 @@ class PreviewPresenter:
             self.preview.clear()
         else:
             folder = document.path.parent if document.path else self.store.folder
-            settings = split_front_matter(document.text)[0]
-            self.preview.set_note_fonts(settings.get("font", "").strip(),
-                                        settings.get("khmer-font", "").strip(), folder)
-            runs = [self.with_full_path(run, folder) for run in to_runs(document.text)]
+            note = read_note(document.text, document.name)          # (read once)
+            self.preview.set_note_fonts(note.settings.get("font", "").strip(),
+                                        note.settings.get("khmer-font", "").strip(), folder)
+            runs = [self.with_full_path(run, folder) for run in block_runs(note.blocks)]
             self.preview.show_runs(runs + backlink_runs(self.backlinks))
 
     def find_backlinks(self):

@@ -14,6 +14,7 @@ import re
 import shutil
 from pathlib import Path
 
+from markdown_notes import assets
 from markdown_notes.assets import KHMER, font_file
 from markdown_notes.exporters.base import Exporter
 from markdown_notes.markup import plot
@@ -27,14 +28,13 @@ from markdown_notes.markup.front_matter import (
     logo_path,
     margin_look,
     margin_values,
-    note_title,
     page_start,
-    split_front_matter,
     three_parts,
 )
 from markdown_notes.markup.khmer import KHMER_PHRASE, has_khmer
+from markdown_notes.markup.note import Note, note_fonts
 from markdown_notes.markup.numbering import list_marker, style_parts
-from markdown_notes.markup.parser import Block, is_web_address, parse, parse_inline
+from markdown_notes.markup.parser import Block, is_web_address, parse_inline
 from markdown_notes.models.note_store import write_text_file
 
 # Characters that mean something to LaTeX, and how to write them as plain letters.
@@ -63,10 +63,8 @@ class LatexExporter(Exporter):
     label = "LaTeX document"
     extension = ".tex"
 
-    def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
-        path = Path(path)
-        writer = LatexWriter(Path(notes_folder), path)
-        write_text_file(path, writer.document(title, text))
+    def write(self, note: Note, notes_folder: Path, path: Path) -> None:
+        write_text_file(path, LatexWriter(notes_folder, path).document(note))
 
 
 def escape(text: str) -> str:
@@ -117,17 +115,16 @@ class LatexWriter:
         self.split_khmer = False                           # Khmer letters in a font of their own
 
     # ---------- the whole document
-    def document(self, title: str, text: str) -> str:
-        self.settings, _ = split_front_matter(text)
-        title = note_title(self.settings, title)
-        body = self.blocks(parse(text))
+    def document(self, note: Note) -> str:
+        self.settings, title = note.settings, note.title
+        body = self.blocks(note.blocks)
         margins = self.margins(title)                      # (before the preamble: it adds packages)
-        preamble = self.preamble(title, text)              # (it decides split_khmer)
+        preamble = self.preamble(title, note.khmer)        # (it decides split_khmer)
         if self.split_khmer:
             body, margins = self.khmer_letters(body), self.khmer_letters(margins)
         return preamble + "\\begin{document}\n" + margins + body + "\\end{document}\n"
 
-    def preamble(self, title: str, text: str) -> str:
+    def preamble(self, title: str, khmer: bool) -> str:
         left = formulas_left(self.settings)
         lines = ["% Made by Markdown Notes. Compile it with XeLaTeX:  xelatex " + self.path.name,
                  f"\\documentclass[11pt,a4paper{',fleqn' if left else ''}]{{article}}",
@@ -141,7 +138,7 @@ class LatexWriter:
                  r"\usepackage{array}"]
         lines += [rf"\usepackage{{{name}}}" for name in sorted(self.packages)]
         lines.append(r"\usepackage[hidelinks]{hyperref}")
-        lines += self.note_fonts(has_khmer(text) or is_khmer_digits(self.settings))
+        lines += self.note_fonts(khmer)
         if left:
             lines.append(r"\setlength{\mathindent}{1.5em}")
         lines += [rf"\definecolor{{{name}}}{{HTML}}{{{colour.lstrip('#').upper()}}}"
@@ -155,23 +152,19 @@ class LatexWriter:
         for a Khmer note, and the ones its words choose ([សាលា]{font="Moul"}).
         With font: in a Khmer note, the Khmer letters keep a font of their own: each
         piece of Khmer goes in {\khmerfont ...} (khmer_letters)."""
-        text_font = self.font_spec(self.settings.get("font", ""))
-        khmer_font = self.font_spec(self.settings.get("khmer-font", ""), khmer=True) if khmer else None
-        lines = []
-        if khmer:
-            kantumruy = self.khmer_font()                  # (the line breaks, the digits, too)
-            if khmer_font is None and text_font is None:
-                return kantumruy + self.font_lines
-            main = text_font or khmer_font
-            lines.append(rf"\setmainfont{main}")
-            if text_font is not None:                      # Latin in one, Khmer in another
-                letters = khmer_font or kantumruy[0].replace(r"\setmainfont", "", 1)
-                lines.append(rf"\newfontfamily\khmerfont{letters}")
-                self.split_khmer = True
-            return lines + kantumruy[1:] + self.font_lines
-        if text_font is not None:
-            lines.append(rf"\setmainfont{text_font}")
-        return lines + self.font_lines
+        fonts = note_fonts(self.settings, khmer, lambda name: find_font(name, self.notes_folder) is not None)
+        if not khmer:                                      # LaTeX's own font, or the note's
+            return ([rf"\setmainfont{self.font_spec(fonts.text)}"] if fonts.chosen else []) + self.font_lines
+        kantumruy = self.khmer_font()                      # (the line breaks, the digits, too)
+        if fonts.text == assets.KHMER:
+            return kantumruy + self.font_lines
+        lines = [rf"\setmainfont{self.font_spec(fonts.text, khmer=not fonts.split)}"]
+        if fonts.split:                                    # Latin in one, Khmer in another
+            letters = (kantumruy[0].replace(r"\setmainfont", "", 1) if fonts.khmer == assets.KHMER
+                       else self.font_spec(fonts.khmer, khmer=True))
+            lines.append(rf"\newfontfamily\khmerfont{letters}")
+            self.split_khmer = True
+        return lines + kantumruy[1:] + self.font_lines
 
     def font_spec(self, name: str, khmer: bool = False) -> str | None:
         """fontspec's way to name a font: {Georgia} for one the computer has, or

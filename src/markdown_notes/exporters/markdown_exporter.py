@@ -2,7 +2,8 @@ import shutil
 from pathlib import Path
 
 from markdown_notes.exporters.base import Exporter
-from markdown_notes.markup.parser import image_sources, is_web_address
+from markdown_notes.markup.note import Note
+from markdown_notes.markup.parser import is_web_address, spans_of
 from markdown_notes.models.note_store import write_text_file
 
 
@@ -17,12 +18,11 @@ class MarkdownExporter(Exporter):
     label = "Markdown file"
     extension = ".md"
 
-    def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
-        path = Path(path)
-        write_text_file(path, text)
-        for src in image_sources(text):
-            if not is_web_address(src):
-                copy_picture(Path(notes_folder) / src, path.parent / src)
+    def write(self, note: Note, notes_folder: Path, path: Path) -> None:
+        write_text_file(path, note.text)
+        for span in spans_of(note.blocks, "image"):
+            if not is_web_address(span.target):
+                copy_picture(notes_folder / span.target, path.parent / span.target)
 
 
 def copy_picture(source: Path, target: Path) -> None:

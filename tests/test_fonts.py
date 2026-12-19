@@ -5,11 +5,12 @@ import unittest
 from pathlib import Path
 
 from markdown_notes.exporters import EXPORTERS
-from markdown_notes.exporters.html_exporter import note_fonts
+from markdown_notes.exporters.html_exporter import font_css
 from markdown_notes.markup.completion import suggest
 from markdown_notes.markup.font_finder import APP_FONTS, find_font, fonts_named, key, missing_fonts, style_of
 from markdown_notes.markup.html_renderer import inline_html
-from markdown_notes.markup.parser import Span, parse_inline
+from markdown_notes.markup.note import NoteFonts, note_fonts, read_note
+from markdown_notes.markup.parser import Span, parse, parse_inline
 from markdown_notes.markup.rich_text import FONT, inline_runs
 from markdown_notes.models.note_store import NoteStore
 from markdown_notes.models.workspace import Workspace
@@ -49,11 +50,30 @@ class FinderTest(FolderTest):
 
     def test_fonts_a_note_names(self):
         text = '[a]{font="Moul"} and [b]{font=Sora} and [c]{.red}'
-        self.assertEqual(fonts_named(text, {"font": "Georgia", "khmer-font": "Moul"}),
+        self.assertEqual(fonts_named({"font": "Georgia", "khmer-font": "Moul"}, parse(text)),
                          ["Georgia", "Moul", "Sora"])
-        missing = missing_fonts(text, {"font": "No Such Font At All"}, self.folder)
+        missing = missing_fonts("---\nfont: No Such Font At All\n---\n" + text, self.folder)
         self.assertEqual(missing[0], "No Such Font At All")
         self.assertNotIn("Sora", missing)                         # (one of the app's)
+
+
+class RulesTest(unittest.TestCase):
+    """note.note_fonts: which font writes what, for every exporter."""
+
+    def test_rules(self):
+        self.assertEqual(note_fonts({}, False), NoteFonts("Source Sans 3", "Sora", ""))
+        self.assertEqual(note_fonts({}, True), NoteFonts("Kantumruy Pro", "Kantumruy Pro", "Kantumruy Pro"))
+        self.assertEqual(note_fonts({"font": "Georgia"}, False),
+                         NoteFonts("Georgia", "Georgia", "", chosen=True))
+        self.assertEqual(note_fonts({"font": "Georgia", "khmer-font": "Moul"}, True),
+                         NoteFonts("Georgia", "Georgia", "Moul", split=True, chosen=True))
+        self.assertEqual(note_fonts({"khmer-font": "Moul"}, True), NoteFonts("Moul", "Moul", "Moul"))
+        nowhere = note_fonts({"font": "Nowhere"}, False, found=lambda name: False)
+        self.assertEqual(nowhere.text, "Source Sans 3")                      # can't be found: as if not set
+
+    def test_a_note_is_read_once(self):
+        note = read_note("---\ntitle: Exam\nheader: ទំព័រ {page}\n---\n# Hi", "file name")
+        self.assertEqual((note.title, note.khmer, note.blocks[0].text), ("Exam", True, "Hi"))   # Khmer header
 
 
 class InlineTest(unittest.TestCase):
@@ -108,7 +128,7 @@ class ExportTest(FolderTest):
         page = self.export("html", note).read_text()
         self.assertIn("--fonts: 'Source Code Pro', 'Moul', system-ui", page)
         self.assertIn("@font-face { font-family: 'Source Code Pro'; src: url(data:font/ttf;base64,", page)
-        links, css = note_fonts("Words", {}, self.folder, False)
+        links, css = font_css(read_note("Words", "note"), self.folder)
         self.assertEqual((links, css), ("", ""))                    # no fonts chosen: nothing
 
     def test_latex(self):

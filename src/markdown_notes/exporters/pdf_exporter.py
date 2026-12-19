@@ -19,19 +19,17 @@ from markdown_notes.markup.front_matter import (
     font_size,
     has_header,
     has_margins,
-    is_khmer_digits,
     logo_path,
     margin_look,
     margin_text,
     margin_values,
-    note_title,
-    split_front_matter,
     three_parts,
 )
 from markdown_notes.markup.html_renderer import block_html
 from markdown_notes.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_breaks
+from markdown_notes.markup.note import Note, note_fonts
 from markdown_notes.markup.numbering import list_marker
-from markdown_notes.markup.parser import Block, Span, parse, parse_inline
+from markdown_notes.markup.parser import Block, Span, parse_inline
 from markdown_notes.markup.table_layout import column_widths, grid_rows, grid_widths
 
 SIZE = 11.5                     # points
@@ -85,21 +83,25 @@ def load_fonts(pdf: FPDF, khmer: bool = False, settings: dict[str, str] | None =
 
 
 def with_note_fonts(pdf: FPDF, chosen: Fonts, khmer: bool, settings: dict[str, str]) -> Fonts:
-    """font: Georgia is the text's and the headings' font. khmer-font: Moul is the Khmer
-    letters' (in place of Kantumruy Pro). A font that can't be found changes nothing."""
+    """The note's fonts (note.note_fonts: font:, khmer-font:), as the PDF's families.
+    A font that can't be found, or that fpdf2 can't read, changes nothing."""
     if chosen is BUILT_IN:
         return chosen
-    text = note_font(pdf, settings.get("font", ""))
-    khmer_font = note_font(pdf, settings.get("khmer-font", "")) if khmer else None
-    if khmer:
-        letters = khmer_font or (chosen.text, chosen.heading)   # Kantumruy Pro, if no khmer-font:
-        if text:                                         # Latin in one font, Khmer in another
-            return dataclasses.replace(chosen, text=text[0], heading=text[1], khmer=letters[0],
-                                       khmer_heading=letters[1])
-        return dataclasses.replace(chosen, text=letters[0], heading=letters[1])
-    if text:
-        return dataclasses.replace(chosen, text=text[0], heading=text[1])
-    return chosen
+    fonts = note_fonts(settings, khmer, lambda name: note_font(pdf, name) is not None)
+    if not khmer and not fonts.chosen:
+        return chosen                                    # the app's own: Source Sans 3 and Sora
+
+    def families(name: str) -> tuple[str, str]:          # (for words, for headings)
+        if khmer and name == assets.KHMER:
+            return KHMER_FONTS.text, KHMER_FONTS.heading
+        return note_font(pdf, name) or (chosen.text, chosen.heading)
+
+    text, heading = families(fonts.text)
+    if not fonts.split:
+        return dataclasses.replace(chosen, text=text, heading=heading)
+    letters, letters_heading = families(fonts.khmer)     # Latin in one font, Khmer in another
+    return dataclasses.replace(chosen, text=text, heading=heading, khmer=letters,
+                               khmer_heading=letters_heading)
 
 
 def note_font(pdf: FPDF, name: str) -> tuple[str, str] | None:
@@ -165,17 +167,15 @@ class PdfExporter(Exporter):
     label = "PDF document"
     extension = ".pdf"
 
-    def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
+    def write(self, note: Note, notes_folder: Path, path: Path) -> None:
         """fpdf2 can draw simple HTML, so most of the note goes in as HTML. But it can't
         put a picture inside a line of text, or a box behind words, so some blocks are
         written here instead (drawn_here): word by word (FormulaWriter), or cell by cell
         (TableWriter)."""
-        settings, body = split_front_matter(text)
-        title = note_title(settings, title)
+        settings, title = note.settings, note.title
         pdf = NotesPDF(*layout(settings))
         pdf.notes_folder = notes_folder                    # (its fonts folder: note_font)
-        khmer = has_khmer(body) or has_khmer(" ".join(settings.values())) or is_khmer_digits(settings)
-        pdf.typefaces = load_fonts(pdf, khmer, settings)   # (a Khmer header, or page numbers, too)
+        pdf.typefaces = load_fonts(pdf, note.khmer, settings)   # (a Khmer header or page numbers too)
         pdf.set_title(title)
         if has_header(settings):                            # room for it above the text
             pdf.set_top_margin(TOP_WITH_HEADER)
@@ -183,7 +183,7 @@ class PdfExporter(Exporter):
         pdf.set_font(pdf.typefaces.text, size=SIZE)
         pdf.set_text_color(*TEXT_COLOR)
         html = HtmlWriter(pdf, notes_folder, self)
-        blocks = parse(text)                               # (parse reads formulas: left)
+        blocks = note.blocks
         for number, block in enumerate(blocks):
             if pdf.beside is not None and not flows_beside(block):
                 html.flush()

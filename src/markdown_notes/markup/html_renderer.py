@@ -146,7 +146,11 @@ def nested_html(blocks: list[Block]) -> str:
 
 def to_html(text: str) -> str:
     """The HTML for a whole note (just the body, not a full page)."""
-    return "\n".join(block_html(block) for block in parse(text))
+    return blocks_html(parse(text))
+
+
+def blocks_html(blocks: list[Block]) -> str:
+    return "\n".join(block_html(block) for block in blocks)
 
 
 if __name__ == "__main__":

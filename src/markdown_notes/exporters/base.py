@@ -4,6 +4,7 @@ from collections.abc import Callable
 from html import escape, unescape
 from pathlib import Path
 
+from markdown_notes.markup.note import Note, read_note
 from markdown_notes.markup.parser import is_web_address
 
 IMAGE_TAG = re.compile(r'<img alt="([^"]*)" src="([^"]+)" />')   # as html_renderer writes it
@@ -16,9 +17,15 @@ class Exporter(ABC):
     label = ""            # shown in the Save dialog, like "Web page"
     extension = ""        # like ".html"
 
-    @abstractmethod
     def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
-        """Turn the note's Markdown text into a file at path."""
+        """Turn the note's Markdown text into a file at path. The note is read once
+        here (its settings, its blocks ...), and write() writes it: a "template method",
+        the steps every exporter takes, with the last one each exporter's own."""
+        self.write(read_note(text, title), Path(notes_folder), Path(path))
+
+    @abstractmethod
+    def write(self, note: Note, notes_folder: Path, path: Path) -> None:
+        """Write the note into a file at path. Its pictures are next to notes_folder."""
 
     @staticmethod
     def fix_image_paths(html: str, notes_folder: str | Path,

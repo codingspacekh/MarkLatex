@@ -22,8 +22,8 @@ from functools import cache
 from pathlib import Path
 
 from markdown_notes.assets import FONTS
-from markdown_notes.markup.front_matter import FONT_SETTINGS
-from markdown_notes.markup.parser import parse, spans_of
+from markdown_notes.markup.front_matter import FONT_SETTINGS, split_front_matter
+from markdown_notes.markup.parser import Block, parse_body, spans_of
 
 APP_FONTS = FONTS
 
@@ -108,12 +108,15 @@ def find_font(name: str, notes_folder: str | Path | None = None) -> FontFiles | 
     return None
 
 
-def fonts_named(text: str, settings: dict[str, str]) -> list[str]:
+def fonts_named(settings: dict[str, str], blocks: list[Block]) -> list[str]:
     """The fonts a note asks for: font: and khmer-font:, and [words]{font="..."}."""
     names = [settings[name].strip() for name in FONT_SETTINGS if settings.get(name, "").strip()]
-    names += [span.target for span in spans_of(parse(text), "font")]   # (not ones in ``` code)
+    names += [span.target for span in spans_of(blocks, "font")]   # (not ones in ``` code)
     return list(dict.fromkeys(names))               # each once, in order
 
 
-def missing_fonts(text: str, settings: dict[str, str], notes_folder: str | Path | None) -> list[str]:
-    return [name for name in fonts_named(text, settings) if find_font(name, notes_folder) is None]
+def missing_fonts(text: str, notes_folder: str | Path | None) -> list[str]:
+    """The fonts a note asks for that can't be found."""
+    settings, body = split_front_matter(text)
+    return [name for name in fonts_named(settings, parse_body(settings, body))
+            if find_font(name, notes_folder) is None]

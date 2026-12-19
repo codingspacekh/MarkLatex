@@ -12,9 +12,12 @@ If it doesn't work, the preview just uses the system's own fonts.
 import ctypes
 import ctypes.util
 import sys
+from functools import lru_cache
 from pathlib import Path
+from tkinter import font as tkfont
 
 from markdown_notes.assets import FONT_FILES, FONTS, KHMER
+from markdown_notes.markup.font_finder import find_font
 
 FILES = list(FONT_FILES[KHMER].values())     # Kantumruy Pro: Tk has no font with Khmer letters
 PROCESS_ONLY = 1                     # macOS: kCTFontManagerScopeProcess
@@ -34,6 +37,26 @@ def add_app_fonts() -> bool:
         except (OSError, AttributeError, TypeError):
             _added = False
     return _added
+
+
+@lru_cache(maxsize=64)
+def tk_family(name: str, notes_folder: Path | None) -> str | None:
+    """Tk's name for the font called name ("Georgia", "Moul"), or None if it can't be
+    found. A font that isn't installed can be in the notes' fonts folder
+    (markup/font_finder.py): it is added for this app, like Kantumruy Pro."""
+    if not name:
+        return None
+    font = find_font(name, notes_folder)
+    if font is not None and FONTS in font.file("").parents:
+        add_app_fonts()                              # Kantumruy Pro ...
+    elif font is not None and notes_folder is not None:
+        for path in set(font.files.values()):
+            if Path(notes_folder) / "fonts" in path.parents:   # not installed: add it
+                add_font(path)
+    for family in (name, font.family if font else ""):
+        if family and tkfont.Font(family=family).actual("family").lower() == family.lower():
+            return family
+    return None
 
 
 def add_font(path: Path) -> bool:

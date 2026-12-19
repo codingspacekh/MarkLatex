@@ -2,7 +2,6 @@ import io
 import re
 import tkinter as tk
 import webbrowser
-from pathlib import Path
 from tkinter import font as tkfont
 
 import customtkinter as ctk
@@ -20,11 +19,10 @@ from markdown_notes.markup.alerts import (
     band_colors,
     pale_band_colors,
 )
-from markdown_notes.markup.font_finder import APP_FONTS, find_font
 from markdown_notes.markup.khmer import KHMER_RUN, has_khmer, word_breaks
 from markdown_notes.markup.rich_text import FONT, Run, Table
 from markdown_notes.markup.table_layout import lay_out
-from markdown_notes.views.fonts import add_app_fonts, add_font
+from markdown_notes.views.fonts import add_app_fonts, tk_family
 from markdown_notes.views.theme import MONO, PREVIEW
 
 EMPTY_MESSAGE = "The preview shows up here."
@@ -55,7 +53,6 @@ class Preview(ctk.CTkFrame):
                                              # is Kantumruy Pro, which has Khmer letters
         self.note_fonts = ("", "")           # the note's own font: and khmer-font:, if any
         self.notes_folder = None             # where its fonts folder may be
-        self.known = {}                      # a font's name -> its name for Tk, or None
         self.font_tags = {}                  # (family, font) -> a tag with that font
         self.runs = None                     # what is shown now
         self.width = 0                       # how wide the text was last time
@@ -92,24 +89,8 @@ class Preview(ctk.CTkFrame):
             self.make_tags()
 
     def usable(self, name):
-        """Tk's name for the font called name, or None if it can't be found. A font that
-        isn't installed can be in the notes' fonts folder: it is added for this app."""
-        if not name:
-            return None
-        if name not in self.known:
-            self.known[name] = None
-            font = find_font(name, self.notes_folder)
-            if font is not None and APP_FONTS in font.file("").parents:
-                add_app_fonts()                  # Kantumruy Pro, Source Sans 3 ...
-            elif font is not None and self.notes_folder is not None:
-                for path in set(font.files.values()):
-                    if Path(self.notes_folder) / "fonts" in path.parents:   # not installed
-                        add_font(path)
-            for family in (name, font.family if font else ""):
-                if family and tkfont.Font(family=family).actual("family").lower() == family.lower():
-                    self.known[name] = family
-                    break
-        return self.known[name]
+        """Tk's name for the font called name, or None if it can't be found (fonts.py)."""
+        return tk_family(name, self.notes_folder)
 
     def khmer_family(self):
         """The font for Khmer letters: khmer-font:, or Kantumruy Pro."""

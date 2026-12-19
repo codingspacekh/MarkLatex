@@ -337,7 +337,11 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
 def parse(text: str) -> list[Block]:
     """Split a note into blocks. The settings at its top (front_matter) are left out,
     but formulas: left puts every formula on its own line at the left (LaTeX's fleqn)."""
-    settings, body = split_front_matter(text)
+    return parse_body(*split_front_matter(text))
+
+
+def parse_body(settings: dict[str, str], body: str) -> list[Block]:
+    """The blocks of a note whose settings are split off already (note.read_note)."""
     blocks = parse_blocks(body)
     if formulas_left(settings):
         for block in every_block(blocks):
@@ -504,8 +508,3 @@ def spans_of(blocks: list[Block], kind: str) -> list[Span]:
     return [span for block in every_block(blocks) for words in block_words(block)
             for span in parse_inline(words) if span.kind == kind]
 
-
-def image_sources(text: str) -> list[str]:
-    """Where every picture in the text is, like ["images/cat.png"]. Pictures written
-    inside a ``` code block are just text, so they aren't included."""
-    return [span.target for span in spans_of(parse(text), "image")]
