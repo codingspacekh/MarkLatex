@@ -9,6 +9,7 @@ import dataclasses
 import re
 from dataclasses import dataclass, field
 
+from markdown_notes.markup import variation
 from markdown_notes.markup.alerts import BADGE_COLORS
 from markdown_notes.markup.front_matter import split_front_matter
 from markdown_notes.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
@@ -310,7 +311,12 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
                 nested.setdefault(len(items) - 1, []).extend(under)
         elif (match := pattern.match(lines[i])) and (pattern is BULLET
                                                      or style_and_number(match[1], style)[0] == style):
-            items.append(with_break(match[match.re.groups]))   # its words: the last group
+            words = match[match.re.groups]                  # its words: the last group
+            if pattern is NUMBERED and starts_list(words):  # VI. ក. Solve ...: a list on the item's
+                items.append("")                            # line. It is read as if "ក. Solve ..."
+                lines[i] = " " * match.start(match.re.groups) + words   # were on the next line,
+                continue                                    # under the item (lines is our own copy)
+            items.append(with_break(words))
             i += 1
         else:                                                # another kind of list: a new one
             break
@@ -359,7 +365,10 @@ def parse_blocks(text: str) -> list[Block]:
             while i < len(lines) and not lines[i].startswith(FENCE):
                 code.append(lines[i])
                 i += 1
-            blocks.append(Block("code", "\n".join(code), language=language))
+            if language == "variation":                   # a table of variations: drawn
+                blocks.append(Block("code", variation.to_plot("\n".join(code)), language="plot"))
+            else:
+                blocks.append(Block("code", "\n".join(code), language=language))
             i += 1                                         # skip the closing ```
         elif not line.strip():                             # blank lines only separate
             i += 1

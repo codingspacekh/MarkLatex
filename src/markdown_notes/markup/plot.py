@@ -185,11 +185,24 @@ def bracketed(text: str) -> tuple[list[str], str]:
     return groups, " ".join(rest)
 
 
+# A point in space, (x, y, z), is drawn the way a textbook draws it: y across, z up,
+# and x coming toward us, slanting down to the left at half its length ("cavalier").
+SLANT = (-0.5 * math.cos(math.radians(45)), -0.5 * math.sin(math.radians(45)))
+
+
+def flat(x: float, y: float, z: float) -> tuple[float, float]:
+    """Where the point (x, y, z) in space goes on the page."""
+    return y + x * SLANT[0], z + x * SLANT[1]
+
+
 def point(group: str) -> tuple[tuple[float, float], float]:
-    """ "x, y" or "x, y ± e" -> ((x, y), e)."""
+    """ "x, y" or "x, y ± e" -> ((x, y), e). A point in space, "x, y, z", goes where
+    it is drawn on the page (flat)."""
     parts = split_top(group)
+    if len(parts) == 3:
+        return flat(value(parts[0]), value(parts[1]), value(parts[2])), 0.0
     if len(parts) != 2:
-        raise PlotError(f"a point is (x, y), not ({group})")
+        raise PlotError(f"a point is (x, y), or (x, y, z) in space, not ({group})")
     y, _, error = parts[1].partition("±")
     return (value(parts[0]), value(y)), (value(error) if error.strip() else 0.0)
 
@@ -199,6 +212,7 @@ BETWEEN = re.compile(r"^between\s+y\s*=\s*(.+?)\s+and\s+y\s*=\s*(.+?)\s+for\s+x\
 NEW_LINE = re.compile(r"\s*\\\\\s*")                       # "two \\ lines": a new line, like LaTeX's
 QUOTED = re.compile(r'"([^"]*)"')
 AXIS = re.compile(r'(x|y)\s*(?:"([^"]*)")?')
+AXIS_3D = re.compile(r'(x|y|z)\s*(?:"([^"]*)")?')
 RANGE = re.compile(r"(x|y)\s+from\s+(.+?)\s+to\s+(.+)")      # axes: ..., x from -3 to 3
 PLACE = re.compile(r"(right|left)(?:\s+\d+(?:\.\d+)?\s*%)?")     # place: right 50%
 
@@ -286,6 +300,12 @@ def read_part(item: Item, part: str) -> None:
         if not (placed := PLACE.fullmatch(part)):
             raise PlotError(f"a drawing can be placed right or left of the words, not {part!r}")
         item.words.append(placed[1])
+        return
+    if item.kind == "axes 3d":                             # axes 3d: x "x", y "y", z "z", 4
+        if axis := AXIS_3D.fullmatch(part):
+            item.words.append(f"{axis[1]}={axis[2] if axis[2] is not None else axis[1]}")
+        else:
+            item.numbers.append(value(part))               # how long they are
         return
     if item.kind == "font":                                # font: 11 (points)
         item.numbers.append(value(part.removesuffix("pt")))
@@ -417,7 +437,7 @@ KINDS = {
     "legend": (0, 0), "panels": (0, 0), "panel": (0, 0),
     "label": (1, 999), "length": (2, 2), "right angle": (3, 3), "ticks": (2, 999),
     "arc": (1, 3), "sector": (1, 3), "squares": (2, 2), "place": (0, 0),
-    "ellipse": (1, 1), "width": (0, 0), "height": (0, 0), "font": (0, 0),
+    "ellipse": (1, 1), "width": (0, 0), "height": (0, 0), "font": (0, 0), "axes 3d": (0, 0),
 }
 
 
@@ -965,10 +985,26 @@ def panel_height(panel: Panel, width: float, panels: int) -> float:
     return min(max(width * (top - bottom) / max(right - left, 1e-9), width * 0.2), tallest)
 
 
+def axes_3d_ends(item: Item, items: list[Item]) -> list[Point]:
+    """Where the x, y and z axes of axes 3d: end on the page: as long as it says,
+    or a little past everything else in the drawing."""
+    if item.numbers:
+        length = item.numbers[0]
+    else:
+        left, right, bottom, top = bounds([other for other in items if other.kind != "axes 3d"])
+        length = max(1.0, 1.25 * max(abs(left), abs(right), abs(bottom), abs(top)))
+    return [flat(length * 1.6, 0, 0), flat(0, length, 0), flat(0, 0, length)]   # (x looks short)
+
+
 def bounds(items: list[Item]) -> tuple[float, float, float, float]:
     """The smallest box around everything (left, right, bottom, top)."""
     xs: list[float] = []
     ys: list[float] = []
+    for item in items:
+        if item.kind == "axes 3d":                          # O and the axes' ends
+            ends = axes_3d_ends(item, items)
+            xs += [0.0] + [x for x, _ in ends]
+            ys += [0.0] + [y for _, y in ends]
     if any(item.kind == "axes" for item in items):
         xs, ys = [0.0], [0.0]                              # a graph's axes start at 0
     for item in items:
@@ -1210,6 +1246,16 @@ class Painter:
                            ha="right", va="top", style="italic")
         self.axes.annotate(names.get("y", ""), (0, top), xytext=(4, 0), textcoords="offset points",
                            ha="left", va="top", style="italic")
+
+    def draw_axes_3d(self, item: Item) -> None:
+        """Axes in space: x toward us (slanting down to the left), y across, z up."""
+        style = {"color": self.colours.ink, "linewidth": 1.0}
+        names = {"x": "x", "y": "y", "z": "z"} | dict(word.split("=", 1) for word in item.words)
+        for (end, side), axis in zip(zip(axes_3d_ends(item, self.panel.items),
+                                         ("below left", "right", "above"), strict=True), "xyz", strict=True):
+            self.arrow((0, 0), end, style)
+            self.label(names[axis], end, side, self.colours.ink, style="italic")
+        self.label("O", (0, 0), "below right", self.colours.ink)
 
     def axis_numbers(self, item: Item) -> None:
         """A number at each step along both axes, with a little mark, and 0 once."""

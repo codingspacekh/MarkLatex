@@ -80,6 +80,7 @@ in brackets (x, y), then words that say how it looks:
 | `legend: right` `panels:` `panel: "title"` | the names of the curves; drawings side by side |
 | `width: 8` `height: 5` | the drawing's size, in cm |
 | `font: 11` | the size of the drawing's words and numbers, in points (9 if it doesn't say) |
+| `axes 3d: x, y, z` | axes in space, like a textbook's: y across, z up, x coming toward us (slanting down to the left). Points then have three numbers, `(2, 0, 1)`, and every shape works with them. `z "h"` names an axis, a number says how long they are |
 
 The words after the points: a colour (`orange`, `blue`, `green`, `red`, `grey`,
 `pale blue` ...), `dashed`, `dotted`, `thick`, `bold`, `italic`, `hatched` (thin
@@ -90,6 +91,27 @@ line: `text: (1, 2) "area \\ of the circle"`. A polygon can name
 its sides in order: `polygon: A B C, sides "3" "4" "5"`. In dark mode the colours
 change with the preview. Things are drawn in the order they are written, so a shape
 written after the grid lines covers them.
+
+### Tables of variations
+
+A ```` ```variation ```` block draws the table of variations of a function: the
+values of x, then sign rows, then rows where the function goes up and down, with a
+slanting arrow from each value to the next.
+
+    ```variation
+    x: 1, 2, +\infty
+    f'(x): ||, -, 0, +,
+    f(x): || +\infty, 2.4, +\infty
+    ```
+
+Each row is `name: values`, split by commas; the values are formulas. A sign row has a
+`+` or `-` between each two values of x, and if it wants, something at each of them:
+`0`, `||` (two bars: the function has no value there) or `|`, with empty places left
+empty (`||, -, 0, +,`). It can leave out the first and last place (`+, 0, -, 0, +`).
+A function's row has one value at each x; the signs above it say where it rises, so
+each value goes high or low by itself. A row can say its arrows instead:
+`f(x): 3, ↘, 1, ↗, 4`. At two bars, `-\infty || +\infty` is a value on each side.
+`width:`, `font:` and `place: right` work as in a drawing.
 
 ### Named points
 
@@ -227,6 +249,9 @@ Khmer `ក.` `ខ.` (letters) or `១.` `២.` (digits). A bracket works as well
 `a)` `b)`. A list can start anywhere, so the questions of an exam can have formulas
 between them: `III.` after a formula carries on from III. (A paragraph that starts
 "B. Russell wrote" stays a paragraph: a list of capital letters starts at `A.`)
+A question's parts can start on its own line: `VI. ក. Solve ...`, with `ខ. ...` moved
+in under it on the next line, lined up with `ក.`. A drawing with `place: right` in a
+list item goes beside the words after it there too.
 
 ## Quotes and tips boxes
 

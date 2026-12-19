@@ -7,7 +7,7 @@ from pathlib import Path
 
 from markdown_notes.exporters import EXPORTERS
 from markdown_notes.exporters.pdf_exporter import Piece, Words
-from markdown_notes.markup import plot
+from markdown_notes.markup import plot, variation
 from markdown_notes.markup.html_renderer import to_html
 from markdown_notes.markup.parser import LINE_BREAK, parse, parse_inline
 from markdown_notes.markup.rich_text import to_runs
@@ -103,6 +103,111 @@ class DrawingOptionsTest(unittest.TestCase):
         self.assertEqual(items[0].ranges, {"x": (-3.0, 3.0), "y": (-2.0, 2.0)})
         self.assertEqual(plot.bounds(items), (-3.0, 3.0, -2.0, 2.0))
         self.assertTrue(plot.read("axes: x from 1 to 1")[1])        # an empty range: a problem
+
+
+class ListOnTheLineTest(unittest.TestCase):
+    """VI. ក. ...: a question's parts start on its line."""
+
+    def test_read(self):
+        block, = parse("VI. ក. Find it\\\n       more words\n    ខ. Then this\nVII. Last")
+        self.assertEqual(block.items, ["", "Last"])
+        inner, = block.nested[0]
+        self.assertEqual((inner.style, inner.items), ("ក", [f"Find it{LINE_BREAK}\nmore words", "Then this"]))
+        self.assertEqual(parse("I. B. Russell wrote")[0].items, ["B. Russell wrote"])
+
+    def test_preview_keeps_one_line(self):
+        runs = to_runs("VI. ក. Find it\n    ខ. Then this")
+        text = "".join(run.text for run in runs)
+        self.assertTrue(text.startswith("VI.  ក.  Find it\n"))
+
+    @unittest.skipIf(pymupdf is None, "pymupdf isn't installed")
+    def test_pdf(self):
+        page = LineBreakTest.export(self, "VI. ក. Find it\n    ខ. Then this")
+        six, first, second = (page.search_for(words)[0] for words in ("VI.", "ក.", "ខ."))
+        self.assertAlmostEqual(six.y0, first.y0, delta=1)       # on one line
+        self.assertAlmostEqual(first.x0, second.x0, delta=1)    # the parts line up
+
+
+class VariationTest(unittest.TestCase):
+
+    TABLE = "x: 1, 2, +\\infty\nf'(x): ||, -, 0, +,\nf(x): || +\\infty, 2.4, +\\infty"
+
+    def test_a_plot(self):
+        block, = parse(f"```variation\n{self.TABLE}\n```")
+        self.assertEqual(block.language, "plot")
+        panels, problems = plot.read(block.text)
+        self.assertEqual(problems, [])
+        arrows = [item for item in panels[0].items if item.kind == "arrow"]
+        self.assertEqual(len(arrows), 2)
+        down, up = arrows
+        self.assertGreater(down.points[0][1], down.points[1][1])      # +∞ down to 2.4,
+        self.assertLess(up.points[0][1], up.points[1][1])             # then up to +∞
+        self.assertIsNotNone(plot.draw(block.text))
+
+    def test_levels(self):
+        self.assertEqual(variation.level("up", "down"), "high")
+        self.assertEqual(variation.level("down", "up"), "low")
+        self.assertEqual(variation.level("up", "up"), "middle")
+        self.assertEqual(variation.level("", "down"), "high")
+
+    def test_own_arrows_and_short_signs(self):
+        source = variation.to_plot("x: 0, 1, 2\nf(x): 3, ↘, 1, ↗, 4")
+        self.assertEqual(sum(line.startswith("arrow:") for line in source.split("\n")), 2)
+        signs = variation.to_plot("x: -\\infty, -1, 2, +\\infty\nf'(x): +, 0, -, 0, +")
+        self.assertEqual(signs.count('"$0$"'), 2)
+
+    def test_problem(self):
+        source = variation.to_plot("x: 1, 2\nf(x): 1, 2, 3, 4")
+        self.assertIn("caption:", source)
+        self.assertEqual(plot.read(source)[1], [])
+
+
+class SpaceTest(unittest.TestCase):
+
+    def test_a_point_in_space(self):
+        self.assertEqual(plot.point("0, 2, 3")[0], (2.0, 3.0))       # y across, z up
+        x, y = plot.point("1, 0, 0")[0]
+        self.assertLess(x, 0)                                       # x comes toward us: down left
+        self.assertLess(y, 0)
+
+    def test_axes(self):
+        painter = painted("axes 3d: x, y, z \"h\", 3\npoint: (1, 1, 1)")
+        names = {text.get_text() for text in painter.axes.texts}
+        self.assertTrue({"x", "y", "h", "O"} <= names)
+        self.assertIsNotNone(plot.draw("axes 3d: x, y, z\nline: (2, 0, 0) (0, 2, 0)"))
+
+
+def painted(source: str) -> "plot.Painter":
+    from matplotlib.figure import Figure
+    figure = Figure()
+    painter = plot.Painter(figure.subplots(), plot.read(source)[0][0], plot.Colours(False, "#ffffff"))
+    painter.paint()
+    return painter
+
+
+@unittest.skipIf(pymupdf is None, "pymupdf isn't installed")
+class PageTest(unittest.TestCase):
+
+    def test_a_drawing_beside_the_words_in_a_list_item(self):
+        note = ("1. Question\n\n   ```plot\n   place: right\n   axes: x, y\n"
+                "   curve: y = x for x from 0 to 3\n   ```\n\n   Words beside it")
+        page = LineBreakTest.export(self, note)
+        words, = page.search_for("Words beside")
+        picture = page.get_image_info()[0]["bbox"]
+        self.assertLess(words.x1, picture[0])                      # at its left,
+        self.assertLess(words.y0, picture[3])                      # not under it
+
+    def test_a_formula_under_an_item_starts_under_its_words(self):
+        page = LineBreakTest.export(self, "---\nformulas: left\n---\n1. Question\n\n   $$x^2 + 1$$")
+        question, = page.search_for("Question")
+        formula = page.get_image_info()[0]["bbox"]
+        self.assertAlmostEqual(formula[0], question.x0, delta=2)
+
+    def test_a_drawing_keeps_its_width_on_a_small_page(self):
+        note = "---\nfont-size: 9\n---\n```plot\nwidth: 10\naxes: x, y\ncurve: y = x for x from 0 to 3\n```"
+        page = LineBreakTest.export(self, note)
+        left, _, right, _ = page.get_image_info()[0]["bbox"]
+        self.assertAlmostEqual((right - left) / 72 * 2.54, 10 * 0.77, delta=1.2)   # about 10 cm wide
 
 
 if __name__ == "__main__":

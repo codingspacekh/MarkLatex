@@ -255,8 +255,9 @@ def row_of_pieces(latex: str, style: Style) -> Piece | None:
     return side_by_side(pieces)
 
 
-BOX_PAD = 0.3        # em between a box's line and what is inside it
+BOX_PAD = 0.2        # em between a box's line and what is inside it
 BOX_LINE = 0.05      # em: how thick its line is
+BOX_STRUT = (0.75, 0.25)   # what is inside is at least this tall: boxes on one line match
 
 
 def box_piece(latex: str, style: Style) -> Piece | None:
@@ -266,8 +267,8 @@ def box_piece(latex: str, style: Style) -> Piece | None:
     if inside is None:
         return None
     pad, line = style.px(BOX_PAD), style.px(BOX_LINE)
-    ascent = max(inside.ascent, style.px(STRUT[0])) + pad + line
-    descent = max(inside.descent, style.px(STRUT[1])) + pad + line
+    ascent = max(inside.ascent, style.px(BOX_STRUT[0])) + pad + line
+    descent = max(inside.descent, style.px(BOX_STRUT[1])) + pad + line
     width = inside.image.width + 2 * (pad + line)
     canvas = Image.new("RGBA", (width, ascent + descent), (0, 0, 0, 0))
     canvas.alpha_composite(inside.image, (pad + line, ascent - inside.ascent))

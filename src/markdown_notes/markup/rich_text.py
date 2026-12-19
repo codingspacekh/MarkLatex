@@ -209,9 +209,11 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             for number, item in enumerate(block.items, start=1):
                 marker = "•  " if block.kind == "list" else f"{list_marker(block, number)}  "
                 runs.append(Run(marker, ("li", "marker")))
-                runs += inline_runs(item, "li")
-                runs.append(Run("\n", ("li",)))
-                runs += [deeper(run) for run in block_runs(block.nested.get(number - 1, []))]
+                inner = block.nested.get(number - 1, [])
+                if item or not inner or inner[0].kind not in ("list", "numbered"):
+                    runs += inline_runs(item, "li")
+                    runs.append(Run("\n", ("li",)))
+                runs += [deeper(run) for run in block_runs(inner)]     # (VI. ក. ...: on its line)
         elif block.kind == "quote":
             runs += quote_runs(block)
         elif block.kind == "frame":                      # ::: frame: like a box with no title,

@@ -206,6 +206,13 @@ def flows_beside(block: Block) -> bool:
     return block.kind in ("paragraph", "list", "numbered") and not block.nested
 
 
+def sized(source: str, pdf: FPDF) -> float:
+    """A drawing that says its width: (cm) is that wide on paper, even when font-size: 9
+    shrinks the page (NotesPDF.shrink): so it is drawn bigger by this much first."""
+    scale = pdf.scale if isinstance(pdf, NotesPDF) else 1.0
+    return scale if re.search(r"^\s*width\s*:", source, re.MULTILINE | re.IGNORECASE) else 1.0
+
+
 HERE = ("math", "table", "quote", "frame", "rule", "code", "pagebreak")   # always drawn_here
 
 
@@ -243,6 +250,7 @@ def has_formulas(block: Block) -> bool:
 
 # Heading sizes (points) and the space above them (mm).
 LEFT_FORMULA = 8.0                                         # mm in from the left: formulas: left
+FORMULA_GAP = 0.2                                          # lines of space above and below a formula
 FRAME_PAD = 4.0                                            # mm between a ::: frame and its words
 SMALL = 0.85                                               # ::: small words: this much smaller
 HEADINGS = {1: (22, 4.0), 2: (16, 6.5), 3: (13, 5.0), 4: (11.5, 4.5), 5: (11, 4.0), 6: (10, 4.0)}
@@ -257,6 +265,8 @@ class FormulaWriter:
         self.size: float = SIZE                           # points
         self.line: float = LINE                           # mm
         self.indent: float = 0                            # mm: more inside a quote
+        self.in_item = 0                                  # > 0 under a list item
+        self.lead: tuple[str, float] | None = None        # VI. ក.: the "VI. " (and its width) before ក.
         self.italic = False                               # True inside a quote
         self.color: tuple[int, int, int] = TEXT_COLOR     # the words' colour
 
@@ -343,14 +353,28 @@ class FormulaWriter:
             def marker(n: int) -> str:
                 return f"{list_marker(block, n)} " if numbered else f"{BULLET} "
             for number, item in enumerate(block.items, start=1):
-                self.lines([item], indent=self.indent + 6, italic=self.italic, start=number, marker=marker)
                 measure = Words(pdf, self.size, gap=0)     # how wide its marker is: "III. "
                 room = measure.width(measure.pieces(marker(number))) + pdf.get_string_width(" ")
-                for inner in block.nested.get(number - 1, []):   # under the item: a list's markers,
+                inner_blocks = block.nested.get(number - 1, [])
+                if self.lead:                              # VI. ក. ...: this list is on the line
+                    lead, back = self.lead                 # of the item it is in, after its number
+                    self.lead = None
+                    self.lines([item], indent=self.indent + 6 - back, italic=self.italic, start=number,
+                               marker=lambda n, lead=lead: lead + marker(n))
+                elif not item and inner_blocks and inner_blocks[0].kind in ("list", "numbered"):
+                    self.lead = (marker(number), room)    # its first line is its list's first item
+                else:
+                    self.lines([item], indent=self.indent + 6, italic=self.italic, start=number,
+                               marker=marker)
+                for at, inner in enumerate(inner_blocks):  # under the item: a list's markers,
                     step = room if inner.kind in ("list", "numbered") else 6 + room   # and words,
                     self.indent += step                    # go under the item's words, not
-                    self.write(inner)                      # under its number
+                    self.in_item += 1                      # under its number
+                    self.inner(inner, inner_blocks[at + 1:at + 3])
+                    self.in_item -= 1
                     self.indent -= step
+                if isinstance(pdf, NotesPDF):
+                    pdf.past_beside()
         pdf.ln(LINE * 0.5)                                 # a gap after the block
 
     def band(self, block: Block) -> None:
@@ -381,7 +405,7 @@ class FormulaWriter:
         drawn = plot.draw(source, dpi=DPI)
         if drawn is None:
             return False
-        width = min(drawn.width * MM / DPI, pdf.epw - self.indent)
+        width = min(drawn.width * MM / DPI / sized(source, pdf), pdf.epw - self.indent)
         height = width * drawn.height / drawn.width
         pdf.ln(LINE * 0.3)
         if pdf.get_y() + height + keep > pdf.page_break_trigger and not at_page_top(pdf):
@@ -392,6 +416,19 @@ class FormulaWriter:
         pdf.ln(LINE * 0.3)
         return True
 
+    def inner(self, block: Block, following: list[Block]) -> None:
+        """A block under a list item. A drawing with place: right goes beside the words
+        after it there too, as at the top level (PdfExporter.export)."""
+        pdf = self.pdf
+        if isinstance(pdf, NotesPDF) and pdf.beside is not None and not flows_beside(block):
+            pdf.end_beside()
+        if side := beside_side(block, pdf):
+            self.beside(block, side)
+        else:
+            self.write(block, *following)
+        if isinstance(pdf, NotesPDF):
+            pdf.past_beside()
+
     def beside(self, block: Block, side: str) -> None:
         """A ```plot block with place: right: the drawing at that side, at most 40% of
         the width (or place: right 50%), and the words after it go beside it (NotesPDF.make_room)."""
@@ -401,12 +438,12 @@ class FormulaWriter:
         if drawn is None or not isinstance(pdf, NotesPDF):
             self.write(block)
             return
-        width = min(drawn.width * MM / DPI, room)
+        width = min(drawn.width * MM / DPI / sized(block.text, pdf), room)
         height = width * drawn.height / drawn.width
         if pdf.get_y() + height > pdf.page_break_trigger and not at_page_top(pdf):
             next_area(pdf)
         top = pdf.get_y() + LINE * 0.2
-        left = pdf.l_margin + pdf.epw - width if side == "right" else pdf.l_margin
+        left = pdf.l_margin + pdf.epw - width if side == "right" else pdf.l_margin + self.indent
         pdf.image(io.BytesIO(drawn.data), x=left, y=top, w=width, h=height)
         pdf.make_room(side, width, top + height + LINE * 0.5)
 
@@ -613,7 +650,7 @@ class FormulaWriter:
         pdf = self.pdf
         drawn = formula.draw(latex, SIZE * fonts(pdf).math_scale * 1.12, "#%02x%02x%02x" % TEXT_COLOR,
                              dpi=DPI, display=True)
-        pdf.ln(LINE * 0.3)
+        pdf.ln(LINE * FORMULA_GAP)
         top = pdf.get_y()
         if drawn is None:                                  # can't be drawn: show the LaTeX
             pdf.set_font(fonts(pdf).code, size=SIZE)
@@ -628,7 +665,8 @@ class FormulaWriter:
                 next_area(pdf)
                 top = pdf.get_y()
             space = pdf.epw - self.indent - width
-            x = pdf.l_margin + self.indent + (min(LEFT_FORMULA, max(0, space)) if left else max(0, space) / 2)
+            inset = 0 if self.in_item else LEFT_FORMULA    # under a list item: under its words
+            x = pdf.l_margin + self.indent + (min(inset, max(0, space)) if left else max(0, space) / 2)
             pdf.image(io.BytesIO(drawn.png), x=x, y=top, w=width, h=height)
             pdf.set_y(top + height)
         if number:
@@ -637,7 +675,7 @@ class FormulaWriter:
             pdf.set_xy(pdf.l_margin, top + height / 2 - LINE / 2)          # level with its middle
             pdf.cell(pdf.epw, LINE, f"({number})", align="R")
             pdf.set_xy(pdf.l_margin, below)
-        pdf.ln(LINE * 0.3)
+        pdf.ln(LINE * FORMULA_GAP)
 
 
 class NotesPDF(FPDF):

@@ -384,7 +384,7 @@ CACHE: dict[str, Path | None] = {"folder": None}
 
 
 CACHE_LIMIT = 5000                          # pictures; a few hundred bytes each
-INK_VERSION = 3                             # one more when formulas are drawn differently
+INK_VERSION = 4                             # one more when formulas are drawn differently
 
 
 def use_cache_folder(folder: Path | None) -> None:
