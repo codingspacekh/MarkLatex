@@ -18,9 +18,13 @@ class FormulaTest(unittest.TestCase):
     def test_latex_mathtext_does_not_know(self):
         self.assertEqual(mathtext_latex(r"a \le b \ge c", display=False), r"a \leq b \geq c")
         self.assertIsNotNone(draw(r"a \le b", 15, "#000000"))
-        self.assertIsNone(draw(r"\begin{matrix} a \end{matrix}", 15, "#000000"))
+        self.assertIsNone(draw(r"\begin{tabular}{c} a \end{tabular}", 15, "#000000"))
         self.assertIsNone(draw(r"\frac{a}{", 15, "#000000"))   # broken LaTeX
         self.assertIsNone(draw("   ", 15, "#000000"))
+
+    def test_a_formula_over_lines(self):
+        self.assertEqual(mathtext_latex("a\n  + b", display=False), "a + b")
+        self.assertIsNotNone(draw("a\n+ b", 15, "#000000"))
 
     def test_words_in_a_formula(self):                    # mathtext only knows the \math... kind
         self.assertEqual(mathtext_latex(r"\textbf{To boldly go}", display=False), r"\mathbf{To\ boldly\ go}")

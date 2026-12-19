@@ -4,8 +4,9 @@ The preview shows these pictures, and the PDF puts them on its pages. (The web p
 doesn't need them: KaTeX draws the formulas in the browser.)
 
 mathtext knows most everyday LaTeX: fractions, roots, powers, sums, integrals,
-Greek letters ... but not all of it (no matrices, for example). A formula it can't
-draw gives None, and the caller shows the LaTeX as text instead.
+Greek letters ... but not all of it. It has no rows and columns, so matrices and
+systems of equations go to formula_grid.py, which lays those out itself. A formula
+that can't be drawn gives None, and the caller shows the LaTeX as text instead.
 
 matplotlib is big and takes a moment to load, so it is loaded the first time a
 formula is drawn, not when the app starts.
@@ -52,6 +53,7 @@ def mathtext_latex(latex: str, display: bool) -> str:
         return ALIASES.get(command, command)
     def words(match: re.Match[str]) -> str:
         return "\\" + TEXT_STYLES[match[1]] + "{" + match[2].replace(" ", "\\ ") + "}"
+    latex = re.sub(r"\s*\n\s*", " ", latex)     # a new line is a space, like in LaTeX; mathtext fails on it
     return COMMAND.sub(swap, TEXT_COMMAND.sub(words, latex)).strip()
 
 
@@ -59,6 +61,9 @@ def mathtext_latex(latex: str, display: bool) -> str:
 def draw(latex: str, size: float, color: str, dpi: int = 72, display: bool = False) -> Formula | None:
     """The formula as a PNG picture. size is in points; at dpi=72 a point is a pixel,
     so size 15 matches a 15 pixel font. None if it can't be drawn."""
+    if r"\begin{" in latex:                 # a matrix, a system of equations ...
+        from markdown_notes.markup import formula_grid
+        return formula_grid.draw(latex, size, color, dpi, display, draw)
     latex = mathtext_latex(latex, display)
     if not latex:
         return None

@@ -57,16 +57,28 @@ its own. A formula in `\begin{equation} ... \end{equation}` gets a number at the
 side, (1), (2), ... like in LaTeX. `\begin{equation*}` or `\nonumber` gives it none, and
 `\tag{A}` gives it its own. Words in a formula can be `\textbf{bold}` or `\textit{italic}`.
 
+Rows and columns work too: matrices (`matrix`, `pmatrix`, `bmatrix`, `Bmatrix`,
+`vmatrix` for a determinant, `Vmatrix`), systems of equations (`cases`), lines lined
+up on their = signs (`aligned`) and `array`. Cells are split with `&`, rows with `\\`:
+
+    $$
+    \begin{cases}
+    x + y = 3 \\
+    x - y = 1
+    \end{cases}
+    $$
+
+The preview and the PDF draw formulas with matplotlib. It knows most everyday LaTeX
+(fractions, roots, powers, sums, integrals, limits, Greek letters) but has no rows and
+columns, so the app lays those out itself (markup/formula_grid.py). A formula that
+can't be drawn shows as its LaTeX, in red in the preview. In the PDF,
+a formula inside a table also shows as its LaTeX. The web page draws every formula
+with KaTeX, loaded from the internet when the page opens.
+
 ## Comments
 
 `<!-- like this -->` is a note to yourself: it shows in the editor (in grey), but not in
 the preview or an export. Inside code it is just code, so it shows.
-
-The preview and the PDF draw formulas with matplotlib. It knows most everyday LaTeX
-(fractions, roots, powers, sums, integrals, Greek letters) but not all of it: a formula
-it can't draw, like a matrix, shows as its LaTeX, in red in the preview. In the PDF,
-a formula inside a table also shows as its LaTeX. The web page draws every formula
-with KaTeX, loaded from the internet when the page opens.
 
 ## Test
 

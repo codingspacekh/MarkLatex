@@ -73,7 +73,7 @@ class ExporterTest(unittest.TestCase):
         path = self.folder / "maths.pdf"
         note = ("# Area $\\pi r^2$\n\nThe area is $A = \\pi r^2$, and **so**.\n\n"
                 "$$\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n$$\n\n"
-                "- a list $x_1$\n\n> a quote $y$\n\n$\\begin{matrix} a \\end{matrix}$ can't be drawn\n\n"
+                "- a list $x_1$\n\n> a quote $y$\n\n$\\begin{tabular}{c} a \\end{tabular}$ can't be drawn\n\n"
                 "| x | $x^2$ |\n|---|---|\n| 2 | 4 |")
         EXPORTERS["pdf"].export("Maths", note, self.folder, path)
         self.assertEqual(path.read_bytes()[:5], b"%PDF-")
@@ -82,9 +82,17 @@ class ExporterTest(unittest.TestCase):
     def test_pdf_with_numbered_equations(self):
         path = self.folder / "numbered.pdf"
         note = ("\\begin{equation}\nE = mc^2\n\\end{equation}\n\n"
-                "\\begin{equation} \\begin{matrix} a \\end{matrix} \\end{equation}")   # can't be drawn
+                "\\begin{equation} \\begin{tabular}{c} a \\end{tabular} \\end{equation}")   # can't be drawn
         EXPORTERS["pdf"].export("Numbered", note, self.folder, path)
         self.assertEqual(path.read_bytes()[:5], b"%PDF-")
+
+    def test_pdf_with_a_matrix(self):
+        path = self.folder / "matrix.pdf"
+        note = "The matrix $\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}$, and\n\n" \
+               "$$\n\\begin{cases}\nx + y = 3 \\\\\nx - y = 1\n\\end{cases}\n$$"
+        EXPORTERS["pdf"].export("Matrix", note, self.folder, path)
+        self.assertIn(b"/Subtype /Image", path.read_bytes())    # pictures ...
+        self.assertNotIn(b"/Courier", path.read_bytes())        # ... not LaTeX written out
 
     def test_which_blocks_have_formulas(self):
         [heading, paragraph, plain, table] = parse("# $x$\n\nThe $y$\n\nno maths\n\n| $z$ |\n|---|")

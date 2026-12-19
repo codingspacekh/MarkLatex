@@ -1,0 +1,342 @@
+"""Formulas laid out in rows and columns: matrices, systems of equations, aligned lines.
+
+    \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}       a matrix in ( )
+    \\begin{cases} x + y = 3 \\\\ x - y = 1 \\end{cases}   a system, with a { on the left
+
+mathtext (formula.py) can't draw these: it has no rows and columns. So this module
+cuts the formula up (& between cells, \\\\ between rows), lets mathtext draw each
+cell, puts the cells in a grid, and draws the brackets around it itself.
+
+A formula is a row of pieces, side by side on the same baseline:
+
+    A =  ( 1 2 )   + B
+         ( 3 4 )
+    text  grid     text
+"""
+import io
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from PIL import Image, ImageDraw
+
+from markdown_notes.markup.formula import Formula, png_size
+
+BEGIN = re.compile(r"\\begin\{([a-zA-Z*]+)\}")
+TOKEN = re.compile(r"\\begin\{[a-zA-Z*]+\}|\\end\{[a-zA-Z*]+\}|\\\\(?:\[[^\]]*\])?|\\.|[{}&]")
+
+# The left and right bracket of each kind of grid.
+BRACKETS = {"matrix": ("", ""), "pmatrix": ("(", ")"), "bmatrix": ("[", "]"),
+            "Bmatrix": ("{", "}"), "vmatrix": ("|", "|"), "Vmatrix": ("||", "||"),
+            "cases": ("{", ""), "aligned": ("", ""), "array": ("", "")}
+
+# Sizes in em: 1 em is the font size.
+AXIS = 0.25          # the middle of a grid sits this far above the baseline, like a fraction bar
+STRUT = (0.85, 0.35)  # every row is at least this tall above and below its baseline
+ROW_GAP = {"aligned": 0.25, "cases": 0.15}      # more room between rows; others: 0.1
+COLUMN_GAP = 1.0
+BRACKET_GAP = 0.2    # between a bracket and the cells
+
+
+@dataclass
+class Piece:
+    """A picture and where its baseline is: ascent pixels above it, descent below."""
+    image: Image.Image
+    ascent: int
+    descent: int
+
+
+DrawPlain = Callable[[str, float, str, int, bool], Formula | None]
+
+
+def has_grid(latex: str) -> bool:
+    return bool(BEGIN.search(latex))
+
+
+def draw(latex: str, size: float, color: str, dpi: int, display: bool,
+         draw_plain: DrawPlain) -> Formula | None:
+    """Like formula.draw, for a formula with a grid in it. draw_plain draws the
+    pieces that have none. None if any part can't be drawn."""
+    em = size * dpi / 72                                     # 1 em in pixels
+    piece = row_of_pieces(latex, Style(size, color, dpi, display, em, draw_plain))
+    if piece is None:
+        return None
+    picture = io.BytesIO()
+    piece.image.save(picture, format="PNG", dpi=(dpi, dpi))
+    png = picture.getvalue()
+    width, height = png_size(png)
+    return Formula(png, width, height, piece.descent)
+
+
+@dataclass
+class Style:
+    size: float
+    color: str
+    dpi: int
+    display: bool
+    em: float
+    draw_plain: DrawPlain
+
+    def px(self, ems: float) -> int:
+        return max(1, round(ems * self.em))
+
+
+# ---------- cutting the LaTeX up ----------
+def split_top(latex: str) -> list[tuple[str, str]]:
+    """The formula as ("text", latex) and ("grid", "\\begin{..}..\\end{..}") parts.
+    A grid inside a grid stays inside: its cell draws it."""
+    parts, depth, start, opened = [], 0, 0, 0
+    for match in TOKEN.finditer(latex):
+        token = match[0]
+        if token.startswith(r"\begin"):
+            if depth == 0:
+                parts.append(("text", latex[start:match.start()]))
+                opened = match.start()
+            depth += 1
+        elif token.startswith(r"\end") and depth:
+            depth -= 1
+            if depth == 0:
+                parts.append(("grid", latex[opened:match.end()]))
+                start = match.end()
+    if depth:
+        return []                                           # never closed: can't be drawn
+    parts.append(("text", latex[start:]))
+    return [(kind, text) for kind, text in parts if text.strip()]
+
+
+def split_cells(body: str) -> list[list[str]]:
+    """The rows of a grid's inside, cut at \\\\, and each row's cells, cut at &.
+    Only at the top: not inside { } or a grid within this one."""
+    rows: list[list[str]] = [[]]
+    depth, start = 0, 0
+    for match in TOKEN.finditer(body):
+        token = match[0]
+        if token in ("{",) or token.startswith(r"\begin"):
+            depth += 1
+        elif token in ("}",) or token.startswith(r"\end"):
+            depth -= 1
+        elif depth == 0 and token == "&":
+            rows[-1].append(body[start:match.start()].strip())
+            start = match.end()
+        elif depth == 0 and token.startswith("\\\\"):
+            rows[-1].append(body[start:match.start()].strip())
+            rows.append([])
+            start = match.end()
+    rows[-1].append(body[start:].strip())
+    if rows[-1] == [""] and len(rows) > 1:                  # a \\ after the last row
+        rows.pop()
+    return rows
+
+
+def grid_parts(grid: str) -> tuple[str, str, str] | None:
+    """(the kind of grid, array's column letters, the inside) or None if unknown."""
+    match = BEGIN.match(grid)
+    if not match or match[1] not in BRACKETS:
+        return None
+    kind, body = match[1], grid[match.end():-len(rf"\end{{{match[1]}}}")]
+    columns = ""
+    if kind == "array":                                     # \begin{array}{rcl}: one letter a column
+        found = re.match(r"\s*\{([lcr|\s]*)\}", body)
+        if not found:
+            return None
+        columns, body = found[1].replace("|", "").replace(" ", ""), body[found.end():]
+    return kind, columns, body
+
+
+# ---------- drawing ----------
+def row_of_pieces(latex: str, style: Style) -> Piece | None:
+    parts = split_top(latex)
+    if not parts:
+        return None
+    pieces = []
+    for number, (kind, text) in enumerate(parts):
+        if kind == "grid":
+            piece = grid_piece(text, style)
+        else:
+            # {} keeps the space around an = or + that ends or starts a piece:
+            # "A =" alone would lose the space after the =.
+            before = "{}" if number > 0 else ""
+            after = "{}" if number < len(parts) - 1 else ""
+            piece = plain_piece(before + text.strip() + after, style, style.display)
+        if piece is None:
+            return None
+        pieces.append(piece)
+    return side_by_side(pieces)
+
+
+def plain_piece(latex: str, style: Style, display: bool) -> Piece | None:
+    if not latex.strip("{} "):                              # an empty cell
+        return Piece(Image.new("RGBA", (0, 0)), 0, 0)
+    if has_grid(latex):                                     # a grid inside a cell
+        return row_of_pieces(latex, Style(style.size, style.color, style.dpi, display,
+                                          style.em, style.draw_plain))
+    drawn = style.draw_plain(latex, style.size, style.color, style.dpi, display)
+    if drawn is None:
+        return blank_space(latex, style, display)
+    image = Image.open(io.BytesIO(drawn.png)).convert("RGBA")
+    return Piece(image, drawn.height - drawn.depth, drawn.depth)
+
+
+def blank_space(latex: str, style: Style, display: bool) -> Piece | None:
+    """mathtext can't draw a piece that is only space, like the \\quad between two
+    matrices. So: how much wider is "I" space "I" than "II"? None if it isn't space."""
+    def width(text: str) -> int | None:
+        drawn = style.draw_plain(text, style.size, style.color, style.dpi, display)
+        return None if drawn is None else drawn.width
+    spaced, close = width("I" + latex.strip() + "I"), width("II")
+    if spaced is None or close is None:
+        return None
+    return Piece(Image.new("RGBA", (max(spaced - close, 0), 0)), 0, 0)
+
+
+def side_by_side(pieces: list[Piece]) -> Piece:
+    ascent = max(piece.ascent for piece in pieces)
+    descent = max(piece.descent for piece in pieces)
+    width = sum(piece.image.width for piece in pieces)
+    canvas = Image.new("RGBA", (max(width, 1), max(ascent + descent, 1)), (0, 0, 0, 0))
+    x = 0
+    for piece in pieces:
+        canvas.alpha_composite(piece.image, (x, ascent - piece.ascent))
+        x += piece.image.width
+    return Piece(canvas, ascent, descent)
+
+
+def column_align(kind: str, columns: str, count: int) -> list[str]:
+    """How each column lines up: "l", "c" or "r"."""
+    if kind == "array":
+        return [columns[i] if i < len(columns) else "c" for i in range(count)]
+    if kind == "aligned":                       # right of the &, then left: x &= 1 lines up the =
+        return ["r" if i % 2 == 0 else "l" for i in range(count)]
+    if kind == "cases":
+        return ["l"] * count
+    return ["c"] * count
+
+
+def grid_piece(grid: str, style: Style) -> Piece | None:
+    found = grid_parts(grid)
+    if found is None:
+        return None
+    kind, columns, body = found
+    rows = split_cells(body)
+    count = max(len(row) for row in rows)
+    align = column_align(kind, columns, count)
+    display = kind == "aligned"                 # aligned is full size, like $$; the rest smaller
+    cells = []
+    for row in rows:
+        drawn_row = []
+        for i in range(count):
+            text = row[i] if i < len(row) else ""
+            if kind == "aligned" and i % 2 == 1:
+                text = "{}" + text              # "{}= 5": keep the space before the =
+            piece = plain_piece(text, style, display)
+            if piece is None:
+                return None
+            drawn_row.append(piece)
+        cells.append(drawn_row)
+
+    # How wide each column is, how tall each row is.
+    widths = [max(row[i].image.width for row in cells) for i in range(count)]
+    strut_up, strut_down = style.px(STRUT[0]), style.px(STRUT[1])
+    ascents = [max([strut_up] + [cell.ascent for cell in row]) for row in cells]
+    descents = [max([strut_down] + [cell.descent for cell in row]) for row in cells]
+    row_gap = style.px(ROW_GAP.get(kind, 0.1))
+    gaps = [0] + [column_gap(kind, i, style) for i in range(1, count)]
+    width = sum(widths) + sum(gaps)
+    height = sum(ascents) + sum(descents) + row_gap * (len(rows) - 1)
+
+    table = Image.new("RGBA", (max(width, 1), max(height, 1)), (0, 0, 0, 0))
+    y = 0
+    for r, drawn_row in enumerate(cells):
+        baseline = y + ascents[r]
+        x = 0
+        for i, cell in enumerate(drawn_row):
+            x += gaps[i]
+            room = widths[i] - cell.image.width
+            left = {"l": 0, "c": room // 2, "r": room}[align[i]]
+            if cell.image.width:
+                table.alpha_composite(cell.image, (x + left, baseline - cell.ascent))
+            x += widths[i]
+        y = baseline + descents[r] + row_gap
+
+    return with_brackets(table, BRACKETS[kind], style)
+
+
+def column_gap(kind: str, i: int, style: Style) -> int:
+    if kind == "aligned":                       # no gap at the &; 2 em between pairs
+        return 0 if i % 2 == 1 else style.px(2.0)
+    return style.px(COLUMN_GAP)
+
+
+def with_brackets(table: Image.Image, brackets: tuple[str, str], style: Style) -> Piece:
+    """The grid between its brackets, its middle on the formula's axis."""
+    left, right = brackets
+    tall = table.height + style.px(0.2)
+    parts = []
+    if left:
+        parts.append(bracket(left, tall, style, mirror=False))
+    parts.append(table)
+    if right:
+        parts.append(bracket(right, tall, style, mirror=True))
+    gap = style.px(BRACKET_GAP)
+    space = style.px(0.08)                      # a little room on the outside too
+    width = sum(part.width for part in parts) + gap * (len(parts) - 1) + 2 * space
+    height = max(part.height for part in parts)
+    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    x = space
+    for part in parts:
+        canvas.alpha_composite(part, (x, (height - part.height) // 2))
+        x += part.width + gap
+    middle = height / 2
+    axis = AXIS * style.em
+    ascent = round(middle + axis)               # the grid's middle sits on the axis
+    return Piece(canvas, ascent, height - ascent)
+
+
+def bracket(shape: str, height: int, style: Style, mirror: bool) -> Image.Image:
+    """A bracket as tall as the grid. Drawn 4 times bigger, then shrunk: smooth edges."""
+    shape = {")": "(", "]": "[", "}": "{"}.get(shape, shape)     # the right one: mirrored
+    big = 4
+    em, h = style.em * big, height * big
+    stroke = max(big, round(0.065 * em))
+    widths = {"(": 0.42, "[": 0.32, "{": 0.5, "|": 0.12, "||": 0.32}
+    w = max(stroke * 2, round(widths[shape] * em))
+    mask = Image.new("L", (w, h), 0)
+    pen = ImageDraw.Draw(mask)
+    if shape == "(":
+        # Two curves, the outside one bulging further: thick in the middle, thin at the ends.
+        outer = curve((0.95 * w, 0), (-0.75 * w, h / 2), (0.95 * w, h))
+        inner = curve((0.95 * w, 0), (-0.75 * w + 2.2 * stroke, h / 2), (0.95 * w, h))
+        pen.polygon(outer + inner[::-1], fill=255)
+    elif shape == "[":
+        x = stroke / 2 + 1
+        pen.line([(w, stroke / 2), (x, stroke / 2), (x, h - stroke / 2), (w, h - stroke / 2)],
+                 fill=255, width=stroke, joint="curve")
+    elif shape == "|":
+        pen.line([(w / 2, 0), (w / 2, h)], fill=255, width=stroke)
+    elif shape == "||":
+        for x in (stroke, w - stroke):
+            pen.line([(x, 0), (x, h)], fill=255, width=stroke)
+    elif shape == "{":
+        middle, bend, x = h / 2, min(0.3 * em, h / 6), w / 2
+        top = (curve((w, stroke / 2), (x, stroke / 2), (x, bend))
+               + [(x, middle - bend)]
+               + curve((x, middle - bend), (x, middle), (stroke, middle)))
+        bottom = [(px, h - py) for px, py in top[::-1]]
+        pen.line(top + bottom, fill=255, width=stroke, joint="curve")
+    mask = mask.resize((max(1, round(w / big)), height), Image.Resampling.LANCZOS)
+    if mirror:
+        mask = mask.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    ink = Image.new("RGBA", mask.size, style.color)
+    ink.putalpha(mask)
+    return ink
+
+
+def curve(start: tuple[float, float], pull: tuple[float, float], end: tuple[float, float],
+          steps: int = 24) -> list[tuple[float, float]]:
+    """Points along a curve from start to end, bent towards pull (a Bézier curve)."""
+    points = []
+    for step in range(steps + 1):
+        t = step / steps
+        a, b, c = (1 - t) ** 2, 2 * (1 - t) * t, t * t
+        points.append((a * start[0] + b * pull[0] + c * end[0], a * start[1] + b * pull[1] + c * end[1]))
+    return points
