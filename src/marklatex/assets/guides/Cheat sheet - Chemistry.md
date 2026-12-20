@@ -32,7 +32,7 @@ A number after an element or a bracket goes down; a number in front of a formula
 | `\ce{SO4^2-}` | $\ce{SO4^2-}$ |
 | `\ce{Fe^{3+}}` | $\ce{Fe^{3+}}$ |
 | `\ce{e-}` | $\ce{e-}$ (an electron) |
-| `\ce{Ag+ (aq)}` | $\ce{Ag+ (aq)}$: a space before an ion's state |
+| `\ce{Ag+(aq)}` | $\ce{Ag+(aq)}$: an ion with its state |
 
 ## Equations and arrows
 
@@ -61,7 +61,7 @@ $$
 ## Ionic equations
 
 $$
-\ce{Ag+ (aq) + Cl- (aq) -> AgCl(s) v}
+\ce{Ag+(aq) + Cl-(aq) -> AgCl(s) v}
 $$
 
 $$

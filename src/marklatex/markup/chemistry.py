@@ -6,7 +6,8 @@ the web page (KaTeX) and the LaTeX export.
     \\ce{4Fe + 3O2}           a number in front stays a number; " + " is a plus
     \\ce{Ag+}  \\ce{SO4^2-}    a charge goes up: + or - at the end, or after ^
     \\ce{AgCl v}  \\ce{CO2 ^}  v: it falls out (a precipitate, ↓); ^: a gas comes off (↑)
-    \\ce{NaCl (aq)}           (s), (l), (g), (aq): the state, upright
+    \\ce{NaCl(aq)}  \\ce{Ag+(aq)}   (s), (l), (g), (aq): the state, upright (with or
+                              without a space before it)
     \\ce{CuSO4*5H2O}          * or . : the dot of a hydrate
     \\ce{^{14}_{6}C}          an isotope: its mass number and atomic number in front
     ->  <-  <->  <=>          the arrows; <=> is an equilibrium (⇌)
@@ -26,6 +27,7 @@ ARROWS = {"->": "rightarrow", "<-": "leftarrow", "<->": "leftrightarrow", "<-->"
           "<=>": "rightleftharpoons", "<=>>": "rightleftharpoons", "<<=>": "rightleftharpoons",
           "=": "="}
 STATE = re.compile(r"\((?:s|l|g|aq|cr|ppt)\)")
+STATE_AT_END = re.compile(r"(?<=\S)(" + STATE.pattern + r")$")   # NaCl(aq): the state, joined on
 ISOTOPE = re.compile(r"\^\{?(\d+)\}?_\{?(-?\d+)\}?")
 RAISED = re.compile(r"\^\{?([0-9]*[+-]*)\}?$")              # ^2-  ^{3+}  ^+
 SIGNS = re.compile(r"[+-]+$")                               # a + or - at the end
@@ -83,7 +85,7 @@ def words(text: str) -> str:
 def species_list(text: str) -> str:
     """Species, states, + signs and the like, between the arrows."""
     out = []
-    for token in text.split():
+    for token in tokens(text):
         if token == "+":
             out.append("+")
         elif token == "v":                               # a precipitate
@@ -107,6 +109,18 @@ def species_list(text: str) -> str:
         else:
             joined += r"\ " + token                      # two words: a space between
     return joined
+
+
+def tokens(text: str) -> list[str]:
+    """The words between the arrows, with a state joined on to its species taken off:
+    Ag+(aq) is Ag+ and (aq), as mhchem reads it."""
+    out = []
+    for token in text.split():
+        if state := STATE_AT_END.search(token):
+            out += [token[:state.start()], state[1]]
+        else:
+            out.append(token)
+    return out
 
 
 def species(token: str) -> str:

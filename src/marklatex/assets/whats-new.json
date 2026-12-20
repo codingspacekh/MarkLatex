@@ -1,4 +1,7 @@
 {
+  "1.0.1": [
+    "Chemistry: an ion's state can sit right after it, as in \\ce{Ag+(aq)} and \\ce{NaCl(aq)}: no space needed"
+  ],
   "1.0.0": [
     "The first release of MarkLatex (until now called Markdown Notes): notes, worksheets and exams in Markdown and LaTeX, exported as PDF, web pages and LaTeX",
     "Chemistry: equations with \\ce{...}, and arrows with words over them",

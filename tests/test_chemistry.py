@@ -34,6 +34,15 @@ class ChemistryTest(unittest.TestCase):
         self.assertIn(r"\rightleftharpoons", ce("N2 + 3H2 <=> 2NH3"))
         self.assertIn(r"\uparrow", ce("CO2 ^"))
 
+    def test_a_state_joined_on_is_still_a_state(self):
+        """As in mhchem: Ag+(aq) is Ag+ and (aq), the same as with a space."""
+        self.assertEqual(ce("Ag+(aq)"), ce("Ag+ (aq)"))
+        self.assertEqual(ce("Ag+(aq)"), r"\mathrm{Ag}^{+}\,\mathrm{(aq)}")
+        self.assertEqual(ce("NaCl(aq)"), r"\mathrm{Na}\mathrm{Cl}\,\mathrm{(aq)}")
+        self.assertEqual(ce("Cu^{2+}(aq)"), r"\mathrm{Cu}^{2+}\,\mathrm{(aq)}")
+        self.assertEqual(ce("Ca(OH)2(s)"), r"\mathrm{Ca}(\mathrm{O}\mathrm{H})_{2}\,\mathrm{(s)}")
+        self.assertEqual(ce("Fe2(SO4)3"), r"\mathrm{Fe}_{2}(\mathrm{S}\mathrm{O}_{4})_{3}")   # not a state
+
     def test_words_over_and_under_an_arrow(self):
         self.assertEqual(ce("A ->[heat][Fe] B"),
                          r"\mathrm{A} \xrightarrow[\mathrm{Fe}]{\mathrm{heat}} \mathrm{B}")
