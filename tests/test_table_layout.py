@@ -1,7 +1,7 @@
 import unittest
 
-from markdown_notes.markup.rich_text import Run, to_runs
-from markdown_notes.markup.table_layout import (
+from marklatex.markup.rich_text import Run, to_runs
+from marklatex.markup.table_layout import (
     GAP,
     PAD,
     column_widths,

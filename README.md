@@ -1,17 +1,30 @@
-# Markdown Notes
+# MarkLatex
 
-A notes editor for Markdown files, built with Python and CustomTkinter.
+Write notes, worksheets and exams in Markdown and LaTeX, and export them as PDF, web
+pages and LaTeX. Built with Python and CustomTkinter, for Windows and macOS.
 
-## Install and run
+MarkLatex is free and open-source software under the GNU GPL v3 (LICENSE), made by
+CodingSpaceKH (<https://codingspacekh.dev>). Help ▸ About MarkLatex shows the licence
+and the licences of everything it includes.
+
+## Install
+
+Download the installer for your computer from **Releases**
+(<https://github.com/codingspacekh/MarkLatex/releases>): see [docs/INSTALL.md](docs/INSTALL.md).
+You install it once: after that, new versions arrive inside the app.
+
+## Run it from its code
 
     pip install -e .
-    python -m markdown_notes
+    python -m marklatex          (or the command: marklatex)
 
-Your notes are plain .md files in a folder called MarkdownNotes/notes in your home folder.
+Your notes are plain .md files in a folder called MarkLatex/notes in your home folder.
+(Before 1.0 the app was called Markdown Notes, with a folder MarkdownNotes: the first
+start renames it to MarkLatex, so your notes come along.)
 
 You can also open any Markdown file on your computer with Open (Ctrl+O), or by naming it:
 
-    python -m markdown_notes ~/Desktop/plan.md
+    python -m marklatex ~/Desktop/plan.md
 
 It opens in a tab like a note, and saving writes it back where it came from.
 To save a note as a .md file somewhere else, with its pictures, use the MD button.
@@ -268,7 +281,7 @@ own it is big, limits above and below. `\limits`, `\nolimits` and `\displaystyle
 choose for themselves.
 
 Reading LaTeX is slow, so each formula is read once and kept, ready to paint in any
-colour, in `MarkdownNotes/cache/formulas`. A note opened again shows at once. The
+colour, in `MarkLatex/cache/formulas`. A note opened again shows at once. The
 folder can be deleted at any time; it tidies itself when it gets big.
 
 ## Lists
@@ -454,7 +467,7 @@ bold words (and headings) in its regular one.
 
 The HTML and PDF buttons save the note to share or print. Both use the same fonts:
 Sora for headings, Source Sans 3 for the text and Source Code Pro for code. They are
-free fonts that come with the app (src/markdown_notes/assets/fonts, with their licences),
+free fonts that come with the app (src/marklatex/assets/fonts, with their licences),
 and the PDF carries them inside it, so it looks the same on every computer. A letter
 they don't have comes from DejaVu Sans, which matplotlib brings along. The web page
 loads the fonts from the internet, and uses the computer's own fonts without it.
@@ -549,11 +562,19 @@ the preview or an export. Inside code it is just code, so it shows.
 
 All three run on Windows, macOS and Linux for every push (see .github/workflows/tests.yml).
 
+## Installers and new versions
+
+`python tools/build_installer.py` builds the installer for the computer it runs on, into
+release/ (Windows: Inno Setup; macOS: a .dmg). Pushing a version tag builds them all on
+GitHub as a draft release; publishing it sends the new version to every installed
+MarkLatex. See [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Folders
 
     pyproject.toml          the project: name, version, what to install
-    src/markdown_notes/     the app, as a Python package
-        __main__.py         python -m markdown_notes starts here
+    src/marklatex/          the app, as a Python package
+        __main__.py         python -m marklatex starts here (--self-check: the installed app checks itself)
+        about.py            About MarkLatex: its licence, website, and the licences of what it includes
         app.py              builds the models, views and presenters and connects them
         config.py           fixed settings: names, sizes, folders
         assets.py           where the app's own files are: fonts, the Khmer word list
@@ -570,6 +591,12 @@ All three run on Windows, macOS and Linux for every push (see .github/workflows/
         presenters/         the middle: react to the views, use the models, update the views
             ports.py        what the presenters need from each view (checked by a test)
             later.py        "wait for a pause in typing", for the preview, search, autosave
-        assets/             the app icon, fonts, word list, cheat sheets (guides/) and samples
+        assets/             the app icon, fonts, word list, cheat sheets (guides/), samples,
+                            and whats-new.json (what each version brings, shown after an update)
     tests/                  unittest checks
     tools/make_icon.py      draws the app icon: run it again after changing the drawing
+    tools/build_installer.py   the installer for this computer (docs/RELEASING.md)
+    tools/release_feed.py   joins each build's part into the release's latest.json
+    packaging/              PyInstaller's recipe (marklatex.spec), the Windows installer's
+                            (windows/installer.iss) and the Mac icon
+    docs/                   INSTALL.md (for the people who use it), RELEASING.md (for the maker)

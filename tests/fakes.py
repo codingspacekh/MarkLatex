@@ -202,6 +202,18 @@ class FakeWindow:
     def show_info(self, title, message):
         self.info = title
 
+    def show_update(self, state):
+        self.updates = getattr(self, "updates", []) + [state]
+
+    def show_update_dialog(self, current, state, by_itself, presenter):
+        self.update_dialog = (current, state.status, by_itself)
+
+    def show_whats_new(self, version, notes):
+        self.whats_new = (version, notes)
+
+    def open_url(self, url):
+        self.opened = url
+
     def show_history(self, name, versions, presenter):
         self.history_shown = versions
 

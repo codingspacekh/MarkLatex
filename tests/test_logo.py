@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.exporters import EXPORTERS
-from markdown_notes.markup.format import set_setting
-from markdown_notes.markup.front_matter import has_header
+from marklatex.exporters import EXPORTERS
+from marklatex.markup.format import set_setting
+from marklatex.markup.front_matter import has_header
 
 try:
     import pymupdf

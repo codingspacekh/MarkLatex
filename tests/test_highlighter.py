@@ -1,6 +1,6 @@
 import unittest
 
-from markdown_notes.markup.highlighter import find_spans
+from marklatex.markup.highlighter import find_spans
 
 
 def found(text):

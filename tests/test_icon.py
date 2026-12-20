@@ -2,7 +2,7 @@ import unittest
 
 from PIL import Image
 
-from markdown_notes.views.icon import ICON_ICO, ICON_PNG
+from marklatex.views.icon import ICON_ICO, ICON_PNG
 
 
 class IconTest(unittest.TestCase):

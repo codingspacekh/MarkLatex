@@ -3,13 +3,16 @@
 # -e ("editable") means your changes are used straight away, without installing again.
 
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]                       # (77: license = "SPDX name")
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "markdown-notes"
-version = "0.1.0"
-description = "A Markdown notes editor built with CustomTkinter"
+name = "marklatex"
+dynamic = ["version"]                                # from marklatex/__init__.py: one place
+description = "Write notes, worksheets and exams in Markdown and LaTeX; export them as PDF, web pages and LaTeX"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "CodingSpaceKH" }]
 requires-python = ">=3.10"
 dependencies = [
     "customtkinter>=5.2,<7",  # <7: a new major version may change what the views rely on
@@ -25,13 +28,20 @@ test = ["markdown"]          # pip install -e ".[test]"  lets the tests compare 
 dev = ["markdown", "ruff", "mypy"]   # pip install -e ".[dev]"   tests, linter, type checker
 
 [project.gui-scripts]
-markdown-notes = "markdown_notes.__main__:main"    # a command that starts the app
+marklatex = "marklatex.__main__:main"    # a command that starts the app
+
+[project.urls]
+Homepage = "https://codingspacekh.dev"
+Source = "https://github.com/codingspacekh/MarkLatex"
+
+[tool.setuptools.dynamic]
+version = { attr = "marklatex.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]                                     # the code lives in src/
 
 [tool.setuptools.package-data]
-markdown_notes = ["assets/*.png", "assets/*.ico",   # the app icon, installed with the code
+marklatex = ["assets/*.png", "assets/*.ico",   # the app icon, installed with the code
                   "assets/fonts/*",                 # and the PDF's fonts
                   "assets/words/*",                 # and the Khmer word list
                   "assets/guides/*",                # and the cheat sheets
@@ -49,7 +59,7 @@ select = ["E", "W", "F", "B", "I"]
 python_version = "3.10"
 mypy_path = "src"
 # The plain-Python core has type hints. Views and presenters don't (yet).
-packages = ["markdown_notes.models", "markdown_notes.markup", "markdown_notes.exporters"]
-modules = ["markdown_notes.assets"]
+packages = ["marklatex.models", "marklatex.markup", "marklatex.exporters"]
+modules = ["marklatex.assets", "marklatex.about"]
 ignore_missing_imports = true                       # fpdf2 has no type information
 check_untyped_defs = true

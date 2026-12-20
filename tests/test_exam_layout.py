@@ -5,13 +5,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.exporters import EXPORTERS
-from markdown_notes.exporters.pdf.words import Piece, Words
-from markdown_notes.markup import plot, variation
-from markdown_notes.markup.html_renderer import to_html
-from markdown_notes.markup.parser import LINE_BREAK, parse, parse_inline
-from markdown_notes.markup.plot import drawing, measure
-from markdown_notes.markup.rich_text import to_runs
+from marklatex.exporters import EXPORTERS
+from marklatex.exporters.pdf.words import Piece, Words
+from marklatex.markup import plot, variation
+from marklatex.markup.html_renderer import to_html
+from marklatex.markup.parser import LINE_BREAK, parse, parse_inline
+from marklatex.markup.plot import drawing, measure
+from marklatex.markup.rich_text import to_runs
 
 try:
     import pymupdf

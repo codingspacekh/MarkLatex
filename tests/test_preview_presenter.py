@@ -2,10 +2,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.models.note_store import NoteStore
-from markdown_notes.models.settings import Settings
-from markdown_notes.models.workspace import Workspace
-from markdown_notes.presenters.preview_presenter import PreviewPresenter
+from marklatex.models.note_store import NoteStore
+from marklatex.models.settings import Settings
+from marklatex.models.workspace import Workspace
+from marklatex.presenters.preview_presenter import PreviewPresenter
 from tests.fakes import FakeNotesPresenter, FakePreview, FakeWindow
 
 

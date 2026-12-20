@@ -1,0 +1,285 @@
+"""Suggestions while typing: what could come next, where the cursor is.
+
+suggest() looks at the text before the cursor to see where it is: in the note's
+settings at the top, in a ```plot drawing, in a ```variation table, in a formula,
+or in plain Markdown. Then it lists what fits there and starts with what has been
+typed: \\fr -> \\frac{}{} \\frac ..., cur -> curve: ..., ::: f -> ::: frame.
+
+Like the formatting commands (format.py), it is plain Python: it gets the text and
+the cursor's place, and gives back a Change, so it is tested with plain strings and
+the editor (views/editor.py) only has to show the list.
+
+A suggestion's text can hold CURSOR: the cursor goes there once it is put in, like
+inside the first { } of \\frac{}{}.
+"""
+import re
+from dataclasses import dataclass
+
+from marklatex.markup import plot
+from marklatex.markup.alerts import BADGE_COLORS
+from marklatex.markup.format import Change
+from marklatex.markup.front_matter import ALERT_KINDS, FONT_SETTINGS, NOTE_SETTINGS
+from marklatex.markup.parser import MATH_FENCES, is_fence
+
+CURSOR = "‸"
+MOST = 12                                                  # at most this many in the list
+
+
+@dataclass(frozen=True)
+class Suggestion:
+    label: str                 # what the list shows
+    text: str                  # what goes in (with CURSOR where the cursor goes)
+    detail: str = ""           # a few words about it
+
+
+@dataclass(frozen=True)
+class Found:
+    start: int                 # the typed words to replace: text[start:end]
+    end: int
+    items: list[Suggestion]
+
+
+def accept(found: Found, item: Suggestion) -> Change:
+    """The Change that puts the suggestion in place of what was typed."""
+    words = item.text.replace(CURSOR, "")
+    at = item.text.find(CURSOR)
+    cursor = found.start + (at if at >= 0 else len(words))
+    return Change(found.start, found.end, words, (cursor, cursor))
+
+
+# ---------------------------------------------------------------- what can be suggested
+
+def _latex(items: str) -> list[Suggestion]:
+    """ "name=text|detail ..." lines -> suggestions, split by two spaces. text defaults to
+    the name; the detail is after the last |, so a text can hold one: {c|c}."""
+    found = []
+    for line in items.strip().split("\n"):
+        for entry in line.split("  "):
+            if not entry.strip():
+                continue
+            head, _, detail = entry.strip().rpartition("|") if "|" in entry else (entry.strip(), "", "")
+            name, _, text = head.partition("=")
+            found.append(Suggestion("\\" + name, "\\" + (text or name), detail))
+    return found
+
+
+# In a formula, after a \. The first ones are the most used: they come first.
+MATH_COMMANDS = _latex(r"""
+frac=frac{‸}{}|fraction  dfrac=dfrac{‸}{}|big fraction  sqrt=sqrt{‸}|square root  sqrt[n]=sqrt[‸]{}|nth root
+sum=sum_{‸}^{}|sum  prod=prod_{‸}^{}|product  int=int_{‸}^{}|integral  lim=lim_{x \to ‸}|limit
+infty|infinity  to|arrow to  times|×  cdot|·  div|÷  pm|±  le|≤  ge|≥  neq|≠  approx|≈
+text=text{‸}|words in a formula  boxed=boxed{‸}|a box round it  vec=vec{‸}|vector
+overrightarrow=overrightarrow{‸}|vector AB  left(=left( ‸ \right)|tall brackets
+ce=ce{‸}|a chemical equation: 2H2 + O2 -> 2H2O  xrightarrow=xrightarrow{‸}|an arrow with words over it
+left[=left[ ‸ \right]|tall brackets  left\{=left\{ ‸ \right.|a system
+begin{cases}=begin{cases} ‸ \\ \end{cases}|cases  begin{pmatrix}=begin{pmatrix} ‸ & \\ & \end{pmatrix}|matrix
+begin{vmatrix}=begin{vmatrix} ‸ & \\ & \end{vmatrix}|determinant
+begin{bmatrix}=begin{bmatrix} ‸ & \\ & \end{bmatrix}|matrix [ ]
+begin{array}=begin{array}{c|c} ‸ \\ \hline \end{array}|table in a formula
+begin{aligned}=begin{aligned} ‸ &= \\ &= \end{aligned}|lines lined up at =
+alpha|α  beta|β  gamma|γ  delta|δ  epsilon|ε  varepsilon|ε  theta|θ  lambda|λ  mu|μ  pi|π
+rho|ρ  sigma|σ  tau|τ  phi|φ  varphi|φ  omega|ω  Delta|Δ  Gamma|Γ  Theta|Θ  Lambda|Λ  Sigma|Σ
+Phi|Φ  Omega|Ω  Pi|Π  partial|∂  nabla|∇
+sin|sine  cos|cosine  tan|tangent  cot|cotangent  ln|natural log  log|log  exp|exponential
+arcsin  arccos  arctan  sinh  cosh  tanh  det|determinant  max  min  gcd
+Rightarrow|⇒  Leftarrow|⇐  Leftrightarrow|⇔  rightarrow|→  leftarrow|←  mapsto|↦  iff|⟺
+in|∈  notin|∉  subset|⊂  subseteq|⊆  cup|∪  cap|∩  emptyset|∅  forall|∀  exists|∃
+mathbb=mathbb{‸}|ℝ ℕ ℤ ℚ ℂ  mathbb{R}|real numbers  mathrm=mathrm{‸}|upright letters
+mathbf=mathbf{‸}|bold  overline=overline{‸}|a line over it  underline=underline{‸}|a line under it
+hat=hat{‸}|ˆ  bar=bar{‸}|¯  widehat=widehat{‸}|angle  tilde=tilde{‸}|~  dot=dot{‸}|derivative
+equiv|≡  sim|∼  propto|∝  perp|⊥  parallel|∥  angle|∠  circ|∘ or °  degree|°
+quad|a space  qquad|a big space  ldots|…  cdots|⋯  langle|⟨  rangle|⟩  lfloor|⌊  rfloor|⌋
+binom=binom{‸}{}|n choose k  overset=overset{‸}{}|over  underbrace=underbrace{‸}_{}|brace
+iint=iint_{‸}|double integral  oint=oint_{‸}|loop integral  nearrow|↗  searrow|↘
+""")
+# In plain words, after a \.
+TEXT_COMMANDS = _latex(r"""
+newpage|start a new page  pagebreak|start a new page  frac=frac{‸}{}|(in a formula)
+""")
+
+FENCES = [Suggestion("plot", "plot\n‸\n```", "a graph or drawing"),
+          Suggestion("variation", "variation\nx: ‸\nf'(x): \nf(x): \n```", "a table of variations"),
+          Suggestion("mermaid", "mermaid\n‸\n```", "a diagram"),
+          Suggestion("python", "python\n‸\n```", "Python code")]
+DIVS = [Suggestion("frame", "frame ‸", "a frame with coloured corners"),
+        Suggestion("small", "small\n‸\n:::", "small grey words"),
+        Suggestion("grid", "grid\n‸\n:::", "the list inside in columns")]
+ALERTS = [Suggestion(kind.upper(), f"{kind.upper()}]\n> ‸", "a box") for kind in ALERT_KINDS]
+FILLS = [Suggestion("fill", "fill}‸", "dots to write on, to the end of the line"),
+         Suggestion("fill 4cm", "fill ‸4cm}", "dots to write on, 4 cm long")]
+COLOURS = list(BADGE_COLORS)                               # for badges, frames and headings
+LOOKS = [Suggestion(look, look) for look in ("band", "pale", "center", "underline", *COLOURS)]
+
+
+# The ```plot lines: their name and a start for them.
+PLOT_LINES = {
+    "axes": 'axes: x "x", y "y"‸', "curve": "curve: y = ‸ for x from -3 to 3",
+    "line": "line: (‸0, 0) (1, 1)", "arrow": "arrow: (‸0, 0) (1, 1)", "point": 'point: (‸0, 0), label "A"',
+    "points": "points: (‸0, 0) (1, 1)", "text": 'text: (‸0, 0) ""', "label": 'label: ‸A "A" above',
+    "circle": "circle: (‸0, 0) radius 1", "ellipse": "ellipse: (‸0, 0) radius 2 by 1",
+    "polygon": "polygon: ‸A B C", "rect": "rect: (‸0, 0) (2, 1)", "path": "path: (‸0, 0) (1, 1) (2, 0)",
+    "fill": "fill: under y = ‸ for x from 0 to 1, pale blue",
+    "arc": "arc: ‸O radius 1, from 0° to 90°", "sector": "sector: ‸O radius 1, from 0° to 90°",
+    "angle": "angle: ‸A B C", "right angle": "right angle: ‸A B C", "length": 'length: ‸A B "5 cm"',
+    "ticks": "ticks: ‸A B, A C", "grid": "grid: (‸0, 0) (4, 4)", "squares": "squares: (‸-5, -5) (5, 5)",
+    "caption": 'caption: "‸"', "legend": "legend: ‸top right", "place": "place: right‸",
+    "width": "width: ‸8", "height": "height: ‸5", "font": "font: ‸11", "align": "align: left‸",
+    "axes 3d": "axes 3d: x, y, z‸", "projections": "projections: ‸A",
+    "panel": 'panel: "‸"', "marks": "marks: (‸0, 0) (1, 0)",
+    "wire": "wire: (‸0, 0) (1, 0)", "resistor": "resistor: (‸0, 0) (1, 0)", "cell": "cell: (‸0, 0) (1, 0)",
+    "arrows": "arrows: (‸0, 0) (4, 0), 5, down", "ring": "ring: (‸0, 0), 6",
+}
+PLOT_WORDS = (sorted(plot.FLAGS) + ["numbers", "equal", "both ends", *sorted(plot.SIDES)]
+              + [name for name in plot.COLORS if name not in ("gray", "pale gray")])
+PLOT_PHRASES = {"label": 'label "‸"', "x from": "x from ‸ to ", "y from": "y from ‸ to ",
+                "radius": "radius ‸", "every": "every ‸"}
+VARIATION_LINES = [Suggestion("x", "x: ‸", "the values of x"),
+                   Suggestion("f'(x)", "f'(x): ‸", "signs: +, 0, -"),
+                   Suggestion("f(x)", "f(x): ‸", "values: high or low"),
+                   Suggestion("frame", "frame‸", "a line all round"),
+                   Suggestion("align", "align: left‸", "at the left"),
+                   Suggestion("width", "width: ‸", "cm"), Suggestion("height", "height: ‸", "cm"),
+                   Suggestion("font", "font: ‸", "points"),
+                   Suggestion("place", "place: right‸", "beside the words")]
+
+
+# ---------------------------------------------------------------- where the cursor is
+
+SETTING_LINE = re.compile(r"^[ \t]*[\w-]+[ \t]*:.*$|^[ \t]*$")    # (as front_matter reads them)
+MATH_OPENERS = tuple(opener for opener, _ in MATH_FENCES) + tuple(closer for _, closer in MATH_FENCES)
+WORD_BEFORE = re.compile(r"[\w'-]*$")
+
+
+def where(text: str, offset: int) -> tuple[str, str]:
+    """(place, the line so far): place is "settings", "plot", "variation", "code",
+    "math" or "text"."""
+    before = text[:offset]
+    lines = before.split("\n")
+    line = lines[-1]
+    if lines[0].strip() == "---" and len(lines) > 1 and all(SETTING_LINE.match(row) for row in lines[1:-1]):
+        return "settings", line                          # (a --- rule with words under it isn't)
+    fence, math = "", False
+    for row in lines[:-1]:
+        if is_fence(row):
+            fence = "" if fence else (row.strip()[3:].split() or ["code"])[0]
+        elif not fence and row.strip().startswith(MATH_OPENERS) and not closed_on_line(row):
+            math = not math                                # $$ on its own line opens or closes
+    if fence:
+        return (fence if fence in ("plot", "variation") else "code"), line
+    if math or odd_dollars(line):
+        return "math", line
+    return "text", line
+
+
+def closed_on_line(row: str) -> bool:
+    """$$x^2$$ opens and closes on one line."""
+    words = row.strip()
+    return (words.startswith("$$") and words.endswith("$$") and len(words) > 4) or \
+        (words.startswith(r"\[") and words.endswith(r"\]"))
+
+
+def odd_dollars(line: str) -> bool:
+    """True if the cursor is inside $...$ on this line: an odd number of $ before it."""
+    return len(re.findall(r"(?<!\\)\$", line.replace("$$", ""))) % 2 == 1
+
+
+# ---------------------------------------------------------------- the suggestions
+
+def suggest(text: str, offset: int, forced: bool = False, fonts: tuple[str, ...] = ()) -> Found | None:
+    """What could go at the cursor, or None. Without forced (Ctrl+Space), something
+    must have been typed first, so the list doesn't pop up all the time. fonts are
+    the names of the fonts the computer has, for font: and {font="..."}."""
+    place, line = where(text, offset)
+    if place == "code":
+        return None
+    command = re.search(r"\\[a-zA-Z{(\[]*$", line)
+    if command is not None and place != "settings":        # \fr -> \frac{}{}
+        choices = MATH_COMMANDS if place in ("math", "plot") else TEXT_COMMANDS + MATH_COMMANDS
+        return found(offset - len(command[0]), offset, command[0], choices, forced or len(command[0]) > 1)
+    if place == "settings":
+        return setting_suggestions(line, offset, forced, fonts)
+    if place == "plot":
+        return plot_suggestions(line, offset, forced)
+    if place == "variation":
+        if ":" in line:
+            return None
+        typed = line.lstrip()
+        return found(offset - len(typed), offset, typed, VARIATION_LINES, forced or bool(typed))
+    return markdown_suggestions(line, offset, forced, fonts)
+
+
+def found(start: int, end: int, typed: str, choices: list[Suggestion], show: bool) -> Found | None:
+    """The choices that start with what was typed (in that case first, then any case)."""
+    if not show:
+        return None
+    exact = [item for item in choices if item.label.startswith(typed)]
+    loose = [item for item in choices if item not in exact and item.label.lower().startswith(typed.lower())]
+    items = (exact + loose)[:MOST]
+    if not items or (len(items) == 1 and items[0].text.replace(CURSOR, "") == typed):
+        return None                                        # nothing, or just what is there
+    return Found(start, end, items)
+
+
+def setting_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, ...] = ()) -> Found | None:
+    """In the settings at the top: a setting's name, or one of its values."""
+    name, colon, value = line.partition(":")
+    if not colon:
+        typed = line.strip()
+        choices = [Suggestion(key, f"{key}: ‸", setting.help) for key, setting in NOTE_SETTINGS.items()]
+        return found(offset - len(typed), offset, typed, choices, forced or bool(typed))
+    setting = NOTE_SETTINGS.get(name.strip().lower())
+    values = setting.values.split() if setting else []
+    if name.strip().lower() in FONT_SETTINGS:
+        values = list(fonts)
+    typed = value.lstrip()
+    choices = [Suggestion(word, word) for word in values]
+    return found(offset - len(typed), offset, typed, choices, forced or bool(typed))
+
+
+def plot_suggestions(line: str, offset: int, forced: bool) -> Found | None:
+    """In a ```plot block: a kind of line at its start, then the words after it."""
+    kind, colon, rest = line.partition(":")
+    if not colon:
+        typed = line.lstrip()
+        if "=" in typed:                                   # A = (1, 2): a named point
+            return None
+        choices = [Suggestion(name, start, start.partition(":")[2].replace(CURSOR, "").strip()[:28])
+                   for name, start in PLOT_LINES.items()]
+        return found(offset - len(typed), offset, typed, choices, forced or bool(typed))
+    last = re.split(r",\s*|:\s*", line)[-1]               # the part being written now
+    word = WORD_BEFORE.search(last)
+    typed = word[0] if word and not last.endswith(" ") else ""
+    if '"' in last.replace('""', "") and last.count('"') % 2:   # inside "words": nothing
+        return None
+    choices = [Suggestion(word, word) for word in PLOT_WORDS]
+    choices += [Suggestion(name, start) for name, start in PLOT_PHRASES.items()]
+    whole = last.lstrip()                                  # "x fr" -> x from (two words)
+    if " " in whole and (two := found(offset - len(whole), offset, whole, choices, True)) is not None:
+        return two
+    if typed != last.strip() and not forced:              # else only at the start of a part
+        return None
+    return found(offset - len(typed), offset, typed, choices, forced or bool(typed))
+
+
+def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, ...] = ()) -> Found | None:
+    """```plot, ::: frame, > [!NOTE], ## Title {.band}, [words]{font="Moul"}, {fill}."""
+    if family := re.search(r'\]\{\s*font\s*=\s*"([^"}]*)$', line):    # [words]{font="Mo
+        choices = [Suggestion(name, f'{name}"}}') for name in fonts]
+        return found(offset - len(family[1]), offset, family[1], choices, True)
+    if brace := re.search(r"\]\{(f[a-z]*)$", line):              # [words]{f
+        return found(offset - len(brace[1]), offset, brace[1],
+                     [Suggestion("font", 'font="‸"}', "these words in another font")], True)
+    if fence := re.fullmatch(r" {0,3}```(\w*)", line):
+        return found(offset - len(fence[1]), offset, fence[1], FENCES, forced or bool(fence[1]))
+    if div := re.fullmatch(r"\s*:::+\s*(\w*)", line):
+        return found(offset - len(div[1]), offset, div[1], DIVS, forced or bool(div[1]))
+    if frame := re.fullmatch(r"\s*:::+\s*frame\s+(\w*)", line):
+        colours = [Suggestion(colour, colour) for colour in COLOURS]
+        return found(offset - len(frame[1]), offset, frame[1], colours, True)
+    if alert := re.fullmatch(r"\s*>\s*\[!(\w*)", line):
+        return found(offset - len(alert[1]), offset, alert[1], ALERTS, True)
+    if look := re.search(r"^#{1,6}\s.*\{[^}]*\.([\w-]*)$", line):
+        return found(offset - len(look[1]), offset, look[1], LOOKS, True)
+    if fill := re.search(r"(?<!\])\{(fi?l?l?)$", line):            # Name: {fi
+        return found(offset - len(fill[1]), offset, fill[1], FILLS, True)
+    return None

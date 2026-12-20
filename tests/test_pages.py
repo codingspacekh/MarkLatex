@@ -4,20 +4,20 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.exporters import EXPORTERS
-from markdown_notes.exporters.html_exporter import css_content
-from markdown_notes.exporters.pdf.blocks import beside_side, bold_words, flows_beside
-from markdown_notes.exporters.pdf.page import NotesPDF, behind, page_breaks
-from markdown_notes.markup.front_matter import (
+from marklatex.exporters import EXPORTERS
+from marklatex.exporters.html_exporter import css_content
+from marklatex.exporters.pdf.blocks import beside_side, bold_words, flows_beside
+from marklatex.exporters.pdf.page import NotesPDF, behind, page_breaks
+from marklatex.markup.front_matter import (
     fill_in,
     margin_text,
     page_number,
     split_front_matter,
     three_parts,
 )
-from markdown_notes.markup.highlighter import find_spans
-from markdown_notes.markup.parser import parse
-from markdown_notes.markup.rich_text import to_runs
+from marklatex.markup.highlighter import find_spans
+from marklatex.markup.parser import parse
+from marklatex.markup.rich_text import to_runs
 
 SETTINGS = "---\ntitle: \"Maths: week 1\"\nheader: Left | | Right\nfooter: Page {page} of {pages}\n---\n"
 
@@ -177,7 +177,7 @@ class PagesOnTheWebPageTest(unittest.TestCase):
         self.assertNotIn("header:", page)
 
     def test_first_page_colours_and_khmer_digits(self):
-        from markdown_notes.exporters.html_exporter import page_css
+        from marklatex.exporters.html_exporter import page_css
         css = page_css({"header": "**Inside**", "first-header": "", "footer": "{page}",
                         "page-digits": "khmer", "footer-color": "red"}, {})
         self.assertIn('@top-center { content: "Inside";', css)          # without its stars

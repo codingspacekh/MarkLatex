@@ -4,13 +4,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.exporters import EXPORTERS
-from markdown_notes.exporters.latex_exporter import LatexWriter
-from markdown_notes.markup.html_renderer import to_html
-from markdown_notes.markup.note import read_note
-from markdown_notes.markup.numbering import list_marker
-from markdown_notes.markup.parser import parse, parse_inline, task
-from markdown_notes.markup.rich_text import to_runs
+from marklatex.exporters import EXPORTERS
+from marklatex.exporters.latex_exporter import LatexWriter
+from marklatex.markup.html_renderer import to_html
+from marklatex.markup.note import read_note
+from marklatex.markup.numbering import list_marker
+from marklatex.markup.parser import parse, parse_inline, task
+from marklatex.markup.rich_text import to_runs
 
 NOTE = """Water is H~2~O and $E = mc^2$ is x^2^ too.[^why] ~~Old~~ ==new== <kbd>Ctrl</kbd>
 

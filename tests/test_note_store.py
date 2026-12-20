@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from markdown_notes.models.note_store import NoteError, NoteStore, check_name
-from markdown_notes.models.starter_notes import create_starter_notes, guides
+from marklatex.models.note_store import NoteError, NoteStore, check_name
+from marklatex.models.starter_notes import create_starter_notes, guides
 
 
 class NoteStoreTest(unittest.TestCase):

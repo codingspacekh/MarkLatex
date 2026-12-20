@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.exporters import EXPORTERS
-from markdown_notes.exporters.latex_exporter import display, escape, maths
+from marklatex.exporters import EXPORTERS
+from marklatex.exporters.latex_exporter import display, escape, maths
 
 XELATEX = shutil.which("xelatex")
 
@@ -23,7 +23,7 @@ class LatexTest(unittest.TestCase):
 
     def test_a_whole_document(self):
         tex = self.export("# Title\n\nSome words.")
-        self.assertTrue(tex.startswith("% Made by Markdown Notes. Compile it with XeLaTeX"))
+        self.assertTrue(tex.startswith("% Made by MarkLatex. Compile it with XeLaTeX"))
         self.assertIn(r"\documentclass[11pt,a4paper]{article}", tex)
         self.assertIn(r"\begin{document}", tex)
         self.assertTrue(tex.rstrip().endswith(r"\end{document}"))

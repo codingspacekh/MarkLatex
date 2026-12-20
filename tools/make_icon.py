@@ -2,13 +2,15 @@
 
 Run it from the project folder after changing the drawing:
     python tools/make_icon.py
-It writes src/markdown_notes/assets/icon.png (macOS and Linux) and icon.ico (Windows).
+It writes src/marklatex/assets/icon.png (macOS and Linux) and icon.ico (Windows), and
+packaging/icon.icns, the installed Mac app's icon.
 """
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-ASSETS = Path(__file__).resolve().parent.parent / "src" / "markdown_notes" / "assets"
+ASSETS = Path(__file__).resolve().parent.parent / "src" / "marklatex" / "assets"
+PACKAGING = Path(__file__).resolve().parent.parent / "packaging"
 SIZE = 1024                      # drawn big, then made smaller, so the edges are smooth
 TOP, BOTTOM = (76, 154, 222), (31, 94, 168)          # the blue, light to dark
 PAGE, FOLD = (255, 255, 255), (214, 226, 240)
@@ -64,7 +66,8 @@ def main():
     icon.resize((512, 512), Image.LANCZOS).save(ASSETS / "icon.png")
     icon.save(ASSETS / "icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64),
                                           (128, 128), (256, 256)])
-    print("Wrote", ASSETS / "icon.png", "and", ASSETS / "icon.ico")
+    icon.save(PACKAGING / "icon.icns")                  # every size a Mac uses, up to 1024
+    print("Wrote", ASSETS / "icon.png", ASSETS / "icon.ico", "and", PACKAGING / "icon.icns")
 
 
 if __name__ == "__main__":

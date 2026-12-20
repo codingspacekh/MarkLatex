@@ -4,14 +4,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.exporters import EXPORTERS
-from markdown_notes.exporters.pdf.page import NotesPDF, layout
-from markdown_notes.exporters.pdf.words import Piece, Words
-from markdown_notes.markup import plot
-from markdown_notes.markup.formula import mathtext_latex
-from markdown_notes.markup.html_renderer import to_html
-from markdown_notes.markup.plot import drawing, geometry, measure, parts
-from markdown_notes.markup.rich_text import to_runs
+from marklatex.exporters import EXPORTERS
+from marklatex.exporters.pdf.page import NotesPDF, layout
+from marklatex.exporters.pdf.words import Piece, Words
+from marklatex.markup import plot
+from marklatex.markup.formula import mathtext_latex
+from marklatex.markup.html_renderer import to_html
+from marklatex.markup.plot import drawing, geometry, measure, parts
+from marklatex.markup.rich_text import to_runs
 
 GRAPH = """axes: x "t", y "v"
 curve: y = 2 x + 1 for x from 0 to 4, orange, label "v = u + at"

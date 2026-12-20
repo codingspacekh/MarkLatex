@@ -2,9 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.markup import formula
-from markdown_notes.markup.formula import draw, ink, mathtext_latex
-from markdown_notes.markup.formula_base import png_size
+from marklatex.markup import formula
+from marklatex.markup.formula import draw, ink, mathtext_latex
+from marklatex.markup.formula_base import png_size
 
 
 class FormulaTest(unittest.TestCase):

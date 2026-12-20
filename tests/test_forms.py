@@ -4,11 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.exporters import EXPORTERS
-from markdown_notes.markup import plot
-from markdown_notes.markup.html_renderer import to_html
-from markdown_notes.markup.parser import parse
-from markdown_notes.markup.rich_text import Table, to_runs
+from marklatex.exporters import EXPORTERS
+from marklatex.markup import plot
+from marklatex.markup.html_renderer import to_html
+from marklatex.markup.parser import parse
+from marklatex.markup.rich_text import Table, to_runs
 
 FORM = "::: frame red\n| | |\n|---|---|\n| Name: ...... | Maths |\n| Room: ...... | 150 minutes |\n:::"
 
@@ -68,7 +68,7 @@ class FillTest(unittest.TestCase):
     """{fill}: a dotted line to write on, to the end of the line; {fill 4cm}: 4 cm of it."""
 
     def test_read(self):
-        from markdown_notes.markup.parser import Span, fill_length, parse_inline
+        from marklatex.markup.parser import Span, fill_length, parse_inline
         self.assertEqual(parse_inline("Name: {fill}")[1], Span("fill", "", ""))
         self.assertEqual(parse_inline("x = {fill 4cm} N")[1], Span("fill", "", "4cm"))
         self.assertEqual(parse_inline("{filler}")[0].kind, "text")
@@ -78,7 +78,7 @@ class FillTest(unittest.TestCase):
     def test_pdf_fills_share_what_is_left_of_the_line(self):
         from fpdf import FPDF
 
-        from markdown_notes.exporters.pdf.words import Words
+        from marklatex.exporters.pdf.words import Words
         pdf = FPDF()
         pdf.add_page()
         pdf.set_font("Helvetica", "", 11)
@@ -96,7 +96,7 @@ class FillTest(unittest.TestCase):
         self.assertIn('<span class="fill fixed" style="width: 1.5cm"></span> / 30', html)
 
     def test_latex(self):
-        from markdown_notes.exporters.latex_exporter import LatexWriter
+        from marklatex.exporters.latex_exporter import LatexWriter
         latex = LatexWriter(Path("."), Path("note.tex")).inline("Name: {fill} x = {fill 4cm} N")
         self.assertIn(r"\dotfill{}", latex)
         self.assertIn(r"\makebox[4cm]{\dotfill}", latex)
@@ -106,7 +106,7 @@ class FillTest(unittest.TestCase):
         self.assertIn("." * 30, "".join(run.text for run in runs))
 
     def test_suggested(self):
-        from markdown_notes.markup.completion import markdown_suggestions
+        from marklatex.markup.completion import markdown_suggestions
         found = markdown_suggestions("Name: {fi", 9, False)
         self.assertEqual([item.label for item in found.items], ["fill", "fill 4cm"])
 
