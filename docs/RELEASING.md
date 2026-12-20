@@ -17,30 +17,17 @@ turned on), and puts it in on **Restart and update** or when MarkLatex is next c
    git push -u origin main --tags
    ```
 
-2. **The Mac certificate, for GitHub**: the same self-made code-signing certificate the
-   gradebook, OneEditor and MicroLab use ("ZISPP Gradebook"). The Apple-chip Mac app can only
-   be built on an Apple-chip Mac, so GitHub builds both Mac apps, and signs them with it:
-   - Keychain Access ▸ **My Certificates** ▸ right-click **ZISPP Gradebook** ▸ **Export…** ▸
-     `MarkLatex-signing.p12`, with a password.
-   - In a terminal of your own (it asks for the password, and nothing is shown):
-
-     ```
-     base64 -i MarkLatex-signing.p12 | gh secret set MAC_CERTIFICATE -R codingspacekh/MarkLatex
-     gh secret set MAC_CERTIFICATE_PASSWORD -R codingspacekh/MarkLatex
-     rm MarkLatex-signing.p12
-     ```
-
-   Without these two secrets everything still builds, but the Mac apps are signed ad hoc:
-   those Macs can't update by themselves, and are offered the new `.dmg` in Downloads instead.
-   (A Mac copy updates by itself only to a version signed with the same certificate as the one
-   it runs: the app checks the certificate's fingerprint before it puts anything in.)
-3. **This Mac**, for a build of its own (Intel, `x64`): name the certificate in
-   `~/.marklatex/release.env` (never in the project):
+2. **The Mac certificate**: the same self-made code-signing certificate the gradebook,
+   OneEditor and MicroLab use ("ZISPP Gradebook", in this Mac's keychain). It stays on this
+   Mac, as theirs does: name it in `~/.marklatex/release.env` (never in the project):
 
    ```
    CSC_NAME=ZISPP Gradebook
    ```
 
+   A Mac copy signed with it updates by itself, and only to a version signed with the same
+   certificate (the app checks its fingerprint before it puts anything in).
+3. **`gh`** logged in on this Mac (`gh auth login`).
 4. Every computer installs the first version **by hand, once**; after that it updates itself.
 
 ## Each version
@@ -61,9 +48,22 @@ turned on), and puts it in on **Restart and update** or when MarkLatex is next c
    Intel (each a `.dmg` to install and a `.zip` for updates). Each built app checks itself
    (`--self-check`: every export, the fonts, the licences) before it is uploaded. Last, it
    adds `latest.json`.
-4. Look at the draft (7 files: the `.exe`, the Windows `.zip`, two `.dmg`, two Mac `.zip` and
-   `latest.json`), then **publish** it. Every installed MarkLatex sees it
-   within 6 hours, or at its next start. A bad release is put right by the next one.
+4. **Macs**: when the workflow has finished, on this Mac (with the certificate):
+
+   ```
+   python tools/release_mac.py v1.1.0
+   ```
+
+   It takes the two Mac apps from the draft, signs them with `CSC_NAME`, checks the signature
+   (and lets this Mac's own chip's app check itself), makes their `.dmg` and `.zip` again,
+   updates `latest.json`, and puts it all back in the draft. (An Apple-chip app can only be
+   built on an Apple-chip Mac, so GitHub builds both; signing needs no running, so this Intel
+   Mac signs both.) macOS may ask to let codesign use the certificate: **Always Allow**.
+   `--dry` signs into `release/` without uploading.
+5. Look at the draft (7 files: the `.exe`, the Windows `.zip`, two `.dmg`, two Mac `.zip` and
+   `latest.json`), then **publish** it. Every installed MarkLatex sees it within 6 hours, or at
+   its next start. A bad release is put right by the next one. **Publish only after step 4**:
+   Macs given an unsigned version can't update by themselves after it.
 
 ## A test installer (no release)
 
@@ -75,7 +75,8 @@ installed apps don't see it. **Run workflow** on its page does the same.
 ## Locally
 
 - `python tools/make_icon.py`: the app icon (`assets/icon.png`, `icon.ico`, `packaging/icon.icns`).
-- `python tools/build_installer.py`: the installer for this computer, into `release/`
+- `python tools/build_installer.py`: the installer for this computer, into `release/`, signed
+  with `CSC_NAME` on this Mac
   (in a virtual environment with `pip install -e . pyinstaller`; on Windows, Inno Setup 6 too).
   `--app-only` builds and checks the app, without the installer. It stops before building
   if the version has nothing in `whats-new.json`, or a package it would ship has no licence text.

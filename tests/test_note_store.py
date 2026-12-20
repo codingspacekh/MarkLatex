@@ -75,7 +75,7 @@ class NoteStoreTest(unittest.TestCase):
 
     def test_use_folder_that_cant_be_made_keeps_the_old_one(self):
         blocker = self.folder / "file.txt"
-        blocker.write_text("a file, not a folder")
+        blocker.write_text("a file, not a folder", encoding="utf-8")
         with self.assertRaises(OSError):
             self.store.use_folder(blocker / "notes")
         self.assertEqual(self.store.folder, self.folder)

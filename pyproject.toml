@@ -24,8 +24,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["markdown"]          # pip install -e ".[test]"  lets the tests compare with it
-dev = ["markdown", "ruff", "mypy"]   # pip install -e ".[dev]"   tests, linter, type checker
+test = ["markdown", "pymupdf"]   # pip install -e ".[test]": compare with markdown, read PDFs back
+dev = ["markdown", "pymupdf", "ruff", "mypy"]   # pip install -e ".[dev]": tests, linter, type checker
 
 [project.gui-scripts]
 marklatex = "marklatex.__main__:main"    # a command that starts the app

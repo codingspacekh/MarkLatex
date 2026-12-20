@@ -83,7 +83,7 @@ def folder_page(text: str) -> str:
     try:
         path = Path(folder.name) / "note.html"
         EXPORTERS["html"].export("Note", text, folder.name, path)
-        return path.read_text()
+        return path.read_text(encoding="utf-8")
     finally:
         folder.cleanup()
 

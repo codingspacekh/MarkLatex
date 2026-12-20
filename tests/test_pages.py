@@ -269,7 +269,7 @@ class WebArcTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "arc.html"
             EXPORTERS["html"].export("Arc", "$\\arc{AB}$", folder, path)
-            page = path.read_text()
+            page = path.read_text(encoding="utf-8")
         self.assertIn('"\\\\arc": "\\\\overgroup{#1}"', page)     # \\arc in the page: \arc in JavaScript
 
 
@@ -337,6 +337,7 @@ class KeepTogetherTest(unittest.TestCase):
 
 
 
+@unittest.skipIf(pymupdf is None, "pymupdf isn't installed")
 class CodeBoxTest(unittest.TestCase):
     """A code block's grey box, across pages and columns."""
 

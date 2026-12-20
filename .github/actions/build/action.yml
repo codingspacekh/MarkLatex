@@ -1,14 +1,8 @@
 name: Build the installer
 description: >
-  Python, the app and PyInstaller; on a Mac the signing certificate (if the secrets are
-  set); on Windows Inno Setup; then tools/build_installer.py. The files are in release/.
-inputs:
-  mac-certificate:
-    description: The .p12 certificate, in base64 (secret MAC_CERTIFICATE). Empty = signed ad hoc.
-    default: ''
-  mac-certificate-password:
-    description: Its password (secret MAC_CERTIFICATE_PASSWORD).
-    default: ''
+  Python, the app and PyInstaller; on Windows Inno Setup; then tools/build_installer.py.
+  The files are in release/. (The Mac apps are signed after, on the Mac with the
+  certificate: tools/release_mac.py.)
 runs:
   using: composite
   steps:
@@ -20,30 +14,6 @@ runs:
     - name: The app and PyInstaller
       shell: bash
       run: python -m pip install -e . pyinstaller
-
-    - name: The signing certificate (macOS), in a keychain of its own
-      if: runner.os == 'macOS' && inputs.mac-certificate != ''
-      shell: bash
-      env:
-        CERTIFICATE: ${{ inputs.mac-certificate }}
-        PASSWORD: ${{ inputs.mac-certificate-password }}
-      run: |
-        KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
-        KEYCHAIN_PASSWORD="$(uuidgen)"
-        echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-        security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-        security set-keychain-settings -lut 21600 "$KEYCHAIN"
-        security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-        security import "$RUNNER_TEMP/certificate.p12" -k "$KEYCHAIN" -P "$PASSWORD" -T /usr/bin/codesign
-        security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
-        security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-        rm "$RUNNER_TEMP/certificate.p12"
-        # By its SHA-1, not its name: a self-made certificate isn't "trusted" on this
-        # computer, and codesign only takes an untrusted one by its hash. (The apps
-        # check the certificate's hash too, so trust makes no difference to them.)
-        HASH=$(security find-identity -p codesigning "$KEYCHAIN" | awk '/\)/ {print $2; exit}')
-        test -n "$HASH"
-        echo "CSC_NAME=$HASH" >> "$GITHUB_ENV"
 
     - name: Inno Setup (Windows)
       if: runner.os == 'Windows'

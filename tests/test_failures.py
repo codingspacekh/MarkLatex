@@ -102,7 +102,7 @@ class DiskProblemsTest(unittest.TestCase):
         self.assertFalse(self.window.closed)                 # didn't close and lose it
 
     def test_broken_history_doesnt_stop_saving(self):
-        (self.notes_folder / ".history").write_text("a file where a folder should be")
+        (self.notes_folder / ".history").write_text("a file where a folder should be", encoding="utf-8")
         self.notes.open("Apple")
         self.workspace.edit("# Apple pie\n")
         self.editor.save()

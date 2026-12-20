@@ -26,9 +26,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/build
-        with:
-          mac-certificate: ${{ secrets.MAC_CERTIFICATE }}
-          mac-certificate-password: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
       - uses: actions/upload-artifact@v5
         with:
           name: MarkLatex-test-installer-${{ matrix.artifact }}

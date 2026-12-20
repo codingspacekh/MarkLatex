@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 
 
 def frozen() -> bool:
@@ -91,7 +91,7 @@ def prepare_mac(archive: Path, old_app: Path) -> Prepared | None:
     return Prepared("mac", apps[0])
 
 
-def mac_script(new_app: Path, old_app: Path, pid: int, reopen: bool) -> str:
+def mac_script(new_app: PurePath, old_app: PurePath, pid: int, reopen: bool) -> str:
     """Wait for MarkLatex to close, then put the new app in the old one's place. If the
     move fails half way, the old app is put back."""
     new, old = shlex.quote(str(new_app)), shlex.quote(str(old_app))

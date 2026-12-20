@@ -37,7 +37,7 @@ class ExporterTest(unittest.TestCase):
     def test_the_app_starts_without_loading_the_pdf_library(self):
         """fpdf takes half a second to load: only an export should wait for it."""
         check = "import sys, marklatex.app; print('fpdf' in sys.modules)"
-        result = subprocess.run([sys.executable, "-c", check], capture_output=True, text=True,
+        result = subprocess.run([sys.executable, "-c", check], capture_output=True, encoding="utf-8",
                                 env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[1] / "src")})
         self.assertEqual(result.stdout.strip(), "False", result.stderr)
 
@@ -184,7 +184,7 @@ class FakeExporter(Exporter):
     label, extension = "Text", ".txt"
 
     def write(self, note, notes_folder, path):
-        path.write_text(note.text.upper())
+        path.write_text(note.text.upper(), encoding="utf-8")
 
 
 class ExportPresenterTest(unittest.TestCase):
@@ -199,7 +199,7 @@ class ExportPresenterTest(unittest.TestCase):
             workspace.open("A", "shout")
             window.export_path = Path(folder) / "a.txt"
             presenter.export("txt")
-            self.assertEqual(window.export_path.read_text(), "SHOUT")
+            self.assertEqual(window.export_path.read_text(encoding="utf-8"), "SHOUT")
             self.assertIn("Exported A", window.status)
 
 

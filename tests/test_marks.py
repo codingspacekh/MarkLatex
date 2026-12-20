@@ -106,11 +106,14 @@ class OutputTest(unittest.TestCase):
                 self.assertIn(part, latex)
 
     def test_pdf(self):
+        try:
+            import pymupdf
+        except ImportError:
+            self.skipTest("pymupdf reads the PDF back")
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         path = Path(folder.name) / "note.pdf"
         EXPORTERS["pdf"].export("Note", NOTE, folder.name, path)
-        import pymupdf
         text = pymupdf.open(path)[0].get_text()
         for part in ("☐", "☑", "7.", "Catalyst", "Because", "Ctrl"):
             with self.subTest(part=part):

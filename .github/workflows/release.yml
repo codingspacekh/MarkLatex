@@ -3,12 +3,10 @@ name: Release
 # As OneEditor's and MicroLab's: pushing a version tag (vX.Y.Z, on the merge into main)
 # makes a DRAFT release in this repo, and builds every installer into it: Windows, and
 # macOS for both chips (each checks itself first). latest.json is added last: installed
-# apps read it to find the next version. Publishing the draft releases it to every
-# installed MarkLatex. See docs/RELEASING.md.
-#
-# Secrets (optional): MAC_CERTIFICATE and MAC_CERTIFICATE_PASSWORD, the Mac signing
-# certificate, so Macs can update by themselves. Without them the Mac apps are signed
-# ad hoc, and a Mac is offered the new .dmg in Downloads instead.
+# apps read it to find the next version. Then, on the Mac with the signing certificate,
+# `python tools/release_mac.py vX.Y.Z` signs the two Mac apps with it and puts them back
+# in the draft (the certificate never leaves that Mac). Publishing the draft releases it
+# to every installed MarkLatex. See docs/RELEASING.md.
 on:
   push:
     tags: ['v*']
@@ -50,9 +48,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/build
-        with:
-          mac-certificate: ${{ secrets.MAC_CERTIFICATE }}
-          mac-certificate-password: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
       - name: Attach the installers to the draft release
         shell: bash
         run: gh release upload "$TAG" --clobber release/*

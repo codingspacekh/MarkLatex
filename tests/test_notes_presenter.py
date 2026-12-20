@@ -124,7 +124,7 @@ class NotesPresenterTest(unittest.TestCase):
         self.workspace.edit("# Apple pie\n")
         self.sidebar.folder_to_pick = str(self.home / "school")
         self.presenter.change_folder()                        # autosave is on by default
-        self.assertEqual((self.home / "notes" / "Apple.md").read_text(), "# Apple pie\n")
+        self.assertEqual((self.home / "notes" / "Apple.md").read_text(encoding="utf-8"), "# Apple pie\n")
         self.assertEqual(self.workspace.documents, [])
 
     # ---------- Day 60 ----------
@@ -187,7 +187,7 @@ class NotesPresenterTest(unittest.TestCase):
 
     def test_change_to_a_folder_that_cant_be_made(self):
         blocker = self.home / "file.txt"
-        blocker.write_text("a file, not a folder")
+        blocker.write_text("a file, not a folder", encoding="utf-8")
         self.sidebar.folder_to_pick = str(blocker / "notes")
         self.presenter.change_folder()
         self.assertEqual(len(self.sidebar.errors), 1)
@@ -201,22 +201,22 @@ class SettingsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
             self.assertEqual(Settings.load(path).notes_folder, "")
-            path.write_text("{ not json")
+            path.write_text("{ not json", encoding="utf-8")
             self.assertEqual(Settings.load(path).notes_folder, "")
 
     def test_values_of_the_wrong_kind_give_defaults(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
-            path.write_text('["not", "a", "dict"]')
+            path.write_text('["not", "a", "dict"]', encoding="utf-8")
             self.assertEqual(Settings.load(path).font_size, 15)
-            path.write_text('{"font_size": "big", "autosave": false}')
+            path.write_text('{"font_size": "big", "autosave": false}', encoding="utf-8")
             settings = Settings.load(path)
             self.assertEqual((settings.font_size, settings.autosave), (15, False))
 
     def test_out_of_range_values_are_fixed(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
-            path.write_text('{"font_size": 200, "appearance": "Purple", "split": 0.99}')
+            path.write_text('{"font_size": 200, "appearance": "Purple", "split": 0.99}', encoding="utf-8")
             settings = Settings.load(path)
             self.assertEqual((settings.font_size, settings.appearance, settings.split), (28, "Dark", 0.8))
 

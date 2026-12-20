@@ -5,7 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest import mock
 
 from marklatex import __version__, about, config
@@ -84,14 +84,15 @@ class FeedTest(unittest.TestCase):
 class InstallingTest(unittest.TestCase):
 
     def test_mac_swap_waits_then_puts_the_old_one_back_if_it_fails(self):
-        script = installing.mac_script(Path("/tmp/new/MarkLatex.app"), Path("/Applications/MarkLatex.app"),
-                                       123, reopen=True)
+        script = installing.mac_script(PurePosixPath("/tmp/new/MarkLatex.app"),
+                                       PurePosixPath("/Applications/MarkLatex.app"), 123, reopen=True)
         lines = script.splitlines()
         self.assertIn("kill -0 123", lines[0])
         self.assertIn("mv /Applications/MarkLatex.app /Applications/MarkLatex.app.old", script)
         self.assertIn("else mv /Applications/MarkLatex.app.old /Applications/MarkLatex.app", script)
         self.assertEqual(lines[-1], "open /Applications/MarkLatex.app")
-        quoted = installing.mac_script(Path("/tmp/a b.app"), Path("/x/M L.app"), 1, reopen=False)
+        quoted = installing.mac_script(PurePosixPath("/tmp/a b.app"), PurePosixPath("/x/M L.app"), 1,
+                                       reopen=False)
         self.assertIn("'/tmp/a b.app'", quoted)
         self.assertNotIn("open", quoted)
 
@@ -288,8 +289,8 @@ class ReleaseToolsTest(unittest.TestCase):
 
     def part(self, key, version=__version__):
         path = self.folder / f"feed-{key}.json"
-        path.write_text(json.dumps({"version": version, "files": {key: {"name": f"{key}.bin", "sha256": SHA,
-                                                                          "size": 1}}}))
+        files = {key: {"name": f"{key}.bin", "sha256": SHA, "size": 1}}
+        path.write_text(json.dumps({"version": version, "files": files}), encoding="utf-8")
         return path
 
     def test_parts_make_latest_json(self):
@@ -307,7 +308,8 @@ class ReleaseToolsTest(unittest.TestCase):
     def test_the_tag_and_the_version_are_one(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn("src/marklatex/__init__.py", workflow)
-        self.assertIn('__version__ = "', (ROOT / "src" / "marklatex" / "__init__.py").read_text())
+        init = ROOT / "src" / "marklatex" / "__init__.py"
+        self.assertIn('__version__ = "', init.read_text(encoding="utf-8"))
 
 
 class OldFolderTest(unittest.TestCase):
@@ -318,9 +320,9 @@ class OldFolderTest(unittest.TestCase):
     def test_the_old_folder_is_renamed_once(self):
         old, new = self.home / "MarkdownNotes", self.home / "MarkLatex"
         (old / "notes").mkdir(parents=True)
-        (old / "notes" / "a.md").write_text("mine")
+        (old / "notes" / "a.md").write_text("mine", encoding="utf-8")
         config.move_old_folder(new, old)
-        self.assertEqual((new / "notes" / "a.md").read_text(), "mine")
+        self.assertEqual((new / "notes" / "a.md").read_text(encoding="utf-8"), "mine")
         self.assertFalse(old.exists())
 
     def test_an_existing_folder_is_never_touched(self):
@@ -364,3 +366,24 @@ class MenuTest(unittest.TestCase):
         with mock.patch.object(menu_bar, "MAC", False):
             self.assertEqual(menu_bar.accelerator("b"), "Ctrl+B")
             self.assertEqual(menu_bar.accelerator(""), "")
+
+
+class SigningTest(unittest.TestCase):
+    """The Mac certificate stays on the Mac that has it, as in OneEditor and MicroLab:
+    GitHub builds, tools/release_mac.py signs."""
+
+    def test_the_certificate_is_never_asked_of_github(self):
+        for path in (ROOT / ".github").rglob("*.yml"):
+            with self.subTest(path=path.name):
+                text = path.read_text(encoding="utf-8")
+                self.assertNotIn("CERTIFICATE", text)
+                self.assertNotIn("security import", text)
+        release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn("tools/release_mac.py", release)
+
+    def test_release_mac_signs_both_chips(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        self.addCleanup(sys.path.remove, str(ROOT / "tools"))
+        import release_mac
+        self.assertEqual(release_mac.CHIPS, ("arm64", "x64"))
+        self.assertEqual(release_mac.REPO, "codingspacekh/MarkLatex")

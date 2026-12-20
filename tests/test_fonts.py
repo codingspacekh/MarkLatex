@@ -156,14 +156,14 @@ class ExportTest(FolderTest):
 
     def test_web_page(self):
         note = "---\nfont: Source Code Pro\nkhmer-font: Moul\n---\nគណនា words"
-        page = self.export("html", note).read_text()
+        page = self.export("html", note).read_text(encoding="utf-8")
         self.assertIn("--fonts: 'Source Code Pro', 'Moul', system-ui", page)
         self.assertIn("@font-face { font-family: 'Source Code Pro'; src: url(data:font/ttf;base64,", page)
         links, css = font_css(read_note("Words", "note"), self.folder)
         self.assertEqual((links, css), ("", ""))                    # no fonts chosen: nothing
 
     def test_latex(self):
-        tex = self.export("tex", KHMER_NOTE).read_text()
+        tex = self.export("tex", KHMER_NOTE).read_text(encoding="utf-8")
         self.assertIn(r"\setmainfont{SourceSans3-Regular.ttf}[Path=./note-files/fonts/", tex)
         self.assertIn(r"\newfontfamily\khmerfont{KantumruyPro}", tex)
         self.assertIn(r"\section*{{\khmerfont ផ្នែក} Part}", tex)
@@ -171,7 +171,7 @@ class ExportTest(FolderTest):
         self.assertTrue((self.folder / "note-files" / "fonts" / "Sora-Bold.ttf").is_file())
 
     def test_latex_one_font(self):
-        tex = self.export("tex", "---\nfont: Source Code Pro\n---\nWords").read_text()
+        tex = self.export("tex", "---\nfont: Source Code Pro\n---\nWords").read_text(encoding="utf-8")
         self.assertIn(r"\setmainfont{SourceCodePro-Regular.ttf}", tex)
         self.assertNotIn("khmerfont", tex)
 

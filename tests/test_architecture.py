@@ -46,7 +46,7 @@ class ArchitectureTest(unittest.TestCase):
             "        break\n"
         )
         result = subprocess.run([sys.executable, "-c", script],
-                                capture_output=True, text=True, check=True)
+                                capture_output=True, encoding="utf-8", check=True)
         self.assertEqual(result.stdout.strip(), "")
 
 

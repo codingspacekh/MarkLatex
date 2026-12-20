@@ -153,16 +153,24 @@ def build_mac(signer):
         say(f"Checking the signature ({signer})")
         run(["codesign", "--verify", "--deep", "--strict", "--verbose=1", app])
     self_check(app / "Contents" / "MacOS" / "MarkLatex")
-    stem = f"MarkLatex-{__version__}-mac-{chip}"
+    write_feed(f"mac-{chip}", mac_files(app, chip))
+
+
+def mac_files(app, chip, version=__version__):
+    """The .zip (what the app downloads to update itself) and the .dmg (to install), into
+    release/. Their part of latest.json."""
+    stem = f"MarkLatex-{version}-mac-{chip}"
     archive, image = RELEASE / f"{stem}.zip", RELEASE / f"{stem}.dmg"
-    say("The .zip (for updates) and the .dmg (to install)")
+    RELEASE.mkdir(exist_ok=True)
+    archive.unlink(missing_ok=True)
+    say(f"The .zip (for updates) and the .dmg (to install): {stem}")
     run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, archive])
     with tempfile.TemporaryDirectory() as folder:          # the disk image: the app, and a
         shutil.copytree(app, Path(folder) / "MarkLatex.app", symlinks=True)    # link to drag it to
         os.symlink("/Applications", Path(folder) / "Applications")
         run(["hdiutil", "create", "-volname", "MarkLatex", "-srcfolder", folder, "-ov",
              "-format", "UDZO", image])
-    write_feed(f"mac-{chip}", {f"mac-{chip}": entry(archive), f"mac-{chip}-dmg": entry(image)})
+    return {f"mac-{chip}": entry(archive), f"mac-{chip}-dmg": entry(image)}
 
 
 def build_windows():
