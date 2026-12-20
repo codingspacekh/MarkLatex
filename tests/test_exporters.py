@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,7 +9,8 @@ from PIL import Image
 
 from markdown_notes.exporters import EXPORTERS
 from markdown_notes.exporters.base import Exporter
-from markdown_notes.exporters.pdf_exporter import TableWriter, drawn_here, has_formulas
+from markdown_notes.exporters.pdf.blocks import drawn_here
+from markdown_notes.exporters.pdf.tables import TableWriter
 from markdown_notes.markup.parser import parse
 from markdown_notes.models.note_store import NoteStore
 from markdown_notes.models.workspace import Workspace
@@ -27,8 +31,15 @@ class ExporterTest(unittest.TestCase):
 
     def test_every_exporter_follows_the_rules(self):
         for exporter in EXPORTERS.values():
-            self.assertIsInstance(exporter, Exporter)
+            self.assertIsInstance(exporter.load(), Exporter)          # loaded when first used
             self.assertTrue(exporter.extension.startswith("."))
+
+    def test_the_app_starts_without_loading_the_pdf_library(self):
+        """fpdf takes half a second to load: only an export should wait for it."""
+        check = "import sys, markdown_notes.app; print('fpdf' in sys.modules)"
+        result = subprocess.run([sys.executable, "-c", check], capture_output=True, text=True,
+                                env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[1] / "src")})
+        self.assertEqual(result.stdout.strip(), "False", result.stderr)
 
     def test_html_is_a_whole_page_with_the_picture_inside(self):
         path = self.folder / "trip.html"
@@ -94,11 +105,6 @@ class ExporterTest(unittest.TestCase):
         self.assertIn(b"/Subtype /Image", path.read_bytes())    # pictures ...
         self.assertNotIn(b"/Courier", path.read_bytes())        # ... not LaTeX written out
 
-    def test_which_blocks_have_formulas(self):
-        [heading, paragraph, plain, table] = parse("# $x$\n\nThe $y$\n\nno maths\n\n| $z$ |\n|---|")
-        self.assertEqual([has_formulas(b) for b in (heading, paragraph, plain, table)],
-                         [True, True, False, False])
-
     def test_which_blocks_the_pdf_draws_itself(self):
         note = "words\n\n![a](b.png)\n\n| a |\n|---|\n\n> said\n\n```\nx\n```\n\n---"
         [plain, picture, table, quote, code, rule] = parse(note)
@@ -108,7 +114,9 @@ class ExporterTest(unittest.TestCase):
     def test_a_letter_the_font_lacks_comes_from_the_fallback(self):
         from fpdf import FPDF
 
-        from markdown_notes.exporters.pdf_exporter import NotesPDF, Words, load_fonts
+        from markdown_notes.exporters.pdf.fonts import load_fonts
+        from markdown_notes.exporters.pdf.page import NotesPDF
+        from markdown_notes.exporters.pdf.words import Words
         pdf = NotesPDF()
         pdf.typefaces = load_fonts(pdf)
         if not pdf.typefaces.fallback:
@@ -119,7 +127,7 @@ class ExporterTest(unittest.TestCase):
         self.assertIsInstance(pdf, FPDF)
 
     def test_safe_keeps_what_the_fonts_have(self):
-        from markdown_notes.exporters.pdf_exporter import safe
+        from markdown_notes.exporters.pdf.fonts import safe
         self.assertEqual(safe("Erdős–Szekeres ≤ é"), "Erdos\x96Szekeres ? \xe9")
 
     def test_pdf_keeps_dashes_and_curly_quotes(self):
@@ -147,7 +155,7 @@ class ExporterTest(unittest.TestCase):
         pieces = writer.pieces("one two three $\\frac{a}{b}$ four", header=False)
         self.assertEqual([p.text for p in pieces], ["one", "two", "three", "", "four"])   # "" : the formula
         self.assertTrue(pieces[3].png)
-        lines = writer.wrap(pieces, pieces[0].width + pieces[0].space + pieces[1].width)
+        lines = writer.words.wrap(pieces, pieces[0].width + pieces[0].space + pieces[1].width)
         self.assertEqual([[p.text for p in line] for line in lines],
                          [["one", "two"], ["three", ""], ["four"]])
 
@@ -175,8 +183,8 @@ class FakeExporter(Exporter):
     """A pretend strategy: the presenter can't tell the difference."""
     label, extension = "Text", ".txt"
 
-    def export(self, title, text, notes_folder, path):
-        Path(path).write_text(text.upper())
+    def write(self, note, notes_folder, path):
+        path.write_text(note.text.upper())
 
 
 class ExportPresenterTest(unittest.TestCase):

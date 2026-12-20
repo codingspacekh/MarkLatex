@@ -6,15 +6,7 @@ from markdown_notes.models.note_store import NoteStore
 from markdown_notes.models.settings import Settings
 from markdown_notes.models.workspace import Workspace
 from markdown_notes.presenters.preview_presenter import PreviewPresenter
-from tests.fakes import FakePreview, FakeWindow
-
-
-class FakeNotesPresenter:
-    def __init__(self):
-        self.links = []
-
-    def open_link(self, name):
-        self.links.append(name)
+from tests.fakes import FakeNotesPresenter, FakePreview, FakeWindow
 
 
 class PreviewPresenterTest(unittest.TestCase):

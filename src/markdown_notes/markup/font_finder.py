@@ -13,7 +13,9 @@ file need the font's file itself, to put it in. So we look for it, in this order
   2. the fonts that come with the app (assets/fonts);
   3. the computer's own fonts.
 A file's font name is read from inside it (its "name" table, with fontTools), so
-"Times New Roman Bold.ttf" is found as Times New Roman, bold.
+"Times New Roman Bold.ttf" is found as Times New Roman, bold. A .ttc file is a
+collection of fonts in one file (the Mac's Palatino, Baskerville, Khmer MN): each
+font in it is found by its own name, with its number in the file (its "face").
 """
 import re
 import sys
@@ -21,25 +23,34 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
-APP_FONTS = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-STYLES = ("", "B", "I", "BI")                       # regular, bold, italic, bold italic
-FONT_SETTINGS = ("font", "khmer-font")
-# [words]{font="Moul"} (the same as parser.py's FONT)
-INLINE_FONT = re.compile(r'\[[^\]\n]+\]\{\s*font\s*=\s*(?:"([^"\n]+)"|([^}\s]+))\s*\}')
+from markdown_notes.assets import FONTS
+from markdown_notes.markup.front_matter import FONT_SETTINGS, split_front_matter
+from markdown_notes.markup.parser import Block, parse_body, spans_of
+
+APP_FONTS = FONTS
 
 
 @dataclass(frozen=True)
 class FontFiles:
     family: str                                     # its name, as the font says it
     files: dict[str, Path] = field(default_factory=dict)   # style -> file; "" is always there
+    faces: dict[str, int] = field(default_factory=dict)    # style -> its number in a .ttc (else 0)
 
-    def file(self, style: str) -> Path:
-        """The file for this style, or the nearest it has: a font without italics
-        writes italic words upright."""
+    def nearest(self, style: str) -> str:
+        """The style it has that is nearest this one: a font without italics writes
+        italic words upright."""
         for wanted in (style, style.replace("I", ""), style.replace("B", ""), ""):
             if wanted in self.files:
-                return self.files[wanted]
-        return self.files[""]
+                return wanted
+        return ""
+
+    def file(self, style: str) -> Path:
+        """The file for this style, or for the nearest it has."""
+        return self.files[self.nearest(style)]
+
+    def face(self, style: str) -> int:
+        """Which font in its file is this style: 0, but for a collection (.ttc)."""
+        return self.faces.get(self.nearest(style), 0)
 
 
 def system_folders() -> list[Path]:
@@ -72,27 +83,36 @@ def style_of(subfamily: str) -> str | None:
 def fonts_in(folder: Path) -> dict[str, FontFiles]:
     """Every font in a folder (and the folders in it): key(name) -> its files.
     Read once: a folder full of fonts takes a moment."""
-    from fontTools.ttLib import TTFont  # (only needed here: loaded when used)
+    from fontTools.ttLib import TTCollection, TTFont  # (only needed here: loaded when used)
 
     found: dict[str, FontFiles] = {}
     if not folder.is_dir():
         return found
     for path in sorted(folder.rglob("*")):
-        if path.suffix.lower() not in (".ttf", ".otf"):
+        suffix = path.suffix.lower()
+        if suffix not in (".ttf", ".otf", ".ttc"):
             continue
-        try:
-            names = TTFont(path, lazy=True)["name"]
-            family, subfamily = names.getBestFamilyName(), names.getBestSubFamilyName()
+        try:                                        # a .ttc holds several fonts
+            fonts = TTCollection(path, lazy=True).fonts if suffix == ".ttc" else [TTFont(path, lazy=True)]
+            names = [(font["name"].getBestFamilyName(), font["name"].getBestSubFamilyName())
+                     for font in fonts]
         except Exception:                           # a broken file, or not a font: skip it
             continue
-        style = style_of(subfamily or "")
-        if not family or style is None:
-            continue
-        files = found.setdefault(key(family), FontFiles(family)).files
-        files.setdefault(style, path)
+        for face, (family, subfamily) in enumerate(names):
+            style = style_of(subfamily or "")
+            if not family or style is None:
+                continue
+            font = found.setdefault(key(family), FontFiles(family))
+            if style not in font.files:
+                font.files[style] = path
+                if suffix == ".ttc":
+                    font.faces[style] = face
     for font in found.values():                     # only bold (Sora): that is its regular too
         if "" not in font.files:
-            font.files[""] = next(iter(font.files.values()))
+            first = next(iter(font.files))
+            font.files[""] = font.files[first]
+            if first in font.faces:
+                font.faces[""] = font.faces[first]
     return found
 
 
@@ -108,12 +128,15 @@ def find_font(name: str, notes_folder: str | Path | None = None) -> FontFiles | 
     return None
 
 
-def fonts_named(text: str, settings: dict[str, str]) -> list[str]:
+def fonts_named(settings: dict[str, str], blocks: list[Block]) -> list[str]:
     """The fonts a note asks for: font: and khmer-font:, and [words]{font="..."}."""
     names = [settings[name].strip() for name in FONT_SETTINGS if settings.get(name, "").strip()]
-    names += [(quoted or bare).strip() for quoted, bare in INLINE_FONT.findall(text)]
+    names += [span.target for span in spans_of(blocks, "font")]   # (not ones in ``` code)
     return list(dict.fromkeys(names))               # each once, in order
 
 
-def missing_fonts(text: str, settings: dict[str, str], notes_folder: str | Path | None) -> list[str]:
-    return [name for name in fonts_named(text, settings) if find_font(name, notes_folder) is None]
+def missing_fonts(text: str, notes_folder: str | Path | None) -> list[str]:
+    """The fonts a note asks for that can't be found."""
+    settings, body = split_front_matter(text)
+    return [name for name in fonts_named(settings, parse_body(settings, body))
+            if find_font(name, notes_folder) is None]

@@ -1,5 +1,6 @@
 from markdown_notes.models.note_index import current_texts
 from markdown_notes.models.search import SearchError, search
+from markdown_notes.presenters.later import Later
 
 SEARCH_DELAY = 300
 
@@ -14,16 +15,13 @@ class SearchPresenter:
         self.notes = notes                  # the NotesPresenter, which knows how to open a note
         self.editor_view = editor_view
         self.window = window
-        self.job = None
+        self.waiting = Later(window, SEARCH_DELAY, self.run_search)
 
     def query_changed(self):
         """Called on every key press in the search box: wait for a pause."""
-        if self.job is not None:
-            self.window.cancel(self.job)
-        self.job = self.window.schedule(SEARCH_DELAY, self.run_search)
+        self.waiting.start()
 
     def run_search(self):
-        self.job = None
         query, use_regex = self.panel.get_query()
         try:
             results = search(current_texts(self.store, self.workspace), query, use_regex)

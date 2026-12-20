@@ -17,14 +17,16 @@ from markdown_notes.markup.alerts import (
 from markdown_notes.markup.font_finder import FontFiles, find_font, fonts_named
 from markdown_notes.markup.front_matter import (
     PLACE,
+    columns,
     fill_in,
+    font_size,
     is_khmer_digits,
-    split_front_matter,
+    margin_look,
+    margin_values,
     three_parts,
-    today,
 )
-from markdown_notes.markup.html_renderer import css_name, to_html
-from markdown_notes.markup.khmer import has_khmer
+from markdown_notes.markup.html_renderer import blocks_html, css_name
+from markdown_notes.markup.note import Note, note_fonts
 from markdown_notes.markup.numbering import CSS_KINDS, KHMER_LETTERS
 
 # Mermaid turns the text of each <pre class="mermaid"> into a drawing when the page opens.
@@ -183,25 +185,23 @@ class HtmlExporter(Exporter):
     label = "Web page"
     extension = ".html"
 
-    def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
-        note = text
-        settings, text = split_front_matter(text)
-        title = settings.get("title", title)
-        body = self.fix_image_paths(to_html(note), notes_folder, self.embed)   # (reads formulas: left)
+    def write(self, note: Note, notes_folder: Path, path: Path) -> None:
+        settings, title = note.settings, note.title
+        body = self.fix_image_paths(blocks_html(note.blocks), notes_folder, self.embed)
         scripts = MERMAID if 'class="mermaid"' in body else ""     # only pages with diagrams
         if 'class="math' in body:                                  # or with formulas
             scripts += KATEX
-        values = {"title": title, "date": today(), **settings}
+        values = margin_values(settings, title)
         margins = page_css(settings, values)
         margins += print_layout(settings)
-        links, fonts_css = note_fonts(note, settings, notes_folder, has_khmer(text))
+        links, fonts_css = font_css(note, notes_folder)
         margins += fonts_css
-        lang = "km" if has_khmer(text) else "en"                  # Khmer: its own font
+        lang = "km" if note.khmer else "en"                       # Khmer: its own font
         page = PAGE.format(title=escape(title), lang=lang, body=body, scripts=scripts, ALERT_CSS=ALERT_CSS,
                            BADGE_CSS=BADGE_CSS, FONT_LINKS=FONT_LINKS + links, PAGE_CSS=margins,
                            KHMER_LETTER_SYMBOLS=" ".join(f'"{letter}"' for letter in KHMER_LETTERS),
                            LIST_CSS=LIST_CSS)
-        Path(path).write_text(page, encoding="utf-8")
+        path.write_text(page, encoding="utf-8")
 
     @staticmethod
     def embed(image_path: Path) -> str | None:
@@ -215,8 +215,7 @@ class HtmlExporter(Exporter):
         return f"data:{kind};base64,{base64.b64encode(data).decode('ascii')}"
 
 
-def note_fonts(note: str, settings: dict[str, str], notes_folder: str | Path,
-               khmer: bool) -> tuple[str, str]:
+def font_css(note: Note, notes_folder: str | Path) -> tuple[str, str]:
     """The fonts a note chooses (font:, khmer-font:, [words]{font="..."}).
 
     A browser looks along a list of fonts for each letter: "Georgia", "Battambang"
@@ -225,7 +224,8 @@ def note_fonts(note: str, settings: dict[str, str], notes_folder: str | Path,
     file, if it is in the notes' fonts folder (put inside the page, like pictures),
     or Google's free fonts (from the internet, like the app's own fonts), or the
     computer, if it is installed there. Gives (links for the page's head, its CSS)."""
-    names = fonts_named(note, settings)
+    settings = note.settings
+    names = fonts_named(settings, note.blocks)
     if not names:
         return "", ""
     css, links = [], []
@@ -236,25 +236,22 @@ def note_fonts(note: str, settings: dict[str, str], notes_folder: str | Path,
         font = find_font(name, notes_folder)
         if font is not None and Path(notes_folder) / "fonts" in font.file("").parents:   # the notes' own
             css += font_faces(name, font)
-    text, khmer_font = settings.get("font", "").strip(), settings.get("khmer-font", "").strip()
-    if khmer:                                          # Khmer: its font, or Kantumruy Pro
-        stack = [text, khmer_font or "Kantumruy Pro"] if text else [khmer_font or "Kantumruy Pro"]
-        headings = stack
-    else:
-        stack = [text] if text else ["Source Sans 3"]
-        headings = [text] if text else ["Sora"]
-    if text or khmer_font:
-        listed = ", ".join(css_name(name) for name in stack if name)
-        heading = ", ".join(css_name(name) for name in headings if name)
+    if settings.get("font", "").strip() or settings.get("khmer-font", "").strip():
+        fonts = note_fonts(settings, note.khmer)       # (a browser finds them itself)
+        listed = ", ".join(css_name(name) for name in fonts.names())
+        heading = ", ".join(css_name(name) for name in fonts.heading_names())
         css.append(f"  body {{ --fonts: {listed}, system-ui, sans-serif; "
                    f"--heading-fonts: {heading}, var(--fonts); }}")
     return "\n" + "\n".join(links), "\n" + "\n".join(css)
 
 
 def font_faces(name: str, font: FontFiles) -> list[str]:
-    """@font-face rules with the font's files inside them, as data: addresses."""
+    """@font-face rules with the font's files inside them, as data: addresses. (Not a
+    collection of fonts, .ttc: a browser can't take one; it finds the font by name.)"""
     faces = []
     for style, path in font.files.items():
+        if path.suffix.lower() == ".ttc":
+            continue
         try:
             data = base64.b64encode(path.read_bytes()).decode("ascii")
         except OSError:
@@ -276,7 +273,7 @@ def page_css(settings: dict[str, str], values: dict[str, str]) -> str:
     boxes: list[str] = []                                  # every page's
     first: list[str] = []                                  # page 1's own
     for which, edge in (("header", "top"), ("footer", "bottom")):
-        colour = settings.get(f"{which}-color", "").strip().lower()      # header-color: red
+        colour = margin_look(settings, which).colour                    # header-color: red
         strong = badge_colors(colour)[0] if colour else ""
         look = f'font: 9pt "Source Sans 3", system-ui, sans-serif; color: {strong or "#57606a"};'
         lines = [(boxes, settings.get(which, ""))]
@@ -302,13 +299,9 @@ def print_layout(settings: dict[str, str]) -> str:
     """columns: 2 and font-size: 9 in a note's settings, for the printed page. On
     screen the page stays one easy-to-read column."""
     rules = []
-    try:
-        columns = min(max(int(settings.get("columns", "1")), 1), 3)
-        size = float(settings["font-size"]) if "font-size" in settings else None
-    except ValueError:
-        return ""
-    if columns > 1:
-        rules.append(f"    body {{ max-width: none; column-count: {columns}; column-gap: 8mm; }}\n"
+    count, size = columns(settings), font_size(settings)
+    if count > 1:
+        rules.append(f"    body {{ max-width: none; column-count: {count}; column-gap: 8mm; }}\n"
                      "    h1, h2, h3, h4 { break-after: avoid-column; }\n"
                      "    .page-break { break-after: page; }\n"
                      "    pre, table, figure, div.math { break-inside: avoid-column; }")

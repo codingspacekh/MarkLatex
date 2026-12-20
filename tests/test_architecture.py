@@ -50,5 +50,55 @@ class ArchitectureTest(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "")
 
 
+class LayersTest(unittest.TestCase):
+    """The parts of a big package each use only the ones before them, so a part can
+    be read (and changed) knowing only what comes before it, and no import goes
+    round in a circle."""
+    PACKAGES = {
+        "exporters.pdf": ["style", "fonts", "page", "words", "tables", "margins", "blocks", "exporter"],
+        "markup.plot": ["expressions", "parts", "geometry", "reader", "measure", "painter", "drawing"],
+    }
+
+    def test_parts_use_only_earlier_ones(self):
+        import ast
+        for package, parts in self.PACKAGES.items():
+            folder = Path(markdown_notes.__file__).parent.joinpath(*package.split("."))
+            self.assertEqual(sorted(parts + ["__init__"]), sorted(p.stem for p in folder.glob("*.py")))
+            prefix = f"markdown_notes.{package}."
+            for number, part in enumerate(parts):
+                tree = ast.parse((folder / f"{part}.py").read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    module = node.module or "" if isinstance(node, ast.ImportFrom) else ""
+                    if module.startswith(prefix):
+                        used = module.removeprefix(prefix)
+                        with self.subTest(part=f"{package}.{part}", uses=used):
+                            self.assertLess(parts.index(used), number)
+
+
+class PortsTest(unittest.TestCase):
+    """presenters/ports.py lists what each view must do. The real view and the test's
+    fake must both do all of it, or a presenter tested with the fake would break in
+    the app."""
+
+    def test_views_and_fakes_have_every_method(self):
+        import importlib
+        import inspect
+
+        from markdown_notes.presenters.ports import VIEWS
+        from tests import fakes
+        for protocol, (real, fake) in VIEWS.items():
+            module, name = real.rsplit(".", 1)
+            classes = [getattr(importlib.import_module(module), name), getattr(fakes, fake)]
+            wanted = [name for name, _ in inspect.getmembers(protocol, inspect.isfunction)
+                      if not name.startswith("_")]
+            for cls in classes:
+                for method in wanted:
+                    with self.subTest(view=cls.__name__, method=method):
+                        self.assertTrue(callable(getattr(cls, method, None)))
+                        mine = inspect.signature(getattr(cls, method))
+                        theirs = inspect.signature(getattr(protocol, method))
+                        self.assertEqual(len(mine.parameters), len(theirs.parameters))
+
+
 if __name__ == "__main__":
     unittest.main()

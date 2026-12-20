@@ -2,9 +2,9 @@
 The pictures are drawn by tools/make_icon.py."""
 import sys
 import tkinter
-from pathlib import Path
 
-ASSETS = Path(__file__).resolve().parent.parent / "assets"
+from markdown_notes.assets import ASSETS
+
 ICON_PNG = ASSETS / "icon.png"            # macOS and Linux
 ICON_ICO = ASSETS / "icon.ico"            # Windows: one file with every size it needs
 

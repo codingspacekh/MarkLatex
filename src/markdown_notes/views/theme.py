@@ -1,12 +1,25 @@
 """Colours and fonts shared by every view. A pair means (light mode, dark mode)."""
 import sys
 
+import customtkinter as ctk
+
 if sys.platform == "win32":
     MONO = "Consolas"
 elif sys.platform == "darwin":
     MONO = "Menlo"
 else:
     MONO = "DejaVu Sans Mono"
+
+
+
+def mode() -> str:
+    """ "Light" or "Dark": the mode the app is in now (System picks one of them)."""
+    return ctk.get_appearance_mode()
+
+
+def is_dark() -> bool:
+    return mode() == "Dark"
+
 
 SIDEBAR = ("gray90", "gray14")
 SELECTED = ("gray78", "gray26")

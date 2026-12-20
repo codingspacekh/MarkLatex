@@ -50,6 +50,14 @@ class HighlighterTest(unittest.TestCase):
         text = "```\n# not a heading\n```"
         self.assertEqual(found(text)[-1], ("codeblock", text))     # drawn last, on top
 
+    def test_code_block_moved_in(self):
+        text = "  ```\n  # still code\n  ```"                       # as the parser reads it
+        self.assertIn(("codeblock", text), found(text))
+
+    def test_badges_and_fonts(self):
+        self.assertEqual(found('[EASY]{.green} [ស]{font="Moul"}'),
+                         [("link", "[EASY]{.green}"), ("link", '[ស]{font="Moul"}'), ("khmer", "ស")])
+
 
 if __name__ == "__main__":
     unittest.main()

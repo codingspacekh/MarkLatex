@@ -1,5 +1,9 @@
-"""A few notes to start with, so the app isn't empty the first time it opens."""
+"""A few notes to start with, so the app isn't empty the first time it opens, and
+the cheat sheets: notes that show how to write text, formulas, drawings and documents."""
+from markdown_notes.assets import GUIDES
 from markdown_notes.models.note_store import NoteStore
+
+FIRST_GUIDE = "Cheat sheet - Markdown"     # the one the ? button opens
 
 STARTER_NOTES = {
     "Welcome": """# Welcome to Markdown Notes
@@ -15,6 +19,10 @@ Your notes are ordinary *.md* files, so any editor can open them.
 - Write `code` between back-ticks
 
 > Tip: everything saves by itself a moment after you stop typing.
+
+The **?** button opens the cheat sheets: [[Cheat sheet - Markdown]], [[Cheat sheet - Math]],
+[[Cheat sheet - Drawings]], [[Cheat sheet - Geometry]], [[Cheat sheet - Physics diagrams]],
+[[Cheat sheet - Worksheets and books]] and [[Cheat sheet - Document styles]], with example papers to copy.
 
 Links look like [this](https://www.python.org). Links to other notes look like [[Science homework]].
 
@@ -54,10 +62,26 @@ See also [[Welcome]].
 }
 
 
+def guides() -> dict[str, str]:
+    """The cheat sheets and example notes that come with the app, by name."""
+    return {path.stem: path.read_text(encoding="utf-8") for path in sorted(GUIDES.glob("*.md"))}
+
+
+def add_guides(store: NoteStore) -> list[str]:
+    """Put in the cheat sheets the folder doesn't have. A note of the same name is
+    never written over: it may be the user's own, or a sheet they changed."""
+    added = []
+    for name, text in guides().items():
+        if not store.exists(name):
+            store.write(name, text)
+            added.append(name)
+    return added
+
+
 def create_starter_notes(store: NoteStore) -> int:
-    """Only when the folder has no notes at all."""
+    """Only when the folder has no notes at all: the welcome notes and the cheat sheets."""
     if store.list_notes():
         return 0
     for name, text in STARTER_NOTES.items():
         store.write(name, text)
-    return len(STARTER_NOTES)
+    return len(STARTER_NOTES) + len(add_guides(store))

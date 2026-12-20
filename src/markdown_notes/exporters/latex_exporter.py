@@ -14,20 +14,27 @@ import re
 import shutil
 from pathlib import Path
 
+from markdown_notes import assets
+from markdown_notes.assets import KHMER, font_file
 from markdown_notes.exporters.base import Exporter
 from markdown_notes.markup import plot
 from markdown_notes.markup.alerts import alert_colors, badge_colors, heading_look
 from markdown_notes.markup.font_finder import APP_FONTS, find_font
 from markdown_notes.markup.front_matter import (
     fill_in,
+    formulas_left,
+    has_margins,
     is_khmer_digits,
-    split_front_matter,
+    logo_path,
+    margin_look,
+    margin_values,
+    page_start,
     three_parts,
-    today,
 )
-from markdown_notes.markup.khmer import FONT_FOLDER, has_khmer
+from markdown_notes.markup.khmer import KHMER_PHRASE, has_khmer
+from markdown_notes.markup.note import Note, note_fonts
 from markdown_notes.markup.numbering import list_marker, style_parts
-from markdown_notes.markup.parser import Block, is_web_address, parse, parse_inline
+from markdown_notes.markup.parser import Block, is_web_address, parse_inline
 from markdown_notes.models.note_store import write_text_file
 
 # Characters that mean something to LaTeX, and how to write them as plain letters.
@@ -40,8 +47,6 @@ HEADINGS = {1: r"\section*", 2: r"\subsection*", 3: r"\subsubsection*", 4: r"\pa
             5: r"\subparagraph*", 6: r"\subparagraph*"}
 
 # Khmer inside a formula: LaTeX's maths letters have none, so the words go in \text{}.
-KHMER_LETTER = r"[\u1780-\u17ff\u19e0-\u19ff]"
-KHMER_RUN = re.compile(rf"{KHMER_LETTER}(?:[\u1780-\u17ff\u19e0-\u19ff\u200b ]*{KHMER_LETTER})?")
 MATH_WORDS = re.compile(r"\\(mathrm|mathbf|mathit|mathsf|operatorname)\{([^{}]*)\}")
 TEXT_GROUP = re.compile(r"\\(?:text|textbf|textit|textrm|mbox)\{(?:[^{}]|\{[^{}]*\})*\}")
 # The app's own short ways of writing, the standard LaTeX way.
@@ -58,10 +63,8 @@ class LatexExporter(Exporter):
     label = "LaTeX document"
     extension = ".tex"
 
-    def export(self, title: str, text: str, notes_folder: str | Path, path: str | Path) -> None:
-        path = Path(path)
-        writer = LatexWriter(Path(notes_folder), path)
-        write_text_file(path, writer.document(title, text))
+    def write(self, note: Note, notes_folder: Path, path: Path) -> None:
+        write_text_file(path, LatexWriter(notes_folder, path).document(note))
 
 
 def escape(text: str) -> str:
@@ -76,7 +79,7 @@ def maths(latex: str) -> str:
     latex = MATH_WORDS.sub(lambda found: rf"\text{{{found[2]}}}" if has_khmer(found[2]) else found[0], latex)
     pieces = re.split(f"({TEXT_GROUP.pattern})", latex)   # (the words in \text{} are left alone)
     latex = "".join(piece if TEXT_GROUP.fullmatch(piece)
-                    else KHMER_RUN.sub(lambda found: rf"\text{{{found[0]}}}", piece) for piece in pieces)
+                    else KHMER_PHRASE.sub(lambda found: rf"\text{{{found[0]}}}", piece) for piece in pieces)
     latex = ARC.sub(r"\\overset{\\frown}{", latex)
     return latex.replace("°", r"^{\circ}")
 
@@ -112,18 +115,17 @@ class LatexWriter:
         self.split_khmer = False                           # Khmer letters in a font of their own
 
     # ---------- the whole document
-    def document(self, title: str, text: str) -> str:
-        self.settings, _ = split_front_matter(text)
-        title = self.settings.get("title", title)
-        body = self.blocks(parse(text))
+    def document(self, note: Note) -> str:
+        self.settings, title = note.settings, note.title
+        body = self.blocks(note.blocks)
         margins = self.margins(title)                      # (before the preamble: it adds packages)
-        preamble = self.preamble(title, text)              # (it decides split_khmer)
+        preamble = self.preamble(title, note.khmer)        # (it decides split_khmer)
         if self.split_khmer:
             body, margins = self.khmer_letters(body), self.khmer_letters(margins)
         return preamble + "\\begin{document}\n" + margins + body + "\\end{document}\n"
 
-    def preamble(self, title: str, text: str) -> str:
-        left = self.settings.get("formulas", "").strip().lower() == "left"
+    def preamble(self, title: str, khmer: bool) -> str:
+        left = formulas_left(self.settings)
         lines = ["% Made by Markdown Notes. Compile it with XeLaTeX:  xelatex " + self.path.name,
                  f"\\documentclass[11pt,a4paper{',fleqn' if left else ''}]{{article}}",
                  r"\usepackage[margin=2cm]{geometry}",
@@ -136,7 +138,7 @@ class LatexWriter:
                  r"\usepackage{array}"]
         lines += [rf"\usepackage{{{name}}}" for name in sorted(self.packages)]
         lines.append(r"\usepackage[hidelinks]{hyperref}")
-        lines += self.note_fonts(has_khmer(text) or is_khmer_digits(self.settings))
+        lines += self.note_fonts(khmer)
         if left:
             lines.append(r"\setlength{\mathindent}{1.5em}")
         lines += [rf"\definecolor{{{name}}}{{HTML}}{{{colour.lstrip('#').upper()}}}"
@@ -150,23 +152,19 @@ class LatexWriter:
         for a Khmer note, and the ones its words choose ([សាលា]{font="Moul"}).
         With font: in a Khmer note, the Khmer letters keep a font of their own: each
         piece of Khmer goes in {\khmerfont ...} (khmer_letters)."""
-        text_font = self.font_spec(self.settings.get("font", ""))
-        khmer_font = self.font_spec(self.settings.get("khmer-font", ""), khmer=True) if khmer else None
-        lines = []
-        if khmer:
-            kantumruy = self.khmer_font()                  # (the line breaks, the digits, too)
-            if khmer_font is None and text_font is None:
-                return kantumruy + self.font_lines
-            main = text_font or khmer_font
-            lines.append(rf"\setmainfont{main}")
-            if text_font is not None:                      # Latin in one, Khmer in another
-                letters = khmer_font or kantumruy[0].replace(r"\setmainfont", "", 1)
-                lines.append(rf"\newfontfamily\khmerfont{letters}")
-                self.split_khmer = True
-            return lines + kantumruy[1:] + self.font_lines
-        if text_font is not None:
-            lines.append(rf"\setmainfont{text_font}")
-        return lines + self.font_lines
+        fonts = note_fonts(self.settings, khmer, lambda name: find_font(name, self.notes_folder) is not None)
+        if not khmer:                                      # LaTeX's own font, or the note's
+            return ([rf"\setmainfont{self.font_spec(fonts.text)}"] if fonts.chosen else []) + self.font_lines
+        kantumruy = self.khmer_font()                      # (the line breaks, the digits, too)
+        if fonts.text == assets.KHMER:
+            return kantumruy + self.font_lines
+        lines = [rf"\setmainfont{self.font_spec(fonts.text, khmer=not fonts.split)}"]
+        if fonts.split:                                    # Latin in one, Khmer in another
+            letters = (kantumruy[0].replace(r"\setmainfont", "", 1) if fonts.khmer == assets.KHMER
+                       else self.font_spec(fonts.khmer, khmer=True))
+            lines.append(rf"\newfontfamily\khmerfont{letters}")
+            self.split_khmer = True
+        return lines + kantumruy[1:] + self.font_lines
 
     def font_spec(self, name: str, khmer: bool = False) -> str | None:
         """fontspec's way to name a font: {Georgia} for one the computer has, or
@@ -185,8 +183,13 @@ class LatexWriter:
         for path in set(font.files.values()):
             shutil.copyfile(path, fonts / path.name)
         options = [f"Path=./{self.files_name}/fonts/"]
-        options += [f"{option}={font.files[style].name}" for style, option in
-                    (("B", "BoldFont"), ("I", "ItalicFont"), ("BI", "BoldItalicFont")) if style in font.files]
+        if "" in font.faces:                               # a collection (.ttc): which font in it
+            options.append(f"FontIndex={font.faces['']}")
+        for style, option in (("B", "Bold"), ("I", "Italic"), ("BI", "BoldItalic")):
+            if style in font.files:
+                options.append(f"{option}Font={font.files[style].name}")
+                if style in font.faces:
+                    options.append(f"{option}Features={{FontIndex={font.faces[style]}}}")
         return f"{{{font.files[''].name}}}[{', '.join(options)}{script}]"
 
     def font_command(self, name: str, khmer: bool) -> str | None:
@@ -209,7 +212,7 @@ class LatexWriter:
         whose words chose their font."""
         def wrap(found: re.Match[str]) -> str:
             return found[0] if found[1] else rf"{{\khmerfont {found[0]}}}"
-        return re.sub(rf"(\\notefont[A-Z]+\{{(?:\\.|[^{{}}])*\}})|{KHMER_RUN.pattern}", wrap, latex)
+        return re.sub(rf"(\\notefont[A-Z]+\{{(?:\\.|[^{{}}])*\}})|{KHMER_PHRASE.pattern}", wrap, latex)
 
     def khmer_font(self) -> list[str]:
         """Kantumruy Pro, copied from the app next to the .tex file, for every word
@@ -217,8 +220,8 @@ class LatexWriter:
         knows the words), like the app does."""
         fonts = self.files / "fonts"
         fonts.mkdir(parents=True, exist_ok=True)
-        for weight in ("Regular", "Bold"):
-            source = FONT_FOLDER / f"KantumruyPro-{weight}.ttf"
+        for style in ("", "B"):
+            source = font_file(KHMER, style)
             if source.is_file():
                 shutil.copyfile(source, fonts / source.name)
         return [rf"\setmainfont{{KantumruyPro}}[Path=./{self.files_name}/fonts/, Extension=.ttf,"
@@ -239,15 +242,14 @@ class LatexWriter:
         the fancyhdr package."""
         settings = self.settings
         lines = []
-        if settings.get("page-start", "").strip().isdigit():
-            lines.append(rf"\setcounter{{page}}{{{int(settings['page-start'])}}}")
+        if page_start(settings) is not None:
+            lines.append(rf"\setcounter{{page}}{{{page_start(settings)}}}")
         if is_khmer_digits(settings):
             lines.append(r"\renewcommand{\thepage}{\expandafter\khmerdigits\expandafter{\number\value{page}}}")
-        names = ("header", "footer", "first-header", "first-footer", "logo")
-        if not any(settings.get(name) for name in names):
+        if not has_margins(settings):
             return "\n".join(lines) + "\n" if lines else ""
         self.packages |= {"fancyhdr", "lastpage"}
-        values = {"title": title, "date": today(), **settings}
+        values = margin_values(settings, title)
         logo = self.logo()
         lines.append(r"\pagestyle{fancy}")
         lines += self.page_style(settings.get("header", ""), settings.get("footer", ""), values, logo)
@@ -258,13 +260,19 @@ class LatexWriter:
             lines.append(r"\fancypagestyle{firstpage}{")
             lines += self.page_style(header, footer, values, first_logo)
             lines += ["}", r"\thispagestyle{firstpage}"]
+        if "last-header" in settings or "last-footer" in settings:   # the page the document ends on
+            header = settings.get("last-header", settings.get("header", ""))
+            footer = settings.get("last-footer", settings.get("footer", ""))
+            lines.append(r"\fancypagestyle{lastpage}{")
+            lines += self.page_style(header, footer, values, logo if header else "")
+            lines += ["}", r"\AtEndDocument{\thispagestyle{lastpage}}"]
         return "\n".join(lines) + "\n\n"
 
     def page_style(self, header: str, footer: str, values: dict[str, str], logo: str) -> list[str]:
         """The \\fancyhead and \\fancyfoot lines of one page style: left | centre | right."""
         lines = [r"\fancyhf{}"]
         for which, line, command in (("header", header, r"\fancyhead"), ("footer", footer, r"\fancyfoot")):
-            colour = self.settings.get(f"{which}-color", "").strip().lower()
+            colour = margin_look(self.settings, which).colour
             ink = rf"\color{{{self.colour(badge_colors(colour)[0])}}}" if colour else ""
             parts = list(three_parts(line)) if line else ["", "", ""]
             if which == "header" and logo:
@@ -287,7 +295,7 @@ class LatexWriter:
 
     def rule(self, which: str, colour: str) -> str:
         """The line under a header (or over a footer): header-rule: line, double, thick or none."""
-        kind = self.settings.get(f"{which}-rule", "line").strip().lower()
+        kind = margin_look(self.settings, which).rule
         command = r"\headrule" if which == "header" else r"\footrule"
         width = {"none": "0pt", "thick": "1pt"}.get(kind, "0.4pt")
         ink = rf"\color{{{self.colour(badge_colors(colour)[0])}}}" if colour else ""
@@ -300,12 +308,8 @@ class LatexWriter:
 
     def logo(self) -> str:
         """logo: images/logo.png, copied into the files folder; "" if there is none."""
-        name = self.settings.get("logo", "").strip()
-        if not name:
-            return ""
-        source = Path(name).expanduser()
-        source = source if source.is_absolute() else self.notes_folder / source
-        return self.copy(source) if source.is_file() else ""
+        source = logo_path(self.settings, self.notes_folder)
+        return self.copy(source) if source is not None else ""
 
     def copy(self, source: Path) -> str:
         """Copy a picture into the files folder; the path to write in the .tex file."""

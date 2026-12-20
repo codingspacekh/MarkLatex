@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 from markdown_notes.markup import variation
 from markdown_notes.markup.alerts import BADGE_COLORS
-from markdown_notes.markup.front_matter import split_front_matter
+from markdown_notes.markup.front_matter import formulas_left, split_front_matter
 from markdown_notes.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
 
 # "# Title #" may end with closing marks, but only after a space: "# Learn C#" keeps its "#".
@@ -28,8 +28,10 @@ TAG_COMMAND = re.compile(r"\\tag\*?\{([^{}]*)\}")        # \tag{A}: the equation
 LABEL_COMMAND = re.compile(r"\\label\{[^{}]*\}")
 NONUMBER_COMMAND = re.compile(r"\\(?:nonumber|notag)\b")
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+# A ``` code block, its fences moved in by up to 3 spaces (is_fence). The highlighter uses it too.
+FENCED_CODE = r"^ {0,3}```.*?^ {0,3}```[ \t]*$"
 # A ``` code block, or `code` in a sentence: a comment written there is shown.
-CODE = re.compile(r"(^```.*?^```[ \t]*$|`[^`\n]+`)", re.MULTILINE | re.DOTALL)
+CODE = re.compile(rf"({FENCED_CODE}|`[^`\n]+`)", re.MULTILINE | re.DOTALL)
 # > [!TIP] starts an alert, a coloured box, like on GitHub. A title of your own may follow.
 ALERT = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|QUOTE|EXAMPLE)\][ \t]*(.*)$", re.IGNORECASE)
 # ## Lesson {.band}: a heading's classes, after a space at its end (Pandoc writes them so).
@@ -51,6 +53,9 @@ WIKILINK = r"\[\[(?P<wiki_name>[^\[\]\n]+)\]\]"
 # GitHub: no space just inside the $ signs, and no digit straight after the closing $.
 MATH = r"(?<![\\$])\$(?P<math_text>[^\s$](?:[^$\n]*?[^\s\\$])?)\$(?![\d$])"
 PAREN_MATH = r"\\\((?P<paren_text>[^\n]+?)\\\)"          # \(x^2\), the LaTeX way to write $x^2$
+BADGE = r"\[(?P<badge_text>[^\]\n]+)\]\{\.(?P<badge_color>[\w-]+)\}"   # [EASY]{.green}
+FONT_SPAN = (r'\[(?P<font_text>[^\]\n]+)\]\{\s*font\s*=\s*'          # [សាលារៀន]{font="Moul"}: words
+             r'(?:"(?P<font_quoted>[^"\n]+)"|(?P<font_bare>[^}\s]+))\s*\}')   # in a font of their own
 
 # A line that ends with \ (or two spaces) breaks there: the next one starts a new line in
 # the same paragraph. The parser marks the place with this (Unicode's "line separator").
@@ -64,9 +69,8 @@ INLINE = re.compile(
     rf"|(?P<paren>{PAREN_MATH})"
     rf"|(?P<wikilink>{WIKILINK})"
     r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
-    r'|(?P<font>\[(?P<font_text>[^\]\n]+)\]\{\s*font\s*=\s*(?:"(?P<font_quoted>[^"\n]+)"|(?P<font_bare>[^}\s]+))\s*\})'
-    #                                                    [សាលារៀន]{font="Moul"}: words in a font of their own
-    r"|(?P<badge>\[(?P<badge_text>[^\]\n]+)\]\{\.(?P<badge_color>[\w-]+)\})"   # [EASY]{.green}
+    rf"|(?P<font>{FONT_SPAN})"
+    rf"|(?P<badge>{BADGE})"
     r"|(?P<link>\[(?P<label>[^\]]+)\]\((?P<href>[^)\s]+)\))"
     r"|(?P<bold>\*\*(?P<bold_text>[^*]+?)\*\*)"
     r"|(?P<italic>(?<![*\w])\*(?P<italic_text>[^*\s][^*]*?)\*(?!\*))"
@@ -337,9 +341,13 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
 def parse(text: str) -> list[Block]:
     """Split a note into blocks. The settings at its top (front_matter) are left out,
     but formulas: left puts every formula on its own line at the left (LaTeX's fleqn)."""
-    settings, body = split_front_matter(text)
+    return parse_body(*split_front_matter(text))
+
+
+def parse_body(settings: dict[str, str], body: str) -> list[Block]:
+    """The blocks of a note whose settings are split off already (note.read_note)."""
     blocks = parse_blocks(body)
-    if settings.get("formulas", "").strip().lower() == "left":
+    if formulas_left(settings):
         for block in every_block(blocks):
             if block.kind == "math":
                 block.style = "left"
@@ -487,12 +495,20 @@ def styled(kind: str, text: str) -> list[Span]:
     return [Span(kind, span.text) if span.kind == "text" else span for span in parse_inline(text)]
 
 
-def image_sources(text: str) -> list[str]:
-    """Where every picture in the text is, like ["images/cat.png"]. Pictures written
-    inside a ``` code block are just text, so they aren't included."""
-    sources = []
-    for block in parse(text):
-        for words in (block.items if block.kind in ("list", "numbered") else [block.text]):
-            if block.kind != "code":
-                sources += [span.target for span in parse_inline(words) if span.kind == "image"]
-    return sources
+def block_words(block: Block) -> list[str]:
+    """The words of one block that can hold **bold**, links, pictures ... (not the
+    blocks inside it). Code, formulas and rules have none."""
+    if block.kind in ("code", "math", "rule", "pagebreak"):
+        return []
+    if block.kind in ("list", "numbered"):
+        return block.items
+    if block.kind == "table":
+        return [cell for row in block.rows for cell in row]
+    return [block.text] if block.text else []
+
+
+def spans_of(blocks: list[Block], kind: str) -> list[Span]:
+    """Every span of one kind ("image", "font" ...) in the blocks, at every depth."""
+    return [span for block in every_block(blocks) for words in block_words(block)
+            for span in parse_inline(words) if span.kind == kind]
+

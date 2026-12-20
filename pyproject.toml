@@ -17,6 +17,7 @@ dependencies = [
     "fpdf2",                 # export to PDF
     "uharfbuzz",             # lets fpdf2 "shape" Khmer: put its letters in the right places
     "matplotlib>=3.8",       # draws $formulas$ for the preview and the PDF
+    "fonttools",             # reads a font file's name (a note's own fonts: font_finder.py)
 ]
 
 [project.optional-dependencies]
@@ -32,7 +33,8 @@ where = ["src"]                                     # the code lives in src/
 [tool.setuptools.package-data]
 markdown_notes = ["assets/*.png", "assets/*.ico",   # the app icon, installed with the code
                   "assets/fonts/*",                 # and the PDF's fonts
-                  "assets/words/*"]                 # and the Khmer word list
+                  "assets/words/*",                 # and the Khmer word list
+                  "assets/guides/*"]                # and the cheat sheets
 
 [tool.ruff]                                         # the linter: ruff check .
 line-length = 110
@@ -47,5 +49,6 @@ python_version = "3.10"
 mypy_path = "src"
 # The plain-Python core has type hints. Views and presenters don't (yet).
 packages = ["markdown_notes.models", "markdown_notes.markup", "markdown_notes.exporters"]
+modules = ["markdown_notes.assets"]
 ignore_missing_imports = true                       # fpdf2 has no type information
 check_untyped_defs = true

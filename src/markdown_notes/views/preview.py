@@ -2,12 +2,13 @@ import io
 import re
 import tkinter as tk
 import webbrowser
-from pathlib import Path
 from tkinter import font as tkfont
 
 import customtkinter as ctk
 from PIL import Image, ImageTk
 
+from markdown_notes.assets import KHMER as KHMER_FONT
+from markdown_notes.assets import TEXT, font_file
 from markdown_notes.markup import formula, plot
 from markdown_notes.markup.alerts import (
     ALERT_COLORS,
@@ -18,19 +19,18 @@ from markdown_notes.markup.alerts import (
     band_colors,
     pale_band_colors,
 )
-from markdown_notes.markup.font_finder import APP_FONTS, find_font
-from markdown_notes.markup.khmer import FONT_FAMILY as KHMER_FONT
-from markdown_notes.markup.khmer import has_khmer, word_breaks
+from markdown_notes.markup.khmer import KHMER_RUN, has_khmer, word_breaks
 from markdown_notes.markup.rich_text import FONT, Run, Table
 from markdown_notes.markup.table_layout import lay_out
-from markdown_notes.views.fonts import add_app_fonts, add_font
-from markdown_notes.views.theme import MONO, PREVIEW
+from markdown_notes.views.fonts import add_app_fonts, tk_family
+from markdown_notes.views.repaint import quiet_scrollbar
+from markdown_notes.views.theme import MONO, PREVIEW, is_dark, mode
 
 EMPTY_MESSAGE = "The preview shows up here."
 MAX_PICTURE = (480, 360)
 PADDING = 24                    # pixels between the preview's edge and its text
-KHMER_RUN = re.compile(r"[\u1780-\u17ff\u19e0-\u19ff\u200b]+")
 RESIZE_DELAY = 120              # ms to wait after a resize before laying tables out again
+FILL = "fill"                   # a mark: where the next piece goes in (it moves along after it)
 
 
 class Preview(ctk.CTkFrame):
@@ -48,21 +48,24 @@ class Preview(ctk.CTkFrame):
         self.formulas = {}                   # (latex, size, colour, display) -> PhotoImage
         self.badges = {}                     # (words, size, colours) -> PhotoImage (Khmer notes)
         self.plots = {}                      # (source, dpi, dark) -> PhotoImage
-        self.line_width, self.equations = 600, 0   # for numbered equations (show_runs)
+        self.line_width = 600                # for numbered equations (show_runs)
         self.size = 15                       # text size in pixels
         self.family = ""                     # font family; "" means the system's font
         self.khmer = False                   # True while the note has Khmer in it: then its font
                                              # is Kantumruy Pro, which has Khmer letters
         self.note_fonts = ("", "")           # the note's own font: and khmer-font:, if any
         self.notes_folder = None             # where its fonts folder may be
-        self.known = {}                      # a font's name -> its name for Tk, or None
         self.font_tags = {}                  # (family, font) -> a tag with that font
         self.runs = None                     # what is shown now
+        self.lengths = []                    # how many places in the Text each of the runs takes
+        self.made = []                       # the tags made for each of the runs (links, tables ...)
+        self.making = []                     # ... for the one being put in now
+        self.numbered = 0                    # for names of tags: each is new
         self.width = 0                       # how wide the text was last time
         self.job = None                      # a waiting lay_out_again()
         self.text = tk.Text(self, wrap="word", borderwidth=0, highlightthickness=0,
                             padx=PADDING, pady=16, cursor="arrow")
-        scrollbar = ctk.CTkScrollbar(self, command=self.text.yview)
+        scrollbar = quiet_scrollbar(ctk.CTkScrollbar(self, command=self.text.yview))
         self.text.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
         self.text.pack(side="left", fill="both", expand=True)
@@ -92,24 +95,8 @@ class Preview(ctk.CTkFrame):
             self.make_tags()
 
     def usable(self, name):
-        """Tk's name for the font called name, or None if it can't be found. A font that
-        isn't installed can be in the notes' fonts folder: it is added for this app."""
-        if not name:
-            return None
-        if name not in self.known:
-            self.known[name] = None
-            font = find_font(name, self.notes_folder)
-            if font is not None and APP_FONTS in font.file("").parents:
-                add_app_fonts()                  # Kantumruy Pro, Source Sans 3 ...
-            elif font is not None and self.notes_folder is not None:
-                for path in set(font.files.values()):
-                    if Path(self.notes_folder) / "fonts" in path.parents:   # not installed
-                        add_font(path)
-            for family in (name, font.family if font else ""):
-                if family and tkfont.Font(family=family).actual("family").lower() == family.lower():
-                    self.known[name] = family
-                    break
-        return self.known[name]
+        """Tk's name for the font called name, or None if it can't be found (fonts.py)."""
+        return tk_family(name, self.notes_folder)
 
     def khmer_family(self):
         """The font for Khmer letters: khmer-font:, or Kantumruy Pro."""
@@ -149,16 +136,16 @@ class Preview(ctk.CTkFrame):
         khmer = self.khmer_family() if self.khmer else None
         if not khmer or khmer == self.font_family() or not has_khmer(text) or \
                 any(tag.startswith("family_") for tag in tags):
-            self.text.insert("end", text, tags)
+            self.text.insert(FILL, text, tags)
             return
         at = 0
         for found in KHMER_RUN.finditer(text):
             if found.start() > at:
-                self.text.insert("end", text[at:found.start()], tags)
-            self.text.insert("end", found[0], (*tags, self.font_tag(tags, khmer)))
+                self.text.insert(FILL, text[at:found.start()], tags)
+            self.text.insert(FILL, found[0], (*tags, self.font_tag(tags, khmer)))
             at = found.end()
         if at < len(text):
-            self.text.insert("end", text[at:], tags)
+            self.text.insert(FILL, text[at:], tags)
 
     def make_tags(self):
         """tkinter reads a negative font size as pixels, not points."""
@@ -252,7 +239,7 @@ class Preview(ctk.CTkFrame):
         self.text.tag_lower("code_margin")
 
     def apply_colors(self):
-        colors = PREVIEW[ctk.get_appearance_mode()]
+        colors = PREVIEW[mode()]
         self.text.configure(background=colors["background"], foreground=colors["text"])
         self.text.tag_configure("link", foreground=colors["link"])
         self.text.tag_configure("marker", foreground=colors["accent"])
@@ -267,13 +254,13 @@ class Preview(ctk.CTkFrame):
         self.text.tag_configure("wikilink", foreground=colors["wikilink"])
         self.text.tag_configure("quote_li", foreground=colors["muted"])
         for kind in ALERT_COLORS:
-            strong, pale = alert_colors(kind, dark=ctk.get_appearance_mode() == "Dark")
+            strong, pale = alert_colors(kind, dark=is_dark())
             self.text.tag_configure(f"alert_{kind}", background=pale, lmargincolor=pale)
             self.text.tag_configure(f"alert_title_{kind}", foreground=strong)
         for tag in ("code", "codeblock", "h1_code", "h2_code", "h3_code"):
             self.text.tag_configure(tag, background=colors["code_background"])
         self.text.tag_configure("code_margin", lmargincolor=colors["background"])
-        dark = ctk.get_appearance_mode() == "Dark"
+        dark = is_dark()
         for name in BAND_COLORS:
             for tag, (back, words) in ((f"band_{name}", band_colors(name, dark)),
                                        (f"band_pale_{name}", pale_band_colors(name, dark))):
@@ -293,26 +280,74 @@ class Preview(ctk.CTkFrame):
     # ---------- called by the presenter ----------
     def show_runs(self, runs):
         """runs come from markup/rich_text.py: Runs, and Tables still to be laid out."""
-        self.runs = runs                         # kept, to lay the tables out again later
+        self.put_in(runs)
+
+    def put_in(self, runs, everything=False):
+        """While you type, most runs are the same as last time. Only the ones from the
+        first change to the last are taken out and put in again: a long note isn't
+        built again for each pause in typing. everything=True puts every run in again:
+        after the font, the colours or the width changed, which change them all."""
         khmer = any(has_khmer(run.text) for run in all_runs(runs))
         if khmer != self.khmer:                  # a note in Khmer, or no longer: its font changes
             self.khmer = khmer
             self.make_tags()
-        top = self.text.yview()[0]               # keep the scroll position while typing
+            everything = True
+        old = [] if everything or self.runs is None else self.runs
+        same_start, same_end = unchanged_ends(old, runs)
+        self.runs = runs                         # kept, to lay the tables out again later
+        if old and same_start == len(old) == len(runs):
+            return                               # nothing changed
+        top = self.text.yview()[0]
         self.text.configure(state="normal")
-        self.text.delete("1.0", "end")
-        self.targets = {}
+        if not old:
+            self.text.delete("1.0", "end")
+            self.forget_tags(self.made)
+            self.lengths, self.made = [], []
         width = self.text.winfo_width() - 2 * PADDING - 4
         self.line_width = width if width > 100 else 600          # not on screen yet
         self.text.tag_configure("equation", tabs=(self.line_width, "right"))
-        self.equations = 0
-        for number, run in enumerate(runs):
-            if isinstance(run, Table):
-                self.insert_table(run, f"table-{number}")
-            else:
-                self.insert_run(run, (), f"target-{number}")
+        gone = slice(same_start, len(old) - same_end)            # the old runs that changed
+        start, end = self.place(sum(self.lengths[:gone.start])), self.place(sum(self.lengths[:gone.stop]))
+        self.text.delete(start, end)
+        self.forget_tags(self.made[gone])
+        self.text.mark_set(FILL, start)
+        self.text.mark_gravity(FILL, "right")
+        lengths, made = [], []
+        for run in runs[same_start:len(runs) - same_end]:
+            lengths.append(self.insert_one(run))
+            made.append(self.making)
+        self.lengths[gone], self.made[gone] = lengths, made
         self.text.configure(state="disabled")
-        self.text.yview_moveto(top)
+        if not old:
+            self.text.yview_moveto(top)          # keep the scroll position while typing
+
+    def insert_one(self, run):
+        """Put one run in at FILL. Gives how many places in the Text it took."""
+        before = self.text.index(FILL)
+        self.making = []
+        self.numbered += 1
+        if isinstance(run, Table):
+            tag = f"table-{self.numbered}"
+            self.making.append(tag)
+            self.insert_table(run, tag)
+        else:
+            self.insert_run(run, (), f"target-{self.numbered}")
+        counted = self.text.count(before, FILL, "indices")
+        if isinstance(counted, tuple):           # (older Pythons give a tuple, or None for 0)
+            counted = counted[0]
+        return counted or 0
+
+    def place(self, places):
+        """The index this many places from the start (a picture takes one place)."""
+        return self.text.index(f"1.0 + {places} indices")
+
+    def forget_tags(self, made):
+        """Delete the tags made for runs that are gone, and where their links went."""
+        for names in made:
+            for name in names:
+                self.targets.pop(name, None)
+            if names:
+                self.text.tag_delete(*names)
 
     def insert_run(self, run, extra_tags, name):
         """name: a tag of its own, if the run is a link (to find where it goes)."""
@@ -340,6 +375,7 @@ class Preview(ctk.CTkFrame):
             tags = tags + ("code_margin",)
         if run.target:                           # remember where this piece of link goes
             self.targets[name] = run.target
+            self.making.append(name)
             tags = tags + (name,)
         if "hang" in tags:                       # after a line break in a list item
             tags = tags + (self.hang_tag(tags),)
@@ -381,11 +417,11 @@ class Preview(ctk.CTkFrame):
         writes no spaces between words (khmer.word_breaks finds them)."""
         for number, chunk in enumerate(re.split(r"(\s+)", text)):
             if number % 2:                       # the spaces that were there
-                self.text.insert("end", chunk, tags)
+                self.text.insert(FILL, chunk, tags)
                 continue
             for count, word in enumerate(word_breaks(chunk) if has_khmer(chunk) else [chunk]):
                 if count:
-                    self.text.insert("end", " ", (*tags, "word_break"))
+                    self.text.insert(FILL, " ", (*tags, "word_break"))
                 self.insert_words(word, tags)
 
     def insert_table(self, table, tag):
@@ -418,12 +454,12 @@ class Preview(ctk.CTkFrame):
         # Tables, numbered equations and drawings depend on how wide the preview is.
         if self.runs and any(isinstance(run, Table) or "equation" in run.tags or "plot" in run.tags
                              for run in self.runs):
-            self.show_runs(self.runs)
+            self.put_in(self.runs, everything=True)
 
     def redraw(self):
         """Show the same runs again, after the colours or the font changed."""
         if self.runs:
-            self.show_runs(self.runs)
+            self.put_in(self.runs, everything=True)
 
     # ---------- formulas ----------
     def picture_for(self, run):
@@ -431,7 +467,7 @@ class Preview(ctk.CTkFrame):
         or None if mathtext can't draw it."""
         display = "math_block" in run.tags
         base = run.tags[0]                       # p, li, h1, quote, td, math_block, equation ...
-        colors = PREVIEW[ctk.get_appearance_mode()]
+        colors = PREVIEW[mode()]
         color = colors["muted"] if base in ("quote", "quote_li") else colors["text"]
         band = next((tag for tag in run.tags if tag.startswith(("band_", "heading_"))), None)
         if band:                                 # in a heading's band, or a coloured heading: its colour
@@ -460,10 +496,10 @@ class Preview(ctk.CTkFrame):
         picture = self.picture_for(run)
         if picture is None:                  # LaTeX mathtext can't draw: show it, in red
             marks = "$$" if display else "$"
-            self.text.insert("end", f"{marks}{run.text}{marks}", (base, "math_error"))
+            self.text.insert(FILL, f"{marks}{run.text}{marks}", (base, "math_error"))
             return
-        start = self.text.index("end-1c")
-        self.text.image_create("end", image=picture, align="center", padx=1)
+        start = self.text.index(FILL)
+        self.text.image_create(FILL, image=picture, align="center", padx=1)
         # Its block's style: centred on its own line, an alert's colour behind it ...
         # (Not a numbered equation's math_block: that one is placed by its margin, below.)
         for tag in (run.tags if base != "equation" else (base,)):
@@ -471,8 +507,9 @@ class Preview(ctk.CTkFrame):
         if base == "equation":
             # Centring would also centre its number, so the line gets a left margin
             # instead, just big enough to put the picture in the middle.
-            self.equations += 1
-            tag = f"equation-{self.equations}"
+            self.numbered += 1
+            tag = f"equation-{self.numbered}"
+            self.making.append(tag)
             middle = max(0, (self.line_width - picture.width()) // 2)
             self.text.tag_configure(tag, lmargin1=30 if "math_left" in run.tags else middle)
             self.text.tag_add(tag, start)
@@ -487,8 +524,8 @@ class Preview(ctk.CTkFrame):
         key = (run.text.strip(), size, words, back)
         if key not in self.badges:
             self.badges[key] = ImageTk.PhotoImage(badge_image(*key))
-        start = self.text.index("end-1c")
-        self.text.image_create("end", image=self.badges[key], align="center", padx=2)
+        start = self.text.index(FILL)
+        self.text.image_create(FILL, image=self.badges[key], align="center", padx=2)
         for tag in run.tags[:1] + extra_tags:              # its block's style (a heading's ...)
             self.text.tag_add(tag, start)
 
@@ -518,36 +555,36 @@ class Preview(ctk.CTkFrame):
             return ImageTk.PhotoImage(padded)
 
     def insert_plot(self, run):
-        """A ```plot block, drawn (markup/plot.py): its words the size of the text,
+        """A ```plot block, drawn (markup/plot/): its words the size of the text,
         and never wider than the preview. Lines it couldn't read are listed under it."""
-        colors = PREVIEW[ctk.get_appearance_mode()]
-        dark = ctk.get_appearance_mode() == "Dark"
+        colors = PREVIEW[mode()]
+        dark = is_dark()
         dpi = round(self.size * 7.2)                 # its 9 pt words come out about 0.9 x the text
         drawn = plot.draw(run.text, dpi, dark, colors["background"])
         if drawn is not None and drawn.width > self.line_width:
             dpi = max(30, dpi * self.line_width // drawn.width)
             drawn = plot.draw(run.text, dpi, dark, colors["background"])
         if drawn is None:                            # nothing could be drawn: show its text
-            self.text.insert("end", run.text + "\n", ("codeblock",))
+            self.text.insert(FILL, run.text + "\n", ("codeblock",))
             problems = plot.read(run.text)[1] or ["nothing to draw"]
         else:
             key = (run.text, dpi, dark)
             if key not in self.plots:
                 with Image.open(io.BytesIO(drawn.data)) as image:
                     self.plots[key] = ImageTk.PhotoImage(image)
-            start = self.text.index("end-1c")
-            self.text.image_create("end", image=self.plots[key])
+            start = self.text.index(FILL)
+            self.text.image_create(FILL, image=self.plots[key])
             self.text.tag_add("plot", start)
             problems = drawn.problems
         for problem in problems:
-            self.text.insert("end", f"\nplot: {problem}", ("plot_problem", "math_error"))
+            self.text.insert(FILL, f"\nplot: {problem}", ("plot_problem", "math_error"))
 
     def insert_picture(self, run):
         picture = self.load_picture(run.target)
         if picture is None:
-            self.text.insert("end", f"[missing picture: {run.text}]", ("muted",) + run.tags)
+            self.text.insert(FILL, f"[missing picture: {run.text}]", ("muted",) + run.tags)
         else:
-            self.text.image_create("end", image=picture, padx=4, pady=4)
+            self.text.image_create(FILL, image=picture, padx=4, pady=4)
 
     def load_picture(self, path):
         if path not in self.pictures:
@@ -579,6 +616,19 @@ class Preview(ctk.CTkFrame):
                 return
 
 
+def unchanged_ends(old, new):
+    """How many runs at the start, and how many at the end, are the same in both
+    lists (never counting one run twice)."""
+    most = min(len(old), len(new))
+    start = 0
+    while start < most and old[start] == new[start]:
+        start += 1
+    end = 0
+    while end < most - start and old[-1 - end] == new[-1 - end]:
+        end += 1
+    return start, end
+
+
 def all_runs(runs):
     """Every Run, the ones in the tables' cells too."""
     for run in runs:
@@ -588,7 +638,7 @@ def all_runs(runs):
             yield run
 
 
-BADGE_FONT = Path(__file__).resolve().parent.parent / "assets" / "fonts" / "SourceSans3-Bold.ttf"
+BADGE_FONT = font_file(TEXT, "B")
 
 
 def badge_image(words: str, size: int, colour: str, back: str) -> Image.Image:

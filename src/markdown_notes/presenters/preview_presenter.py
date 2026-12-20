@@ -1,10 +1,11 @@
 from dataclasses import replace
 
-from markdown_notes.markup.front_matter import split_front_matter
+from markdown_notes.markup.note import read_note
 from markdown_notes.markup.parser import is_web_address
-from markdown_notes.markup.rich_text import NOTE_LINK, Table, backlink_runs, to_runs
+from markdown_notes.markup.rich_text import NOTE_LINK, Table, backlink_runs, block_runs
 from markdown_notes.models.note_index import NoteIndex, current_texts
 from markdown_notes.models.settings import clamp_split
+from markdown_notes.presenters.later import Later
 
 PREVIEW_DELAY = 300            # milliseconds: wait for a pause in typing
 
@@ -20,7 +21,7 @@ class PreviewPresenter:
         self.settings = settings
         self.preview = preview
         self.window = window
-        self.job = None
+        self.waiting = Later(window, PREVIEW_DELAY, self.refresh)
         workspace.subscribe(self.on_workspace_event)
 
     def start(self):
@@ -36,14 +37,11 @@ class PreviewPresenter:
     def on_workspace_event(self, event, document):
         if event in ("activated", "renamed"):
             self.find_backlinks()                       # not while typing: it reads every note
-            self.refresh()                              # a new tab: show it straight away
+            self.waiting.now()                          # a new tab: show it straight away
         elif event == "changed":
-            if self.job is not None:                    # typing: wait for a pause
-                self.window.cancel(self.job)
-            self.job = self.window.schedule(PREVIEW_DELAY, self.refresh)
+            self.waiting.start()                        # typing: wait for a pause
 
     def refresh(self):
-        self.job = None
         if not self.settings.show_preview:
             return                                      # hidden: don't do the work
         document = self.workspace.active
@@ -51,10 +49,10 @@ class PreviewPresenter:
             self.preview.clear()
         else:
             folder = document.path.parent if document.path else self.store.folder
-            settings = split_front_matter(document.text)[0]
-            self.preview.set_note_fonts(settings.get("font", "").strip(),
-                                        settings.get("khmer-font", "").strip(), folder)
-            runs = [self.with_full_path(run, folder) for run in to_runs(document.text)]
+            note = read_note(document.text, document.name)          # (read once)
+            self.preview.set_note_fonts(note.settings.get("font", "").strip(),
+                                        note.settings.get("khmer-font", "").strip(), folder)
+            runs = [self.with_full_path(run, folder) for run in block_runs(note.blocks)]
             self.preview.show_runs(runs + backlink_runs(self.backlinks))
 
     def find_backlinks(self):

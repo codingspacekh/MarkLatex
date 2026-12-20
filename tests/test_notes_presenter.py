@@ -35,6 +35,12 @@ class NotesPresenterTest(unittest.TestCase):
         self.assertEqual(self.sidebar.notes, ["Apple", "Banana"])
         self.assertEqual(self.sidebar.folder, "notes")
 
+    def test_the_help_button_adds_and_opens_the_cheat_sheets(self):
+        self.presenter.open_guides()
+        self.assertIn("Cheat sheet - Markdown", self.sidebar.notes)
+        self.assertIn("Apple", self.sidebar.notes)                # the user's notes stay
+        self.assertEqual(self.workspace.active.name, "Cheat sheet - Markdown")
+
     def test_hide_and_show_the_sidebar(self):
         self.assertTrue(self.sidebar.visible)
         self.presenter.toggle_sidebar()

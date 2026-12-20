@@ -1,16 +1,16 @@
-import re
 import tkinter as tk
 from tkinter import font as tkfont
 
 import customtkinter as ctk
 
+from markdown_notes.assets import KHMER as KHMER_FONT
 from markdown_notes.markup import completion
-from markdown_notes.markup.khmer import FONT_FAMILY as KHMER_FONT
 from markdown_notes.views.fonts import add_app_fonts
-from markdown_notes.views.theme import MONO, MUTED, SELECTED, SYNTAX, TEXT
+from markdown_notes.views.repaint import quiet_scrollbar
+from markdown_notes.views.text_places import Places
+from markdown_notes.views.theme import MONO, MUTED, SELECTED, SYNTAX, TEXT, mode
 
 EMPTY_MESSAGE = "Open a note from the list, or press + New."
-KHMER_RUN = re.compile(r"[\u1780-\u17ff\u19e0-\u19ff\u200b]+")   # Khmer letters and symbols
 LIST_KEYS = {"Up", "Down", "Return", "Tab", "Escape", "Shift_L", "Shift_R", "Control_L", "Control_R",
              "Meta_L", "Meta_R", "Alt_L", "Alt_R", "Left", "Right", "Home", "End", "Prior", "Next"}
 
@@ -38,6 +38,8 @@ class Editor(ctk.CTkFrame):
         # The scrollbar is told where the text is when it scrolls: tell the numbers too.
         # (CTkTextbox keeps its tkinter Text and scrollbar in _textbox and _y_scrollbar.)
         self.inner = self.textbox._textbox
+        quiet_scrollbar(self.textbox._y_scrollbar)          # (see views/repaint.py)
+        quiet_scrollbar(self.textbox._x_scrollbar)          # (there even when lines wrap)
         self.inner.configure(yscrollcommand=self.scrolled)
         self.textbox.bind("<Configure>", lambda event: self.draw_numbers_soon())
         self.drawing = None                                # a waiting draw_numbers (after_idle)
@@ -48,7 +50,7 @@ class Editor(ctk.CTkFrame):
                                                            # take the focus, which closes the list)
         for key, handler in (("<KeyRelease>", self.typed), ("<Down>", lambda e: self.move(1)),
                              ("<Up>", lambda e: self.move(-1)), ("<Tab>", self.take),
-                             ("<Return>", self.take), ("<Escape>", self.close_list),
+                             ("<Return>", self.take), ("<Escape>", self.escape),
                              ("<Control-space>", lambda e: self.open_list(forced=True)),
                              ("<Button-1>", self.close_list), ("<FocusOut>", self.close_list)):
             self.textbox.bind(key, handler)
@@ -60,7 +62,7 @@ class Editor(ctk.CTkFrame):
         """Give each highlighter tag its colour for light or dark mode, and the line
         numbers and the list theirs. (CTkTextbox doesn't allow a different font in a
         tag, so we only use colour.)"""
-        for tag, color in SYNTAX[ctk.get_appearance_mode()].items():
+        for tag, color in SYNTAX[mode()].items():
             self.textbox.tag_config(tag, foreground=color)
         paper = self.textbox._apply_appearance_mode(self.textbox.cget("fg_color"))
         self.numbers.configure(background=paper)
@@ -109,9 +111,13 @@ class Editor(ctk.CTkFrame):
         lift = inner.winfo_rooty() - canvas.winfo_rooty()      # the Text is a little lower
         index = inner.index("@0,0 linestart")
         bottom = inner.winfo_height()
+        shown = False
         while True:
-            place = inner.dlineinfo(index)
+            place = inner.dlineinfo(index)          # None: not on the screen
+            if place is None and shown:
+                break                               # below the screen: stop (not at the note's end)
             if place is not None:
+                shown = True
                 x, y, _, height, _ = place
                 if y > bottom:
                     break
@@ -223,6 +229,13 @@ class Editor(ctk.CTkFrame):
         self.close_list()
         self.apply_change(change)
 
+    def escape(self, event):
+        """Escape closes the suggestions. Only that: "break" keeps it from the window."""
+        if self.found is None:
+            return None                                # not ours: the window may use it
+        self.close_list()
+        return "break"
+
     def close_list(self, event=None):
         self.found = None
         self.list.place_forget()
@@ -252,14 +265,21 @@ class Editor(ctk.CTkFrame):
         self.draw_numbers_soon()
 
     def show_highlights(self, spans):
-        """spans is a list of (tag, start, end) from markup/highlighter.py."""
-        for tag in SYNTAX["Dark"]:
-            self.textbox.tag_remove(tag, "1.0", "end")
+        """spans is a list of (tag, start, end) from markup/highlighter.py.
+        Each tag gets all its places in one call ("tag add" takes many start, end pairs)."""
+        places = Places(self.get_text())
+        ranges: dict[str, list[str]] = {}
         for tag, start, end in spans:
-            self.textbox.tag_add(tag, f"1.0 + {start} chars", f"1.0 + {end} chars")
-        self.inner.tag_remove("khmer", "1.0", "end")
-        for run in KHMER_RUN.finditer(self.get_text()):
-            self.inner.tag_add("khmer", f"1.0 + {run.start()} chars", f"1.0 + {run.end()} chars")
+            ranges.setdefault(tag, []).extend((places.index(start), places.index(end)))
+        for tag in (*SYNTAX["Dark"], "khmer"):
+            self.inner.tag_remove(tag, "1.0", "end")
+            if ranges.get(tag):
+                self.inner.tk.call(self.inner._w, "tag", "add", tag, *ranges[tag])
+
+    def take_key(self, sequence, handler):
+        """Let the window's shortcut have this key first: the text box has its own
+        meanings for some (Ctrl+K deletes a line)."""
+        self.textbox.bind(sequence, handler)
 
     def show_match(self, line_number, start, end):
         """Select a search result and scroll to it."""
@@ -279,8 +299,12 @@ class Editor(ctk.CTkFrame):
         return self.get_text(), self.offset(first), self.offset(last)
 
     def offset(self, index):
-        """Turn a tkinter index like "3.5" (line 3, column 5) into a character count."""
-        return len(self.textbox.get("1.0", index))
+        """Turn a tkinter index like "3.5" (line 3, column 5) into a character count
+        (Tk counts them, without copying the text out)."""
+        counted = self.inner.count("1.0", index, "chars")
+        if isinstance(counted, tuple):                  # (older Pythons give a tuple ...
+            counted = counted[0]
+        return counted or 0                             # ... or None for 0)
 
     def apply_change(self, change):
         """Do a Change from markup/format.py: replace some text, then select."""

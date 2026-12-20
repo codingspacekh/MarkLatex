@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from markdown_notes.models.note_store import NoteError, NoteStore, check_name
-from markdown_notes.models.starter_notes import create_starter_notes
+from markdown_notes.models.starter_notes import create_starter_notes, guides
 
 
 class NoteStoreTest(unittest.TestCase):
@@ -38,7 +38,7 @@ class NoteStoreTest(unittest.TestCase):
                 check_name(bad)
 
     def test_starter_notes_only_once(self):
-        self.assertEqual(create_starter_notes(self.store), 3)
+        self.assertEqual(create_starter_notes(self.store), 3 + len(guides()))
         self.assertEqual(create_starter_notes(self.store), 0)     # already has notes
 
     def test_create_rename_delete(self):

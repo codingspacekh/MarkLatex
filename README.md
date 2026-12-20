@@ -82,7 +82,7 @@ in brackets (x, y), then words that say how it looks:
 | Line | Draws |
 |:-----|:------|
 | `axes: x "name", y "name"` | the two axes of a graph, with their names (add `numbers`, or `numbers 2`, for numbers along them; `equal` keeps x and y to the same scale, so a circle stays round; `x from -3 to 3`, `y from -2 to 2` shows just that much) |
-| `squares: (corner) (corner)` | squared paper, a line every 1 (`every 2` ...); write it first, so it goes under the rest |
+| `squares: (corner) (corner)` | squared paper, a line every 1 (`every 2` ...); write it first, so it goes under the rest. Graph paper for results has a step of its own up y: `every 0.1 by 0.5` (0.1 across, 0.5 up), and its squares stay square |
 | `place: right` | the drawing at the right (or `left`) of the words after it, in the PDF and web page; `place: right 50%` makes it half the width (if it doesn't say, up to 40%; 70% at most) |
 | `curve: y = ... for x from a to b` | a graph of a formula: `x^2`, `3 sin(2x)`, `e^(-x)`, `sqrt(x)`, `ln(x)` ... |
 | `line:` `arrow:` (2 points) | a straight line; an arrow (`both ends` for ↔) |
@@ -386,7 +386,7 @@ The PDF and the LaTeX file need a font's file. The app looks for it, by the name
 written inside the file (markup/font_finder.py), in this order:
 
 1. a `fonts` folder next to the notes (`notes/fonts/Moul-Regular.ttf`): put a font
-   there that isn't installed; free Khmer fonts like Moul, Battambang, Siemreap and
+   there that isn't installed (.ttf, .otf, or a .ttc collection of several); free Khmer fonts like Moul, Battambang, Siemreap and
    Koulen come from Google Fonts;
 2. the fonts that come with the app (Kantumruy Pro, Source Sans 3, Sora, Source Code Pro);
 3. the computer's installed fonts.
@@ -426,6 +426,7 @@ A header and a footer can hold **bold**, *italic* and $formulas$. More settings:
 
     first-header: **School name** | | Exam 2026     page 1's own header (empty: none on page 1)
     first-footer: ...                               page 1's own footer
+    last-footer: | Page {page} of {pages} |          the last page's own (last-header: too)
     page-start: 2                                   the first page's number
     page-digits: khmer                              page numbers in Khmer digits: ១ ២ ៣
     header-color: red                               its words and line in a colour (footer-color: too)
@@ -436,9 +437,11 @@ A header and a footer can hold **bold**, *italic* and $formulas$. More settings:
 The **Logo** button above the editor adds a logo: choose a picture, and it is copied into
 the notes folder's `images` folder and set as the note's `logo:` (a logo already there is
 changed). The logo goes at the left of the header on every page, even with no `header:`
-words; an empty `first-header:` leaves page 1 without it.
+words; an empty `first-header:` leaves page 1 without it. `last-footer:` gives the
+last page its own footer: an exam's "Turn over" is not wanted there.
 
-The web page's printed header and footer use first-header, page-digits and the colours;
+The web page's printed header and footer use first-header, page-digits and the colours
+(a browser can't tell which page is the last, so last-header and last-footer are not in it);
 the logo, bands, double lines and page-start are only in the PDF.
 
 `\newpage` on a line of its own starts a new page (`\pagebreak` works too).
@@ -500,11 +503,20 @@ All three run on Windows, macOS and Linux for every push (see .github/workflows/
         __main__.py         python -m markdown_notes starts here
         app.py              builds the models, views and presenters and connects them
         config.py           fixed settings: names, sizes, folders
+        assets.py           where the app's own files are: fonts, the Khmer word list
         models/             data and rules, no widgets: notes on disk
         markup/             reading Markdown: the parser, highlighting, formatting commands
-        exporters/          saving a note as a web page, a PDF or a .md file
+            note.py         a note read once (its settings, blocks, fonts) for every export
+            plot/           ```plot drawings, in parts: expressions, parts, geometry,
+                            reader, measure, painter, drawing (each uses only the ones before)
+        exporters/          saving a note as a web page, a PDF, a .tex or a .md file
+            base.py         what every exporter does: read the note, then write() it
+            pdf/            the PDF, in parts: style, fonts, page, words, tables,
+                            margins, blocks, exporter (each uses only the ones before)
         views/              CustomTkinter widgets, no rules
         presenters/         the middle: react to the views, use the models, update the views
-        assets/             the app icon
+            ports.py        what the presenters need from each view (checked by a test)
+            later.py        "wait for a pause in typing", for the preview, search, autosave
+        assets/             the app icon, fonts and word list
     tests/                  unittest checks
     tools/make_icon.py      draws the app icon: run it again after changing the drawing

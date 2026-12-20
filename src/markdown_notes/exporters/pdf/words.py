@@ -1,0 +1,267 @@
+"""Words laid out in lines by hand, each line as tall as its tallest piece
+(a formula, a badge, a word in another font)."""
+import io
+import re
+from collections.abc import Collection
+from dataclasses import dataclass
+
+from fpdf import FPDF
+from fpdf.fonts import TTFFont
+
+from markdown_notes.exporters.pdf.fonts import fonts, note_font, safe
+from markdown_notes.exporters.pdf.style import CODE_BACKGROUND, DPI, LINK_BLUE, MM, TEXT_COLOR, rgb
+from markdown_notes.markup import formula
+from markdown_notes.markup.alerts import badge_colors
+from markdown_notes.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_breaks
+from markdown_notes.markup.parser import Span, parse_inline
+
+
+@dataclass
+class Piece:
+    """One word or formula on a line: how wide it is (mm), the space after it,
+    and how far it reaches above and below the line the words sit on."""
+    width: float
+    space: float
+    above: float
+    below: float
+    text: str = ""
+    style: str = ""                                       # "B", "I", "U" ... ; "code" for the code font
+    png: bytes = b""                                      # a formula's picture
+    color: tuple[int, int, int] = TEXT_COLOR
+    link: str = ""
+    lead: float = 0                                       # mm before its letters (code's badge)
+    fill: tuple[int, int, int] | None = None              # the box behind it: `code`, [EASY]{.green}
+    soft: bool = False                                    # a line may break after it, with no space
+                                                          # there: between two Khmer words
+    breaks: bool = False                                  # the line ends after it (a line ending in \)
+    family: str = ""                                      # its font, if not the words' own
+
+
+WORD = re.compile(r"\S+\s*|\s+")                          # a word with the spaces after it
+
+
+CODE_PAD = 0.8                                            # mm of badge on each side of `code`
+
+
+CODE_SCALE = 0.88                                         # code letters are big: a little smaller
+
+
+BADGE_PAD = 1.2                                           # mm of colour on each side of a badge
+
+
+def joins(piece: Piece, after: Piece) -> bool:
+    """True if the next piece is more of the same word, cut only where a line may
+    break (Khmer words): it is drawn together with this one."""
+    return (piece.soft and not piece.space and not piece.png and not after.png and not after.lead
+            and (piece.style, piece.color, piece.link, piece.fill, piece.family) ==
+            (after.style, after.color, after.link, after.fill, after.family))
+
+
+class Words:
+    """Lays words and formulas out in lines by hand. fpdf2's write() wraps words
+    itself, but gives every line the same height, so a tall formula would run into
+    the line above. Here each line is as tall as its tallest piece."""
+
+    def __init__(self, pdf: FPDF, size: float, gap: float, family: str = ""):
+        self.pdf, self.size, self.gap = pdf, size, gap   # points; mm between two lines
+        self.em = size / pdf.k                            # the font's size in mm
+        self.fonts = fonts(pdf)
+        self.family = family or self.fonts.text           # the words' font (a heading's: Sora)
+        # the Khmer letters' font, if they have their own (font: Georgia in a Khmer note)
+        self.khmer = self.fonts.khmer_heading if self.family == self.fonts.heading else self.fonts.khmer
+        self.letters: dict[tuple[str, str], Collection[int]] = {}   # (family, style) -> its letters
+
+    def pieces(self, text: str, style: str = "", color: tuple[int, int, int] = TEXT_COLOR) -> list[Piece]:
+        """The text cut into words and formulas. style is for all of it: "B" in a table's
+        header, "I" in a quote."""
+        pdf = self.pdf
+        found: list[Piece] = []
+        for span in parse_inline(text.replace("\n", " ").replace("\t", " ")):
+            if span.kind == "break":                       # a line that ended with \
+                if found:
+                    found[-1].breaks = True
+                continue
+            if span.kind == "math":
+                drawn = formula.draw(span.text, self.size * self.fonts.math_scale, "#%02x%02x%02x" % color,
+                                     dpi=DPI)
+                if drawn is not None:
+                    width, height, depth = (pixels / DPI * MM
+                                            for pixels in (drawn.width, drawn.height, drawn.depth))
+                    found.append(Piece(width, 0, height - depth, depth, png=drawn.png))
+                    continue
+                span = Span("code", f"${span.text}$")      # can't be drawn: its LaTeX
+            letters = style + {"bold": "B", "italic": "I", "link": "U", "badge": "B"}.get(span.kind, "")
+            kind = "code" if span.kind == "code" else "".join(sorted(set(letters), key="BIU".index))
+            link = span.target if span.kind == "link" else ""
+            own = ""                                       # [សាលា]{font="Moul"}: its font
+            if span.kind == "font":
+                chosen = note_font(pdf, span.target)
+                own = (chosen[1] if self.family == self.fonts.heading else chosen[0]) if chosen else ""
+            self.font(kind, own)
+            words = f"[{span.text}]" if span.kind == "image" else span.text
+            first = len(found)
+            for word in WORD.findall(words):
+                bare = safe(word.rstrip(), pdf)
+                space = pdf.get_string_width(" ") * (len(word) - len(word.rstrip()))
+                if not bare:                               # just spaces: they go after the last piece
+                    if found:
+                        found[-1].space += space
+                    continue
+                for khmer_word in word_breaks(bare) if has_khmer(bare) else [bare]:   # Khmer: a line
+                    khmer_word = khmer_word.replace(ZERO_WIDTH_SPACE, "")              # may break between
+                    upright = kind.replace("I", "") if has_khmer(khmer_word) else kind   # words. Khmer is
+                    for part, part_style, family in self.by_font(khmer_word, upright, own):  # never
+                        self.font(part_style, family)                                      # slanted
+                        found.append(Piece(pdf.get_string_width(part), 0, 0.75 * self.em, 0.25 * self.em,
+                                           part, part_style, b"", LINK_BLUE if link else color, link,
+                                           family=family))
+                    found[-1].soft = True
+                found[-1].soft = False
+                found[-1].space = space
+                self.font(kind, own)
+            if span.kind in ("code", "badge") and len(found) > first:   # a box behind it
+                words_color, back = ((color, CODE_BACKGROUND) if span.kind == "code"
+                                     else tuple(rgb(c) for c in badge_colors(span.target)))
+                pad = CODE_PAD if span.kind == "code" else BADGE_PAD
+                for piece in found[first:]:
+                    piece.fill = back
+                    piece.color = words_color if span.kind == "badge" else piece.color
+                found[first].lead = pad                    # room for the box at both ends
+                found[first].width += pad
+                found[-1].width += pad
+        return found
+
+    def by_font(self, word: str, style: str, own: str = "") -> list[tuple[str, str, str]]:
+        """The word cut where its font changes: (part, style, family). Khmer letters get
+        their own font if they have one (self.khmer), and a letter the font lacks, like
+        ∈, gets the fallback font (style "fallback"). Most words come back whole.
+        own is a font the words chose for themselves: all their letters use it."""
+        parts: list[tuple[str, str, str]] = []
+        for letter in word:
+            usual = self.khmer if self.khmer and KHMER.match(letter) else ""
+            family = own if own and ord(letter) in self.letters_of(style, own) else usual   # (own lacks
+            looks = style
+            if style == "code" and self.fonts.unicode and ord(letter) not in self.letters_of("code", ""):
+                looks = ""                                 # `ក.`: the code font has no Khmer: the text's
+            wanted = looks if looks == "code" or ord(letter) in self.letters_of(looks, family) else "fallback"
+            if not self.fonts.fallback and wanted == "fallback":                              # it: usual)
+                wanted = style                             # no fallback font: as it is
+            if parts and parts[-1][1:] == (wanted, family):
+                parts[-1] = (parts[-1][0] + letter, wanted, family)
+            else:
+                parts.append((letter, wanted, family))
+        return parts
+
+    def letters_of(self, style: str, family: str) -> Collection[int]:
+        """The letters a font has (its "cmap")."""
+        if (family, style) not in self.letters:
+            self.font(style, family)
+            font = self.pdf.current_font
+            self.letters[family, style] = set(font.cmap) if isinstance(font, TTFFont) else set()
+        return self.letters[family, style]
+
+    def font(self, style: str, family: str = "") -> None:
+        if style == "fallback":
+            self.pdf.set_font(self.fonts.fallback, "", self.size)
+        elif style == "code":
+            self.pdf.set_font(self.fonts.code, "", self.size * CODE_SCALE)
+        else:
+            self.pdf.set_font(family or self.family, style, self.size)
+
+    @staticmethod
+    def width(pieces: list[Piece]) -> float:
+        """How wide the pieces are on one line, without the space after the last."""
+        return sum(p.width + p.space for p in pieces) - (pieces[-1].space if pieces else 0)
+
+    @staticmethod
+    def wrap(pieces: list[Piece], width: float) -> list[list[Piece]]:
+        """The pieces as lines no wider than width. A line only breaks at a space:
+        pieces with none between them, like "m" and the formula in m$^2$, stay
+        together (unless together they are wider than a whole line). A formula is
+        never cut."""
+        words: list[list[Piece]] = [[]]                   # pieces with no space between them
+        for piece in pieces:
+            words[-1].append(piece)
+            if piece.space or piece.soft or piece.breaks:  # (or between two Khmer words)
+                words.append([])
+        lines: list[list[Piece]] = [[]]
+        used = 0.0
+        for word in (word for word in words if word):
+            size = sum(piece.width + piece.space for piece in word) - word[-1].space
+            if lines[-1] and used + size > width + 0.01:
+                lines.append([])
+                used = 0
+            if size > width:                               # too wide for a line: cut between its pieces
+                for piece in word:
+                    if lines[-1] and used + piece.width > width + 0.01:
+                        lines.append([])
+                        used = 0
+                    lines[-1].append(piece)
+                    used += piece.width + piece.space
+            else:
+                lines[-1] += word
+                used += size + word[-1].space
+            if word[-1].breaks:                            # a line ending with \: a new one
+                lines.append([])
+                used = 0
+        return [line for line in lines if line] or [[]]
+
+    def above(self, line: list[Piece]) -> float:
+        """How far the line reaches above its baseline: its tallest piece."""
+        return max([0.75 * self.em] + [p.above for p in line])
+
+    def line_height(self, line: list[Piece]) -> float:
+        below = max([0.25 * self.em] + [p.below for p in line])
+        return self.above(line) + below + self.gap
+
+    def draw_line(self, line: list[Piece], left: float, top: float, above: float | None = None) -> None:
+        """Draw the line from left, its baseline above (or its tallest piece) below top."""
+        pdf = self.pdf
+        baseline = top + self.gap / 2 + (self.above(line) if above is None else above)
+        x = left
+        for number, piece in enumerate(line):
+            if piece.fill and (number == 0 or line[number - 1].fill != piece.fill or piece.lead):
+                self.badge(line[number:], x, baseline)
+            if piece.png:
+                pdf.image(io.BytesIO(piece.png), x=x, y=baseline - piece.above, w=piece.width,
+                          h=piece.above + piece.below)
+            elif not (number and joins(line[number - 1], piece)):   # drawn with the piece before
+                self.font(piece.style, piece.family)
+                pdf.set_text_color(*piece.color)
+                text, last = piece.text, number
+                while last + 1 < len(line) and joins(line[last], line[last + 1]):   # a word's
+                    last += 1                              # syllables, drawn as one
+                    text += line[last].text
+                self.put(text, x + piece.lead, baseline)
+            if piece.link:
+                pdf.link(x, baseline - piece.above, piece.width, piece.above + piece.below, piece.link)
+            x += piece.width + piece.space
+
+    def put(self, text: str, x: float, baseline: float) -> None:
+        """Write the text with its baseline at (x, baseline). fpdf2's text() can't shape
+        Khmer; its cell() can, so a PDF with shaping on writes with cell() instead."""
+        pdf = self.pdf
+        if not pdf.text_shaping:
+            pdf.text(x, baseline, text)
+            return
+        margin, pdf.c_margin = pdf.c_margin, 0
+        pdf.set_xy(x, baseline - 0.3 * pdf.font_size)     # cell() puts the baseline 0.3 em down
+        pdf.cell(text=text, h=0)
+        pdf.c_margin = margin
+
+    def badge(self, line: list[Piece], x: float, baseline: float) -> None:
+        """A pale rounded box behind `code` or a badge, as far as it goes on this line."""
+        fill = line[0].fill or CODE_BACKGROUND
+        width = 0.0
+        for number, piece in enumerate(line):
+            if piece.fill != fill or (number and piece.lead):
+                break
+            width += piece.width
+            if number + 1 < len(line) and line[number + 1].fill == fill and not line[number + 1].lead:
+                width += piece.space                       # the space between two of its words
+        self.pdf.set_fill_color(*fill)
+        self.pdf.rect(x, baseline - 0.78 * self.em, width, 1.04 * self.em, style="F",
+                      round_corners=True, corner_radius=0.7)
+
+
+Lines = list[list[Piece]]  # a cell's words, wrapped: its lines, each a list of pieces

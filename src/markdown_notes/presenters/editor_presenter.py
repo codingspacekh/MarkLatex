@@ -5,8 +5,10 @@ from markdown_notes.markup.format import COMMANDS, insert_image, set_setting
 from markdown_notes.markup.highlighter import find_spans
 from markdown_notes.markup.stats import count_words, reading_minutes
 from markdown_notes.models.note_store import write_text_file
+from markdown_notes.presenters.later import Later
 
 AUTOSAVE_DELAY = 2000          # milliseconds after the last key press
+COLOUR_DELAY = 120             # colours and word counts: after a short pause in typing
 
 
 class EditorPresenter:
@@ -24,7 +26,8 @@ class EditorPresenter:
         self.tabs = tabs
         self.editor = editor
         self.window = window
-        self.autosave_job = None
+        self.autosaving = Later(window, AUTOSAVE_DELAY, self.autosave)
+        self.colouring = Later(window, COLOUR_DELAY, self.show_colours)
         workspace.subscribe(self.on_workspace_event)
 
     # ---------- the workspace changed: update the views ----------
@@ -38,12 +41,10 @@ class EditorPresenter:
             else:
                 self.tabs.select(document.name)
                 self.editor.show_text(document.text)
-                self.editor.show_highlights(find_spans(document.text))
-            self.update_counts()
+            self.colouring.now()                       # a new tab: straight away
         elif event == "changed":
             self.tabs.set_dirty(document.name, document.dirty)
-            self.editor.show_highlights(find_spans(document.text))
-            self.update_counts()
+            self.colouring.start()                     # typing: once it stops for a moment
             self.restart_autosave_timer()
         elif event == "saved":
             self.tabs.set_dirty(document.name, False)
@@ -54,6 +55,13 @@ class EditorPresenter:
         elif event == "closed":
             self.tabs.remove_tab(document.name)
         self.update_title()
+
+    def show_colours(self):
+        """Colour the Markdown in the editor, and count the words."""
+        document = self.workspace.active
+        if document is not None:
+            self.editor.show_highlights(find_spans(document.text))
+        self.update_counts()
 
     def update_counts(self):
         document = self.workspace.active
@@ -102,14 +110,10 @@ class EditorPresenter:
     def restart_autosave_timer(self):
         """Debounce: every key press pushes the save back, so it happens only
         once you have stopped typing for AUTOSAVE_DELAY milliseconds."""
-        if not self.settings.autosave:
-            return
-        if self.autosave_job is not None:
-            self.window.cancel(self.autosave_job)
-        self.autosave_job = self.window.schedule(AUTOSAVE_DELAY, self.autosave)
+        if self.settings.autosave:
+            self.autosaving.start()
 
     def autosave(self):
-        self.autosave_job = None
         if not self.settings.autosave:                 # switched off while we waited
             return
         for document in self.workspace.dirty_documents():
@@ -175,7 +179,7 @@ class EditorPresenter:
         """Put new text in the open note, as if it had been typed (used by Restore)."""
         self.workspace.edit(text)
         self.editor.show_text(text)
-        self.editor.show_highlights(find_spans(text))
+        self.colouring.now()
 
     def add_image(self):
         """The picture button: copy a picture into the notes folder and link to it."""

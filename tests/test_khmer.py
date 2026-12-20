@@ -5,7 +5,15 @@ import unittest
 from pathlib import Path
 
 from markdown_notes.exporters import EXPORTERS
-from markdown_notes.markup.khmer import COENG, ZERO_WIDTH_SPACE, has_khmer, syllables, word_breaks
+from markdown_notes.markup.khmer import (
+    COENG,
+    ZERO_WIDTH_SPACE,
+    clusters,
+    has_khmer,
+    most_clusters,
+    syllables,
+    word_breaks,
+)
 
 try:
     import pymupdf
@@ -64,6 +72,13 @@ class WordBreakTest(unittest.TestCase):
         self.assertGreater(len(parts), 2)
 
 
+class MostClustersTest(unittest.TestCase):
+    def test_same_as_counting_every_word(self):
+        words = ["ក", "សន្លឹក", "សង្ខេប", "រូបវិទ្យា", "abcdefghijklmnop", "ប្រឡងសញ្ញាបត្រ"]
+        self.assertEqual(most_clusters(words), max(len(clusters(word)) for word in words))
+        self.assertEqual(most_clusters([]), 0)
+
+
 class WebPageTest(unittest.TestCase):
     def page(self, text: str) -> str:
         with tempfile.TemporaryDirectory() as folder:
@@ -94,6 +109,12 @@ class PdfTest(unittest.TestCase):
 
     def test_a_khmer_note_is_in_kantumruy_pro(self):
         self.assertIn("KantumruyPro", self.fonts(self.export("# ចំណងជើង\n\nចរន្តអគ្គិសនី")))
+
+    def test_khmer_in_code_is_shown(self):
+        """The code font has no Khmer letters: they are written in the text's font."""
+        document = self.export("Number the parts with `ក.` and `១.`")
+        self.assertIn("ក.", document[0].get_text())
+        self.assertIn("KantumruyPro", self.fonts(document))
 
     def test_other_notes_keep_their_fonts(self):
         fonts = self.fonts(self.export("# Title\n\nElectric current"))

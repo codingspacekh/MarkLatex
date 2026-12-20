@@ -6,10 +6,11 @@ import unittest
 from pathlib import Path
 
 from markdown_notes.exporters import EXPORTERS
-from markdown_notes.exporters.pdf_exporter import Piece, Words
+from markdown_notes.exporters.pdf.words import Piece, Words
 from markdown_notes.markup import plot, variation
 from markdown_notes.markup.html_renderer import to_html
 from markdown_notes.markup.parser import LINE_BREAK, parse, parse_inline
+from markdown_notes.markup.plot import drawing, measure
 from markdown_notes.markup.rich_text import to_runs
 
 try:
@@ -80,7 +81,7 @@ class DrawingOptionsTest(unittest.TestCase):
     def test_beside_share(self):
         self.assertEqual(plot.share("place: right\naxes:"), plot.SHARE)
         self.assertEqual(plot.share("place: right 50%\naxes:"), 0.5)
-        self.assertEqual(plot.share("place: left 95%"), plot.WIDEST_SHARE)
+        self.assertEqual(plot.share("place: left 95%"), drawing.WIDEST_SHARE)
         self.assertEqual(plot.placement("place: right 50%"), "right")
         items = plot.read("place: right 55%\naxes:")[0][0].items
         self.assertEqual(items[0].words, ["right"])
@@ -101,7 +102,7 @@ class DrawingOptionsTest(unittest.TestCase):
         source = "axes: x, y, x from 3 to -3, y from -2 to 2\ncurve: y = x for x from 0 to 1"
         items = plot.read(source)[0][0].items
         self.assertEqual(items[0].ranges, {"x": (-3.0, 3.0), "y": (-2.0, 2.0)})
-        self.assertEqual(plot.bounds(items), (-3.0, 3.0, -2.0, 2.0))
+        self.assertEqual(measure.bounds(items), (-3.0, 3.0, -2.0, 2.0))
         self.assertTrue(plot.read("axes: x from 1 to 1")[1])        # an empty range: a problem
 
 

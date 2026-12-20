@@ -60,7 +60,8 @@ class EditorPresenterTest(unittest.TestCase):
         self.settings.autosave = True
         for text in ("f", "fi", "fin"):                  # three quick key presses
             self.presenter.text_changed(text)
-        self.assertEqual(len(self.window.jobs), 1)       # only one save is waiting
+        self.assertTrue(self.presenter.autosaving.waiting)
+        self.assertEqual(len(self.window.jobs), 2)       # one save (and one colouring) waiting
         self.assertEqual(self.store.read("A"), "first")  # nothing written yet
         self.window.run_jobs()                           # ... 2 seconds later
         self.assertEqual(self.store.read("A"), "fin")
@@ -68,7 +69,9 @@ class EditorPresenterTest(unittest.TestCase):
 
     def test_no_autosave_when_switched_off(self):
         self.presenter.text_changed("changed")
-        self.assertEqual(self.window.jobs, {})
+        self.assertFalse(self.presenter.autosaving.waiting)
+        self.window.run_jobs()
+        self.assertEqual(self.store.read("A"), "first")
 
     def test_close_dirty_tab_asks(self):
         self.presenter.text_changed("changed")
@@ -111,12 +114,21 @@ class EditorPresenterTest(unittest.TestCase):
     # ---------- Day 55 ----------
     def test_typing_updates_the_colours(self):
         self.presenter.text_changed("# Title")
+        self.window.run_jobs()                           # (after a short pause in typing)
         self.assertEqual(self.editor.highlights, [("heading", 0, 7)])
+
+    def test_colours_wait_for_a_pause(self):
+        for text in ("#", "# T", "# Ti"):
+            self.presenter.text_changed(text)
+        self.assertTrue(self.presenter.colouring.waiting)
+        self.window.run_jobs()
+        self.assertEqual(self.editor.highlights, [("heading", 0, 4)])     # once, for the last
 
 
     # ---------- Day 58 ----------
     def test_word_count(self):
         self.presenter.text_changed("# My trip\n\n- went **to** the sea")
+        self.window.run_jobs()
         self.assertEqual(self.window.counts, "6 words  ·  1 min read")
 
     def test_add_image_copies_and_links(self):
