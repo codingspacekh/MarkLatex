@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from markdown_notes.markup import variation
 from markdown_notes.markup.alerts import BADGE_COLORS
+from markdown_notes.markup.chemistry import chemistry_latex
 from markdown_notes.markup.front_matter import formulas_left, split_front_matter
 from markdown_notes.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
 
@@ -407,7 +408,7 @@ def parse_blocks(text: str) -> list[Block]:
         elif found := parse_math(lines, i):
             latex, opening, i = found
             latex, number, equations = equation_number(latex, opening, equations)
-            blocks.append(Block("math", latex, number=number))
+            blocks.append(Block("math", chemistry_latex(latex), number=number))   # \ce{..}: plain LaTeX
         elif match := HEADING.match(line):
             text, style = match[2], ""
             if classes := HEADING_CLASSES.search(text):    # ## Lesson {.band}
@@ -477,10 +478,10 @@ def parse_inline(text: str) -> list[Span]:
         elif match["dollar"]:
             spans.append(Span("text", "$"))
         elif match["math"]:
-            spans.append(Span("math", match["math_text"]))
+            spans.append(Span("math", chemistry_latex(match["math_text"])))
         elif match["paren"]:
             latex = match["paren_text"].strip()
-            spans.append(Span("math", latex) if latex else Span("text", match[0]))
+            spans.append(Span("math", chemistry_latex(latex)) if latex else Span("text", match[0]))
         elif match["wikilink"]:
             name = match["wiki_name"].strip()
             spans.append(Span("wikilink", name, name))

@@ -31,6 +31,7 @@ from PIL import Image, PngImagePlugin
 from markdown_notes.assets import KHMER as KHMER_FONT
 from markdown_notes.assets import font_file
 from markdown_notes.markup import formula_grid
+from markdown_notes.markup.chemistry import chemistry_latex
 from markdown_notes.markup.formula_base import Formula, group_end
 from markdown_notes.markup.khmer import KHMER, KHMER_PHRASE
 
@@ -314,6 +315,7 @@ def big_brackets(latex: str) -> str:
 def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     """Our LaTeX in words mathtext knows. A formula on its own line (display) gets
     full-size fractions, like LaTeX's \\displaystyle, which mathtext doesn't have."""
+    latex = chemistry_latex(latex)                    # \ce{2H2 + O2 -> 2H2O}: plain LaTeX first
     latex = with_arcs(big_brackets(spaced(with_braces(hidden_khmer(latex)))), wide=wide_arcs)
     display = display or r"\displaystyle" in latex
     if display:
@@ -338,7 +340,52 @@ def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     latex = re.sub(r"\s*\n\s*", " ", latex)     # a new line is a space, like in LaTeX; mathtext fails on it
     latex = DEGREE.sub(r"\\degree ", LONE_PLUS.sub("^{+}", LONE_MINUS.sub(r"^{\\minus}", latex)))
     latex = PMOD.sub(r"\\quad(\\mathrm{mod}\\ \1)", TEXT_COMMAND.sub(words, latex))
-    return COMMAND.sub(swap, latex).strip()
+    return long_arrows(COMMAND.sub(swap, latex).strip())
+
+
+LONG_ARROW = re.compile(r"\\x(right|left)arrow(?![a-zA-Z])")
+ARROW_EM, DASH_EM = 1.287, 0.185        # \rightarrow's width in em, and what each dash adds
+
+
+def long_arrows(latex: str) -> str:
+    """\\xrightarrow[under]{over}: the words over (and under) an arrow as long as they
+    are. mathtext has no arrows that stretch, so it is an arrow with dashes in front,
+    each overlapping the one before, enough of them to reach across the words."""
+    out, at = [], 0
+    while (found := LONG_ARROW.search(latex, at)) is not None:
+        out.append(latex[at:found.start()])
+        at, under, over = skip_spaces(latex, found.end()), "", ""
+        if at < len(latex) and latex[at] == "[":
+            end = group_end(latex, at, "[", "]")
+            under, at = latex[at + 1:end - 1], skip_spaces(latex, end)
+        if at < len(latex) and latex[at] == "{":
+            end = group_end(latex, at)
+            over, at = latex[at + 1:end - 1], end
+        reach = max(script_width(over), script_width(under)) + 0.6      # a little past the words
+        dashes = r"\minus\!\!\!" * max(0, math.ceil((reach - ARROW_EM) / DASH_EM))
+        arrow = (dashes + r"\rightarrow" if found[1] == "right"
+                 else r"\leftarrow" + dashes.replace(r"\minus\!\!\!", r"\!\!\!\minus"))
+        arrow = r"\overset{" + (over or r"\ ") + "}{" + arrow + "}"
+        arrow = r"\underset{" + under + "}{" + arrow + "}" if under else arrow
+        out.append(r"\;" + arrow + r"\;")              # the room on each side of a relation
+    return "".join(out) + latex[at:]
+
+
+@lru_cache(maxsize=256)
+def script_width(latex: str) -> float:
+    """How wide these words are as a script (over an arrow), in em: 0 for none."""
+    if not latex.strip():
+        return 0.0
+    try:
+        from matplotlib import mathtext
+        from matplotlib.font_manager import FontProperties
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            parsed = mathtext.MathTextParser("agg").parse(
+                "${}^{" + latex + "}$", dpi=72, prop=FontProperties(size=10, math_fontfamily="cm"))
+        return float(parsed.width) / 10
+    except (ImportError, ValueError, RuntimeError):
+        return 0.45 * len(re.sub(r"\\[a-zA-Z]+|[{}_^]", "", latex))   # a guess: about the letters
 
 
 @lru_cache(maxsize=4096)                # typing re-draws the preview: don't draw it all again
@@ -369,7 +416,7 @@ CACHE: dict[str, Path | None] = {"folder": None}
 
 
 CACHE_LIMIT = 5000                          # pictures; a few hundred bytes each
-INK_VERSION = 5                             # one more when formulas are drawn differently
+INK_VERSION = 6                             # one more when formulas are drawn differently
 
 
 def use_cache_folder(folder: Path | None) -> None:
