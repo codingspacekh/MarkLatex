@@ -249,7 +249,7 @@ class ManyTabsTest(unittest.TestCase):
 
     def test_the_chosen_tab_scrolls_into_view(self):
         self.assertGreater(self.bar.overflow(), 0)
-        self.assertTrue(self.bar.arrows.winfo_ismapped())         # ‹ › show
+        self.assertTrue(self.bar.scrollbar.winfo_ismapped())      # the scrollbar shows
         self.assertFalse(self.seen("Note 9"))
         self.bar.select("Note 9")
         self.bar.show("Note 9")
@@ -258,13 +258,17 @@ class ManyTabsTest(unittest.TestCase):
         self.bar.show("Note 0")
         self.assertTrue(self.seen("Note 0"))
 
-    def test_the_wheel_and_the_arrows_scroll(self):
+    def test_the_wheel_and_the_trackpad_scroll(self):
         start = self.bar.canvas.canvasx(0)
         self.bar.scroll_by(150)
         self.assertGreater(self.bar.canvas.canvasx(0), start)
         moved = self.bar.canvas.canvasx(0)
         self.bar.on_wheel(type("Event", (), {"num": 5, "delta": 0})())     # one step on (Linux's way)
         self.assertGreater(self.bar.canvas.canvasx(0), moved)
+        moved = self.bar.canvas.canvasx(0)
+        across = 30                                                    # Tk 9: across in the top half
+        self.bar.on_trackpad(type("Event", (), {"delta": -across << 16})())   # (and 0 down)
+        self.assertEqual(self.bar.canvas.canvasx(0), moved + across)   # fingers left: later tabs
 
     def test_with_room_again_the_arrows_go(self):
         self.bar.scroll_by(200)
@@ -273,7 +277,7 @@ class ManyTabsTest(unittest.TestCase):
         self.window.update()
         self.bar.fit()
         self.assertEqual(self.bar.overflow(), 0)
-        self.assertFalse(self.bar.arrows.winfo_ismapped())
+        self.assertFalse(self.bar.scrollbar.winfo_ismapped())
         self.assertEqual(self.bar.canvas.canvasx(0), 0)            # back at the start
 
 

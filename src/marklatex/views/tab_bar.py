@@ -3,17 +3,16 @@ import tkinter as tk
 
 import customtkinter as ctk
 
-from marklatex.views.icons import icon
-from marklatex.views.theme import ACCENT_TEXT, HOVER, MUTED, SIDEBAR, SURFACE, TEXT, ui_font
-from marklatex.views.tooltip import tip
+from marklatex.views.repaint import quiet_scrollbar
+from marklatex.views.theme import ACCENT_TEXT, HOVER, MUTED, SIDEBAR, SURFACE, TEXT, slim, ui_font
 
 MAX_LABEL = 24
 NAME_WIDTH = 112      # a tab's name takes at least this much room: short names make tabs
                       # as wide as others, with × at their right edge
 HEIGHT = 40
 STEP = 24             # pixels one step of the mouse wheel moves the tabs
-PAGE = 200            # pixels a click on ‹ or › moves them
 WHEEL = ("<MouseWheel>", "<Shift-MouseWheel>", "<Button-4>", "<Button-5>")
+TRACKPAD = "<TouchpadScroll>"   # Tk 9: two fingers on a trackpad (not a wheel any more)
 
 
 class TabBar(ctk.CTkFrame):
@@ -22,9 +21,9 @@ class TabBar(ctk.CTkFrame):
     The chosen tab has the editor's colour, so it joins the toolbar under it, and an
     accent line on top.
 
-    When there are more tabs than room, the row scrolls sideways: with the mouse wheel
-    or the trackpad over the tabs, or with the ‹ › buttons that then show at its right.
-    The chosen tab is always scrolled into view."""
+    When there are more tabs than room, the row scrolls sideways: two fingers on the
+    trackpad or the mouse wheel over the tabs, or the thin scrollbar that then shows
+    under them. The chosen tab is always scrolled into view."""
 
     def __init__(self, parent):
         super().__init__(parent, height=HEIGHT, corner_radius=0, fg_color=SIDEBAR)
@@ -32,18 +31,15 @@ class TabBar(ctk.CTkFrame):
         self.tabs = {}                     # name -> (frame, label button, close button, top line)
         self.chosen = None
 
-        # ‹ › at the right, shown only when the tabs don't all fit
-        self.arrows = ctk.CTkFrame(self, fg_color="transparent")
-        for name, words, step in (("forward", "Later tabs", PAGE), ("back", "Earlier tabs", -PAGE)):
-            button = ctk.CTkButton(self.arrows, text="", image=icon(name, 16, MUTED), width=26, height=26,
-                                   corner_radius=6, fg_color="transparent", hover_color=HOVER,
-                                   command=lambda step=step: self.scroll_by(step))
-            button.pack(side="right", padx=(0, 2), pady=(6, 0))
-            tip(button, words)
         # the tabs, on a canvas that moves sideways under the row
         self.canvas = tk.Canvas(self, height=HEIGHT, highlightthickness=0, borderwidth=0,
                                 xscrollincrement=1, background=self._apply_appearance_mode(SIDEBAR))
-        self.canvas.pack(side="left", fill="both", expand=True)
+        # a thin scrollbar under them, shown only when they don't all fit
+        self.scrollbar = slim(quiet_scrollbar(ctk.CTkScrollbar(self, orientation="horizontal",
+                                                               command=self.canvas.xview)))
+        self.scrollbar.configure(height=10, border_spacing=2)
+        self.canvas.configure(xscrollcommand=self.scrollbar.set)
+        self.canvas.pack(side="top", fill="both", expand=True)
         self.inner = ctk.CTkFrame(self.canvas, height=HEIGHT, corner_radius=0, fg_color=SIDEBAR)
         self.window = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
         self.inner.bind("<Configure>", lambda event: self.after_idle(self.fit))
@@ -57,9 +53,21 @@ class TabBar(ctk.CTkFrame):
         self.canvas.configure(background=self._apply_appearance_mode(SIDEBAR))   # (a plain tk canvas)
 
     def wheel(self, widget):
-        """The mouse wheel (or two fingers on a trackpad) over the widget scrolls the tabs."""
+        """The mouse wheel, or two fingers on a trackpad, over the widget scrolls the tabs."""
         for sequence in WHEEL:
             widget.bind(sequence, self.on_wheel, add="+")
+        try:
+            widget.bind(TRACKPAD, self.on_trackpad, add="+")
+        except tk.TclError:                                    # Tk 8: the trackpad sends wheel events
+            pass
+
+    def on_trackpad(self, event):
+        """Tk 9 packs both ways a trackpad moves into one number; its own helper unpacks
+        them. Sideways or up and down, both move the tabs sideways."""
+        across, down = (int(part) for part in self.tk.splitlist(
+            self.tk.call("::tk::PreciseScrollDeltas", event.delta)))
+        self.scroll_by(-(across or down))
+        return "break"
 
     def on_wheel(self, event):
         if event.num in (4, 5):                                # Linux: a button for each step
@@ -80,16 +88,16 @@ class TabBar(ctk.CTkFrame):
 
     def fit(self):
         """After a tab comes or goes, or the window is resized: the room to scroll in,
-        and the ‹ › buttons only when they are needed."""
+        and the scrollbar only when it is needed."""
         if not self.winfo_exists():
             return
         self.canvas.itemconfigure(self.window, height=self.canvas.winfo_height())
         self.canvas.configure(scrollregion=(0, 0, self.inner.winfo_reqwidth(), HEIGHT))
         if self.overflow():
-            if not self.arrows.winfo_ismapped():
-                self.arrows.pack(side="right", fill="y", before=self.canvas)
+            if not self.scrollbar.winfo_ismapped():
+                self.scrollbar.pack(side="bottom", fill="x", padx=6, before=self.canvas)
         else:
-            self.arrows.pack_forget()
+            self.scrollbar.pack_forget()
             self.canvas.xview_moveto(0)
 
     def show(self, name):
