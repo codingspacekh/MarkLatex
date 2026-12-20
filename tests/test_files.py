@@ -8,18 +8,18 @@ from pathlib import Path
 
 from PIL import Image
 
-from markdown_notes.exporters import EXPORTERS
-from markdown_notes.markup.parser import parse, spans_of
-from markdown_notes.models.history import VersionHistory
-from markdown_notes.models.note_store import NoteStore, write_text_file
-from markdown_notes.models.settings import Settings
-from markdown_notes.models.workspace import Workspace
-from markdown_notes.presenters.editor_presenter import EditorPresenter
-from markdown_notes.presenters.export_presenter import ExportPresenter
-from markdown_notes.presenters.file_presenter import FilePresenter
-from markdown_notes.presenters.history_presenter import HistoryPresenter
-from markdown_notes.presenters.notes_presenter import NotesPresenter
-from markdown_notes.presenters.preview_presenter import PreviewPresenter
+from marklatex.exporters import EXPORTERS
+from marklatex.markup.parser import parse, spans_of
+from marklatex.models.history import VersionHistory
+from marklatex.models.note_store import NoteStore, write_text_file
+from marklatex.models.settings import Settings
+from marklatex.models.workspace import Workspace
+from marklatex.presenters.editor_presenter import EditorPresenter
+from marklatex.presenters.export_presenter import ExportPresenter
+from marklatex.presenters.file_presenter import FilePresenter
+from marklatex.presenters.history_presenter import HistoryPresenter
+from marklatex.presenters.notes_presenter import NotesPresenter
+from marklatex.presenters.preview_presenter import PreviewPresenter
 from tests.fakes import FakeEditor, FakePreview, FakeSidebar, FakeTabs, FakeWindow
 
 

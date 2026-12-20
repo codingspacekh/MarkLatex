@@ -1,6 +1,6 @@
 import unittest
 
-from markdown_notes.markup.stats import count_words, reading_minutes
+from marklatex.markup.stats import count_words, reading_minutes
 
 
 class StatsTest(unittest.TestCase):

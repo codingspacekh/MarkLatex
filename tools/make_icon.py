@@ -2,13 +2,13 @@
 
 Run it from the project folder after changing the drawing:
     python tools/make_icon.py
-It writes src/markdown_notes/assets/icon.png (macOS and Linux) and icon.ico (Windows).
+It writes src/marklatex/assets/icon.png (macOS and Linux) and icon.ico (Windows).
 """
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-ASSETS = Path(__file__).resolve().parent.parent / "src" / "markdown_notes" / "assets"
+ASSETS = Path(__file__).resolve().parent.parent / "src" / "marklatex" / "assets"
 SIZE = 1024                      # drawn big, then made smaller, so the edges are smooth
 TOP, BOTTOM = (76, 154, 222), (31, 94, 168)          # the blue, light to dark
 PAGE, FOLD = (255, 255, 255), (214, 226, 240)

@@ -1,0 +1,197 @@
+---
+title: Markdown cheat sheet
+header: MarkLatex | Markdown cheat sheet | {date}
+footer: Plain text with a few marks | | Page {page} of {pages}
+columns: 2
+font-size: 9.5
+---
+
+# Markdown cheat sheet
+
+Markdown is plain text with a few marks for formatting. Type on the left; the preview on the right shows the result as you type. Your notes are ordinary *.md* files, so any editor can open them.
+
+More: [[Cheat sheet - Math]] for formulas, [[Cheat sheet - Drawings]] for graphs and figures, [[Cheat sheet - Geometry]] and [[Cheat sheet - Physics diagrams]] for figures, [[Cheat sheet - Worksheets and books]] for pages, headers and exams, [[Cheat sheet - Document styles]] for ready-made looks.
+
+## Words
+
+| You write | You get |
+|:----------|:--------|
+| `**bold**` | **bold** |
+| `*italic*` | *italic* |
+| `[OK]{.green}` | a badge: [OK]{.green} |
+| `$x^2$` | a formula: $x^2$ |
+| `\$5` | a dollar sign: \$5 |
+| `~~old~~` | struck out: ~~old~~ |
+| `==key words==` | marked in yellow: ==key words== |
+| `H~2~O` `x^2^` | small and low, small and high: H~2~O, x^2^ |
+| `<kbd>Ctrl</kbd>` | a key: <kbd>Ctrl</kbd> |
+| `a fact[^1]` | a footnote's number[^1]; its words go on a line of their own, anywhere: `[^1]: The source.` |
+| `<!-- a note to me -->` | nothing: a comment only shows in the editor |
+
+Code in a sentence goes between two back-ticks (the key left of 1): `print("hi")`.
+
+A line that ends with a back-slash `\` breaks there:\
+the next line starts under it, in the same paragraph.
+
+An empty line between two lines starts a new paragraph.
+
+## Headings
+
+| You write | You get |
+|:----------|:--------|
+| `# Title` | the biggest heading: one per note |
+| `## Part` | a part of the note |
+| `### Section` | a smaller one (`####` to `######` too) |
+| `## Part {.center}` | in the middle of the page |
+| `## Part {.underline}` | underlined |
+| `## Part {.blue}` | its words in a colour |
+| `## Lesson 1 {.band}` | in a dark band across the page |
+
+## Lists
+
+```markdown
+- a bullet
+- another
+  - one level in: 2 spaces first
+    - and one more
+
+1. first
+2. second, and a line
+   moved in under it: more of its words.
+```
+
+- a bullet
+- another
+  - one level in: 2 spaces first
+    - and one more
+
+1. first
+2. second, and a line
+   moved in under it: more of its words.
+
+A numbered list counts the way its first item does:
+
+| Start with | Counts |
+|:-----------|:-------|
+| `1.` or `1)` | 1. 2. 3. |
+| `I.` | I. II. III. (Roman) |
+| `A.` `a.` | letters |
+| `i.` | i. ii. iii. |
+| `ក.` `១.` | Khmer letters, Khmer digits |
+| `3.` | starts at 3 |
+
+Numbers that jump, like an answer key's `1.` `7.` `12.`, stay as written.
+
+```markdown
+- [ ] a box to tick
+- [x] a ticked box
+
+Catalyst
+: speeds up a reaction without being used up.
+```
+
+- [ ] a box to tick
+- [x] a ticked box
+
+Catalyst
+: speeds up a reaction without being used up.
+
+[^1]: Footnotes come together at the end of the note, numbered in the order they come.
+
+## Links, notes and tags
+
+| You write | You get |
+|:----------|:--------|
+| `[Python](https://www.python.org)` | [Python](https://www.python.org) |
+| `[[Welcome]]` | a link to another note: [[Welcome]] |
+| `#school` | a tag: #school |
+| `![a cat](images/cat.png)` | a picture |
+
+The **Picture** button puts a picture in for you: it copies the picture into the `images` folder next to your notes. The menu above the list of notes shows only the notes with one tag.
+
+## Quotes and boxes
+
+```markdown
+> A quote. It can hold **bold**, lists and formulas.
+
+> [!TIP] Check your answer
+> Put it back into the question.
+```
+
+> A quote. It can hold **bold**, lists and formulas.
+
+> [!TIP] Check your answer
+> Put it back into the question.
+
+The kinds of box: `[!NOTE]` [blue]{.blue}, `[!TIP]` [green]{.green}, `[!IMPORTANT]` [purple]{.purple}, `[!WARNING]` [yellow]{.yellow}, `[!CAUTION]` [red]{.red}, `[!EXAMPLE]` [teal]{.teal} and `[!QUOTE]` [grey]{.grey}. Words after the kind are the box's title; without them the title is the kind.
+
+> [!WARNING]
+> Every line of a box starts with `>`, the empty ones too.
+
+## Tables
+
+```markdown
+| Name | Day    | Score |
+|:-----|:------:|------:|
+| Dara | Monday |    18 |
+| Sok  | Friday |     9 |
+```
+
+| Name | Day    | Score |
+|:-----|:------:|------:|
+| Dara | Monday |    18 |
+| Sok  | Friday |     9 |
+
+The `:` in the line of dashes lines a column up: `:---` left, `:---:` middle, `---:` right. The columns don't need to line up in the text: one `|` between each two cells is enough. A cell can hold a formula, like $\frac{1}{2}$.
+
+## Code blocks
+
+Put a line of three back-ticks (```) before the code, and another after it. A word straight after the first three back-ticks says the language, like python:
+
+```python
+for name in ["Dara", "Sok"]:
+    print("Hello,", name)
+```
+
+A code block whose language is **plot**, **variation** or **mermaid** is drawn instead of shown as code: graphs and figures ([[Cheat sheet - Drawings]]), tables of variations ([[Cheat sheet - Math]]), and diagrams (drawn in the web page only).
+
+## Lines and pages
+
+| You write | You get |
+|:----------|:--------|
+| `---` on its own line | a line across the page |
+| `\newpage` on its own line | a new page in the PDF |
+
+## Fonts
+
+```markdown
+[Sok Dara]{font="Sora"} wrote [x = 2]{font="Source Code Pro"}
+```
+
+[Sok Dara]{font="Sora"} wrote [x = 2]{font="Source Code Pro"}
+
+Any font on the computer works, like `[សាលារៀន]{font="Moul"}`. For the PDF, a font that isn't installed can go in a `fonts` folder next to your notes. A whole note gets its own fonts in its settings at the top (`font: Georgia`, `khmer-font: Battambang`): see [[Cheat sheet - Worksheets and books]]. A Khmer note is written in Kantumruy Pro unless it says otherwise.
+
+## Keys
+
+| Key | Does |
+|:----|:-----|
+| Ctrl+B / Ctrl+I | bold / italic |
+| Ctrl+H | heading |
+| Ctrl+L | list |
+| Ctrl+K | link |
+| Ctrl+Space | suggestions, any time |
+| Ctrl+S | save (it also saves by itself) |
+| Ctrl+N / Ctrl+O | new note / open a .md file |
+| Ctrl+F | search every note |
+| Ctrl+P | show or hide the preview |
+| Ctrl+E | export a PDF |
+| Ctrl+\ | show or hide the list of notes |
+| Ctrl+, | settings |
+
+On a Mac, Cmd takes the place of Ctrl.
+
+> [!NOTE] Not in this app
+> `~~strike~~`, footnotes, and `_underscores_` for italic show as they are typed. Use `*one star*` for italic.
+
+#help #markdown

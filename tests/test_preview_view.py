@@ -4,8 +4,8 @@ import re
 import tkinter as tk
 import unittest
 
-from markdown_notes.markup.note import read_note
-from markdown_notes.markup.rich_text import block_runs
+from marklatex.markup.note import read_note
+from marklatex.markup.rich_text import block_runs
 
 try:
     ROOT = tk.Tk()
@@ -14,7 +14,7 @@ except tk.TclError:                                   # no screen (a server)
     ROOT = None
 
 if ROOT is not None:
-    from markdown_notes.views.preview import Preview, unchanged_ends
+    from marklatex.views.preview import Preview, unchanged_ends
 
 NOTE = """# Waves
 

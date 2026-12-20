@@ -1,0 +1,215 @@
+"""Settings at the very top of a note, for its web page and PDF ("front matter"):
+
+    ---
+    title: 9709 Cheat sheet
+    header: 9709 Mathematics | | {date}
+    footer: Formulas, tips and tricks | | Page {page} of {pages}
+    ---
+
+Each line is "name: value". Other Markdown apps (Obsidian, Pandoc, Jekyll) write
+settings the same way, in a language called YAML; we only read these simple lines.
+The block is not part of the text: the preview and the exports leave it out.
+"""
+import datetime
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from marklatex.markup.alerts import ALERT_COLORS, BADGE_COLORS
+
+# --- on the first line, then "name: value" lines (or blank ones), then --- again.
+FRONT_MATTER = re.compile(r"\A---[ \t]*\n((?:[ \t]*[\w-]+[ \t]*:.*\n|[ \t]*\n)*)---[ \t]*(?:\n|\Z)")
+SETTING = re.compile(r"^[ \t]*([\w-]+)[ \t]*:[ \t]*(.*?)[ \t]*$", re.MULTILINE)
+PLACE = re.compile(r"\{([\w-]+)\}")                     # {page}, {date}, {title} ...
+
+
+def split_front_matter(text: str) -> tuple[dict[str, str], str]:
+    """The settings, and the note without them. A note without settings gives {}."""
+    text = text.replace("\r\n", "\n")
+    found = FRONT_MATTER.match(text)
+    if not found:
+        return {}, text
+    settings = {}
+    for name, value in SETTING.findall(found[1]):
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]                         # title: "A: B" -> A: B
+        settings[name.lower()] = value
+    return settings, text[found.end():]
+
+
+def today() -> str:
+    day = datetime.date.today()
+    return f"{day.day} {day:%B %Y}"                     # 19 December 2026
+
+
+def fill_in(template: str, values: dict[str, str]) -> str:
+    """Put the values in place of {name}. A name we don't know stays as it is."""
+    return PLACE.sub(lambda found: values.get(found[1].lower(), found[0]), template)
+
+
+def three_parts(line: str) -> tuple[str, str, str]:
+    """A header or footer line: "left | centre | right". Without a |, it is centred."""
+    parts = [part.strip() for part in line.split("|")]
+    if len(parts) == 1:
+        return "", parts[0], ""
+    if len(parts) == 2:
+        return parts[0], "", parts[1]
+    return parts[0], parts[1], " | ".join(parts[2:])
+
+
+# The settings for the page margins, beyond header: and footer:
+#     first-header: ...       page 1's own header (empty: none on page 1); first-footer: too
+#     page-start: 2           the first page's number
+#     page-digits: khmer      page numbers in Khmer digits: ១ ២ ៣
+#     header-color: red       its words and line in a colour; header-band: red, a pale band
+#     header-rule: double     two lines under it (or none); footer-rule: too
+#     logo: images/logo.png   a picture at the header's left
+HEADER_SETTINGS = ("header", "footer", "first-header", "first-footer", "last-header", "last-footer")
+
+
+def has_margins(settings: dict[str, str]) -> bool:
+    """True if any page has a header or footer (a logo makes a header)."""
+    return any(settings.get(name) for name in (*HEADER_SETTINGS, "logo"))
+
+
+def has_header(settings: dict[str, str]) -> bool:
+    return any(settings.get(name) for name in ("header", "first-header", "last-header", "logo"))
+
+
+def page_number(settings: dict[str, str], page: int) -> str:
+    """How page number page (1 for the first) shows: page-start: 2 adds 1, and
+    page-digits: khmer writes it ១ ២ ៣."""
+    page += (page_start(settings) or 1) - 1
+    return khmer_digits(str(page)) if is_khmer_digits(settings) else str(page)
+
+
+def is_khmer_digits(settings: dict[str, str]) -> bool:
+    return settings.get("page-digits", "").strip().lower() in ("khmer", "km")
+
+
+def khmer_digits(text: str) -> str:
+    """ "12" -> "១២"."""
+    return text.translate(str.maketrans("0123456789", "០១២៣៤៥៦៧៨៩"))
+
+
+def margin_setting(settings: dict[str, str], which: str, page: int, pages: int) -> str:
+    """Which setting gives this page's header (which="header") or footer: page 1 has
+    its own if first-header: is set, even to nothing, and the last page if
+    last-header: is (like an exam's "Turn over", not on its last page)."""
+    if page == 1 and f"first-{which}" in settings:
+        return f"first-{which}"
+    if page == pages and f"last-{which}" in settings:
+        return f"last-{which}"
+    return which
+
+
+def margin_text(settings: dict[str, str], which: str, page: int, pages: int, values: dict[str, str]) -> str:
+    """The header (which="header") or footer of this page, filled in."""
+    line = settings.get(margin_setting(settings, which, page, pages), "")
+    return fill_in(line, {**values, "page": page_number(settings, page),
+                          "pages": page_number(settings, pages)})
+
+
+# ---------- every setting, and what each one means for the page
+
+COLOUR_NAMES = " ".join(BADGE_COLORS)
+RULES = ("line", "double", "thick", "none")
+
+
+@dataclass(frozen=True)
+class NoteSetting:
+    values: str = ""             # the words it can be, for suggestions ("" for any words)
+    help: str = ""               # a few words about it
+
+
+NOTE_SETTINGS = {
+    "title": NoteSetting(help="the web page's and PDF's title"),
+    "header": NoteSetting(help="left | centre | right"),
+    "footer": NoteSetting(help="{page} of {pages}"),
+    "first-header": NoteSetting(help="page 1's own"),
+    "first-footer": NoteSetting(help="page 1's own"),
+    "last-header": NoteSetting(help="the last page's own"),
+    "last-footer": NoteSetting(help="the last page's own"),
+    "page-start": NoteSetting(help="the first page's number"),
+    "page-digits": NoteSetting("khmer", "page numbers in Khmer digits"),
+    "formulas": NoteSetting("left", "left: formulas at the left"),
+    "font-size": NoteSetting(help="points: smaller text"),
+    "columns": NoteSetting("1 2 3", "columns of text"),
+    "header-rule": NoteSetting(" ".join(RULES), "the line under the header"),
+    "footer-rule": NoteSetting(" ".join(RULES), "the line over the footer"),
+    "header-color": NoteSetting(COLOUR_NAMES, "the header's colour"),
+    "footer-color": NoteSetting(COLOUR_NAMES, "the footer's colour"),
+    "header-band": NoteSetting(COLOUR_NAMES, "a pale band behind the header"),
+    "footer-band": NoteSetting(COLOUR_NAMES, "a pale band behind the footer"),
+    "logo": NoteSetting(help="images/logo.png"),
+    "font": NoteSetting(help="the words' font: Georgia"),
+    "khmer-font": NoteSetting(help="Khmer letters' font: Moul"),
+}
+FONT_SETTINGS = ("font", "khmer-font")   # their values: the computer's fonts
+
+
+def note_title(settings: dict[str, str], title: str) -> str:
+    """title: in the settings, or the note's own name."""
+    return settings.get("title", title)
+
+
+def margin_values(settings: dict[str, str], title: str) -> dict[str, str]:
+    """What {title}, {date} and the settings' names become in a header or footer."""
+    return {"title": title, "date": today(), **settings}
+
+
+def columns(settings: dict[str, str]) -> int:
+    """columns: 2 -> 2 (1 to 3; 1 if it isn't a number)."""
+    try:
+        return min(max(int(settings.get("columns", "1")), 1), 3)
+    except ValueError:
+        return 1
+
+
+def font_size(settings: dict[str, str]) -> float | None:
+    """font-size: 9 -> 9.0 (points), or None if it isn't set (or isn't a number)."""
+    try:
+        return float(settings["font-size"]) if "font-size" in settings else None
+    except ValueError:
+        return None
+
+
+def page_start(settings: dict[str, str]) -> int | None:
+    """page-start: 63 -> 63, or None if it isn't set (or isn't a number)."""
+    try:
+        return int(settings["page-start"]) if "page-start" in settings else None
+    except ValueError:
+        return None
+
+
+def formulas_left(settings: dict[str, str]) -> bool:
+    return settings.get("formulas", "").strip().lower() == "left"
+
+
+@dataclass(frozen=True)
+class MarginLook:
+    """How a header (or footer) looks: header-color, header-band and header-rule."""
+    colour: str                  # a colour's name for its words and line, or ""
+    band: str                    # a colour's name for a pale band behind it, or ""
+    rule: str                    # its line: "line", "double", "thick" or "none"
+
+
+def margin_look(settings: dict[str, str], which: str) -> MarginLook:
+    """which is "header" or "footer"."""
+    return MarginLook(settings.get(f"{which}-color", "").strip().lower(),
+                      settings.get(f"{which}-band", "").strip().lower(),
+                      settings.get(f"{which}-rule", "line").strip().lower())
+
+
+def logo_path(settings: dict[str, str], notes_folder: str | Path) -> Path | None:
+    """logo: images/logo.png -> the picture's file (next to the notes, or a full path),
+    or None if there is no logo or no such file."""
+    name = settings.get("logo", "").strip()
+    if not name:
+        return None
+    path = Path(name).expanduser()
+    path = path if path.is_absolute() else Path(notes_folder) / path
+    return path if path.is_file() else None
+
+
+ALERT_KINDS = tuple(ALERT_COLORS)        # (for the suggestions: > [!NOTE] ...)

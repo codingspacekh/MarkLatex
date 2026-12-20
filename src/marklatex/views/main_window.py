@@ -1,0 +1,214 @@
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import customtkinter as ctk
+
+from marklatex.config import APP_NAME, MIN_SIZE, WINDOW_SIZE
+from marklatex.models.settings import clamp_split
+from marklatex.views import dialogs
+from marklatex.views.divider import Divider
+from marklatex.views.editor import Editor
+from marklatex.views.history_dialog import HistoryDialog
+from marklatex.views.icon import set_app_icon
+from marklatex.views.preview import Preview
+from marklatex.views.repaint import one_repaint
+from marklatex.views.settings_panel import SettingsPanel
+from marklatex.views.sidebar import Sidebar
+from marklatex.views.status_bar import StatusBar
+from marklatex.views.tab_bar import TabBar
+from marklatex.views.toolbar import Toolbar
+
+MODIFIER = "Command" if sys.platform == "darwin" else "Control"     # ⌘ on a Mac
+KEY_NAMES = {"slash": "/", "comma": ",", "backslash": "\\"}
+
+
+def key_name(key):
+    """How a shortcut is written for people: "Ctrl+B" (or "Cmd+B" on a Mac)."""
+    return f"{'Cmd' if MODIFIER == 'Command' else 'Ctrl'}+{KEY_NAMES.get(key, key).upper()}"
+
+
+@dataclass
+class Command:
+    """Something the user can do, with a key, a toolbar button, or both."""
+    does: str                        # what it does: "Bold" (the tooltip, the shortcuts list)
+    run: Callable[[], object]
+    key: str = ""                    # Ctrl + this key, like "b" (a Tk key name: "comma")
+    button: str = ""                 # its toolbar button's label, like "B"
+    side: str = "left"               # where its button goes
+
+    def tooltip(self):
+        return f"{self.does}  ({key_name(self.key)})" if self.key else self.does
+
+
+class MainWindow(ctk.CTk):
+    """The window: the sidebar on the left, tabs and the editor in the middle,
+    and the settings panel on the right when it is open."""
+
+    def __init__(self):
+        super().__init__()
+        self.title(APP_NAME)
+        self.geometry(WINDOW_SIZE)
+        self.minsize(*MIN_SIZE)
+        set_app_icon(self)
+        # CustomTkinter repaints the whole window after making each scrollbar and
+        # menu. Making them all first and painting once is half a second quicker.
+        with one_repaint(self):
+            self.grid_columnconfigure(1, weight=1)
+            self.grid_rowconfigure(2, weight=1)
+
+            self.sidebar = Sidebar(self)
+            self.sidebar.grid(row=0, column=0, rowspan=4, sticky="ns")
+            self.tabs = TabBar(self)
+            self.tabs.grid(row=0, column=1, sticky="ew")
+            self.toolbar = Toolbar(self)
+            self.toolbar.grid(row=1, column=1, sticky="ew")
+
+            # the editor and the preview share row 2, side by side, with a bar between them
+            self.panes = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
+            self.panes.grid(row=2, column=1, sticky="nsew")
+            self.panes.grid_rowconfigure(0, weight=1)
+            self.editor = Editor(self.panes)
+            self.editor.grid(row=0, column=0, sticky="nsew")
+            self.divider = Divider(self.panes, self)
+            self.divider.grid(row=0, column=1, sticky="ns")
+            self.preview = Preview(self.panes)
+            self.preview.grid(row=0, column=2, sticky="nsew")
+            self.split = 0.5                      # how much of the width the editor gets
+            self.preview_visible = True
+            self.set_split(self.split)
+            self.status = StatusBar(self)
+            self.status.grid(row=3, column=1, sticky="ew")
+        self.settings_panel = None            # made the first time Settings is opened
+        self.bind("<Escape>", self.escape)
+
+    def add_commands(self, commands):
+        """Each Command's toolbar button (with its shortcut in the tooltip) and its key."""
+        for side in ("left", "right"):
+            self.toolbar.add_buttons([(command.button, command.tooltip(), command.run) for command in commands
+                                      if command.button and command.side == side], side=side)
+        self.bind_shortcuts([(command.key, command.does, command.run) for command in commands if command.key])
+
+    def bind_shortcuts(self, shortcuts):
+        """shortcuts is a list of (key, description, function)."""
+        self.shortcuts = shortcuts
+        for key, _description, function in shortcuts:
+            def handler(event, function=function):
+                function()
+                return "break"              # stop tkinter's own meaning of the key
+            keys = {key, key.upper()} if len(key) == 1 else {key}   # Caps Lock on or off
+            for k in keys:
+                sequence = f"<{MODIFIER}-{k}>"
+                self.bind(sequence, handler)
+                # The text box has its own Ctrl keys (Ctrl+K deletes a line!). It gets the
+                # key before the window does, so it takes them too and returns "break".
+                self.editor.take_key(sequence, handler)
+
+    def show_shortcuts(self):
+        lines = [f"{key_name(key):<9} {description}" for key, description, _ in self.shortcuts]
+        dialogs.show_info(self, "Keyboard shortcuts", "\n".join(lines))
+
+    # ---------- called by presenters ----------
+    def show_title(self, name, dirty):
+        if not name:
+            self.title(APP_NAME)
+        else:
+            self.title(f"{'● ' if dirty else ''}{name} - {APP_NAME}")
+
+    def show_error(self, message):
+        dialogs.show_error(self, message)
+
+    def show_info(self, title, message):
+        dialogs.show_info(self, title, message)
+
+    def show_settings(self, settings, presenter):
+        if self.settings_panel is None:
+            with one_repaint(self):
+                self.settings_panel = SettingsPanel(self, presenter)
+        self.settings_panel.show_values(settings)
+        self.settings_panel.grid(row=0, column=2, rowspan=4, sticky="ns")
+
+    def hide_settings(self):
+        if self.settings_panel is not None:
+            self.settings_panel.grid_remove()
+
+    def escape(self, event):
+        """Escape closes the settings panel. (When the suggestions list is open, the
+        editor takes Escape first and closes only the list.)"""
+        if self.settings_panel is not None and self.settings_panel.winfo_ismapped():
+            self.settings_panel.presenter.hide()
+
+    def show_history(self, name, versions, presenter):
+        HistoryDialog(self, name, versions, presenter)
+
+    def apply_appearance(self, mode):
+        with one_repaint(self):
+            ctk.set_appearance_mode(mode)
+            # CustomTkinter widgets change by themselves. Our tag colours don't.
+            self.editor.apply_colors()
+            self.preview.apply_colors()
+
+    def apply_font_size(self, size):
+        self.editor.set_font_size(size)
+        self.preview.set_font(size=size)
+
+    def apply_editor_helpers(self, line_numbers, suggestions):
+        """Line numbers beside the editor, and suggestions while typing: on or off."""
+        self.editor.set_line_numbers(line_numbers)
+        self.editor.set_suggestions(suggestions)
+
+    def apply_preview_font(self, family):
+        self.preview.set_font(family=family)
+
+    def show_preview(self, visible):
+        self.preview_visible = visible
+        if visible:
+            self.divider.grid()                       # grid() again remembers the old place
+            self.preview.grid()
+        else:
+            self.divider.grid_remove()
+            self.preview.grid_remove()
+        self.set_split(self.split)
+
+    def set_split(self, split):
+        """Give the editor this part of the width (0.5 = half) and the preview the rest.
+
+        Columns in the same "uniform" group get widths in proportion to their weights:
+        weights 600 and 400 give 60% and 40%. The divider's column has weight 0, so it
+        keeps its own small width."""
+        self.split = clamp_split(split)
+        editor = round(self.split * 1000)
+        if self.preview_visible:
+            self.panes.grid_columnconfigure(0, weight=editor, uniform="panes")
+            self.panes.grid_columnconfigure(2, weight=1000 - editor, uniform="panes")
+        else:                                         # the editor gets everything
+            self.panes.grid_columnconfigure(0, weight=1, uniform="")
+            self.panes.grid_columnconfigure(2, weight=0, uniform="")
+
+    def show_status(self, text):
+        self.status.show_message(text)
+
+    def show_counts(self, text):
+        self.status.show_counts(text)
+
+    def ask_image(self):
+        return dialogs.ask_image(self)
+
+    def ask_markdown_file(self):
+        return dialogs.ask_markdown_file(self)
+
+    def ask_export_path(self, name, label, extension):
+        return dialogs.ask_export_path(self, name, label, extension)
+
+    def ask_save(self, name):
+        return dialogs.ask_save(self, name)
+
+    def schedule(self, milliseconds, function):
+        """Run function later. Returns an id that cancel() understands."""
+        return self.after(milliseconds, function)
+
+    def cancel(self, job):
+        self.after_cancel(job)
+
+    def close(self):
+        self.destroy()

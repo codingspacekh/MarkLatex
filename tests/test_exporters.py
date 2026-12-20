@@ -7,14 +7,14 @@ from pathlib import Path
 
 from PIL import Image
 
-from markdown_notes.exporters import EXPORTERS
-from markdown_notes.exporters.base import Exporter
-from markdown_notes.exporters.pdf.blocks import drawn_here
-from markdown_notes.exporters.pdf.tables import TableWriter
-from markdown_notes.markup.parser import parse
-from markdown_notes.models.note_store import NoteStore
-from markdown_notes.models.workspace import Workspace
-from markdown_notes.presenters.export_presenter import ExportPresenter
+from marklatex.exporters import EXPORTERS
+from marklatex.exporters.base import Exporter
+from marklatex.exporters.pdf.blocks import drawn_here
+from marklatex.exporters.pdf.tables import TableWriter
+from marklatex.markup.parser import parse
+from marklatex.models.note_store import NoteStore
+from marklatex.models.workspace import Workspace
+from marklatex.presenters.export_presenter import ExportPresenter
 from tests.fakes import FakeWindow
 
 NOTE = "# Trip\n\nWe saw a **big** fish. ![fish](images/fish.png)"
@@ -36,7 +36,7 @@ class ExporterTest(unittest.TestCase):
 
     def test_the_app_starts_without_loading_the_pdf_library(self):
         """fpdf takes half a second to load: only an export should wait for it."""
-        check = "import sys, markdown_notes.app; print('fpdf' in sys.modules)"
+        check = "import sys, marklatex.app; print('fpdf' in sys.modules)"
         result = subprocess.run([sys.executable, "-c", check], capture_output=True, text=True,
                                 env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[1] / "src")})
         self.assertEqual(result.stdout.strip(), "False", result.stderr)
@@ -114,9 +114,9 @@ class ExporterTest(unittest.TestCase):
     def test_a_letter_the_font_lacks_comes_from_the_fallback(self):
         from fpdf import FPDF
 
-        from markdown_notes.exporters.pdf.fonts import load_fonts
-        from markdown_notes.exporters.pdf.page import NotesPDF
-        from markdown_notes.exporters.pdf.words import Words
+        from marklatex.exporters.pdf.fonts import load_fonts
+        from marklatex.exporters.pdf.page import NotesPDF
+        from marklatex.exporters.pdf.words import Words
         pdf = NotesPDF()
         pdf.typefaces = load_fonts(pdf)
         if not pdf.typefaces.fallback:
@@ -127,7 +127,7 @@ class ExporterTest(unittest.TestCase):
         self.assertIsInstance(pdf, FPDF)
 
     def test_safe_keeps_what_the_fonts_have(self):
-        from markdown_notes.exporters.pdf.fonts import safe
+        from marklatex.exporters.pdf.fonts import safe
         self.assertEqual(safe("Erdős–Szekeres ≤ é"), "Erdos\x96Szekeres ? \xe9")
 
     def test_pdf_keeps_dashes_and_curly_quotes(self):

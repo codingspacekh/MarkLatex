@@ -4,12 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.exporters import EXPORTERS
-from markdown_notes.exporters.pdf.blocks import bold_words
-from markdown_notes.markup.html_renderer import to_html
-from markdown_notes.markup.parser import Span, parse, parse_inline
-from markdown_notes.markup.rich_text import Table, to_runs
-from markdown_notes.markup.table_layout import lay_out
+from marklatex.exporters import EXPORTERS
+from marklatex.exporters.pdf.blocks import bold_words
+from marklatex.markup.html_renderer import to_html
+from marklatex.markup.parser import Span, parse, parse_inline
+from marklatex.markup.rich_text import Table, to_runs
+from marklatex.markup.table_layout import lay_out
 
 try:
     import pymupdf

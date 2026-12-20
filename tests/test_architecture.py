@@ -7,31 +7,31 @@ import sys
 import unittest
 from pathlib import Path
 
-import markdown_notes
+import marklatex
 
 ALLOWED = ("views", "app", "__main__")              # the only parts that may draw windows
 FORBIDDEN = ("tkinter", "customtkinter", "PIL.ImageTk")
 
 
 def plain_modules():
-    """Every module of the app outside ALLOWED, like "markdown_notes.models.search"."""
-    package = Path(markdown_notes.__file__).parent
+    """Every module of the app outside ALLOWED, like "marklatex.models.search"."""
+    package = Path(marklatex.__file__).parent
     for path in sorted(package.rglob("*.py")):
         parts = path.relative_to(package).with_suffix("").parts
         if parts[0] in ALLOWED:
             continue
         if parts[-1] == "__init__":
             parts = parts[:-1]
-        yield ".".join(("markdown_notes", *parts))
+        yield ".".join(("marklatex", *parts))
 
 
 class ArchitectureTest(unittest.TestCase):
 
     def test_found_the_modules(self):
         modules = list(plain_modules())
-        self.assertIn("markdown_notes.models.note_store", modules)
-        self.assertIn("markdown_notes.presenters.editor_presenter", modules)
-        self.assertNotIn("markdown_notes.views.editor", modules)
+        self.assertIn("marklatex.models.note_store", modules)
+        self.assertIn("marklatex.presenters.editor_presenter", modules)
+        self.assertNotIn("marklatex.views.editor", modules)
 
     def test_no_tkinter_outside_the_views(self):
         # A fresh Python, because another test may already have imported tkinter here.
@@ -62,9 +62,9 @@ class LayersTest(unittest.TestCase):
     def test_parts_use_only_earlier_ones(self):
         import ast
         for package, parts in self.PACKAGES.items():
-            folder = Path(markdown_notes.__file__).parent.joinpath(*package.split("."))
+            folder = Path(marklatex.__file__).parent.joinpath(*package.split("."))
             self.assertEqual(sorted(parts + ["__init__"]), sorted(p.stem for p in folder.glob("*.py")))
-            prefix = f"markdown_notes.{package}."
+            prefix = f"marklatex.{package}."
             for number, part in enumerate(parts):
                 tree = ast.parse((folder / f"{part}.py").read_text(encoding="utf-8"))
                 for node in ast.walk(tree):
@@ -84,7 +84,7 @@ class PortsTest(unittest.TestCase):
         import importlib
         import inspect
 
-        from markdown_notes.presenters.ports import VIEWS
+        from marklatex.presenters.ports import VIEWS
         from tests import fakes
         for protocol, (real, fake) in VIEWS.items():
             module, name = real.rsplit(".", 1)

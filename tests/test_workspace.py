@@ -1,6 +1,6 @@
 import unittest
 
-from markdown_notes.models.workspace import Workspace
+from marklatex.models.workspace import Workspace
 
 
 class WorkspaceTest(unittest.TestCase):

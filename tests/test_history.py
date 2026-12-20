@@ -2,12 +2,12 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta
 
-from markdown_notes.models.history import KEEP, VersionHistory
-from markdown_notes.models.note_store import NoteStore
-from markdown_notes.models.settings import Settings
-from markdown_notes.models.workspace import Workspace
-from markdown_notes.presenters.history_presenter import HistoryPresenter
-from markdown_notes.presenters.settings_presenter import SettingsPresenter
+from marklatex.models.history import KEEP, VersionHistory
+from marklatex.models.note_store import NoteStore
+from marklatex.models.settings import Settings
+from marklatex.models.workspace import Workspace
+from marklatex.presenters.history_presenter import HistoryPresenter
+from marklatex.presenters.settings_presenter import SettingsPresenter
 from tests.fakes import FakeWindow
 
 START = datetime(2026, 12, 19, 9, 0)

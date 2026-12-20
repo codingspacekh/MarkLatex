@@ -1,7 +1,7 @@
 """Suggestions while typing (markup/completion.py): plain strings in, a list out."""
 import unittest
 
-from markdown_notes.markup.completion import CURSOR, accept, suggest, where
+from marklatex.markup.completion import CURSOR, accept, suggest, where
 
 
 def labels(text: str, forced: bool = False) -> list[str] | None:

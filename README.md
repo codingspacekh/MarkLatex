@@ -1,17 +1,17 @@
-# Markdown Notes
+# MarkLatex
 
 A notes editor for Markdown files, built with Python and CustomTkinter.
 
 ## Install and run
 
     pip install -e .
-    python -m markdown_notes
+    python -m marklatex
 
-Your notes are plain .md files in a folder called MarkdownNotes/notes in your home folder.
+Your notes are plain .md files in a folder called MarkLatex/notes in your home folder.
 
 You can also open any Markdown file on your computer with Open (Ctrl+O), or by naming it:
 
-    python -m markdown_notes ~/Desktop/plan.md
+    python -m marklatex ~/Desktop/plan.md
 
 It opens in a tab like a note, and saving writes it back where it came from.
 To save a note as a .md file somewhere else, with its pictures, use the MD button.
@@ -268,7 +268,7 @@ own it is big, limits above and below. `\limits`, `\nolimits` and `\displaystyle
 choose for themselves.
 
 Reading LaTeX is slow, so each formula is read once and kept, ready to paint in any
-colour, in `MarkdownNotes/cache/formulas`. A note opened again shows at once. The
+colour, in `MarkLatex/cache/formulas`. A note opened again shows at once. The
 folder can be deleted at any time; it tidies itself when it gets big.
 
 ## Lists
@@ -454,7 +454,7 @@ bold words (and headings) in its regular one.
 
 The HTML and PDF buttons save the note to share or print. Both use the same fonts:
 Sora for headings, Source Sans 3 for the text and Source Code Pro for code. They are
-free fonts that come with the app (src/markdown_notes/assets/fonts, with their licences),
+free fonts that come with the app (src/marklatex/assets/fonts, with their licences),
 and the PDF carries them inside it, so it looks the same on every computer. A letter
 they don't have comes from DejaVu Sans, which matplotlib brings along. The web page
 loads the fonts from the internet, and uses the computer's own fonts without it.
@@ -552,8 +552,8 @@ All three run on Windows, macOS and Linux for every push (see .github/workflows/
 ## Folders
 
     pyproject.toml          the project: name, version, what to install
-    src/markdown_notes/     the app, as a Python package
-        __main__.py         python -m markdown_notes starts here
+    src/marklatex/     the app, as a Python package
+        __main__.py         python -m marklatex starts here
         app.py              builds the models, views and presenters and connects them
         config.py           fixed settings: names, sizes, folders
         assets.py           where the app's own files are: fonts, the Khmer word list

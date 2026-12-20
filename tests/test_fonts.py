@@ -4,17 +4,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.exporters import EXPORTERS
-from markdown_notes.exporters.html_exporter import font_css
-from markdown_notes.markup.completion import suggest
-from markdown_notes.markup.font_finder import APP_FONTS, find_font, fonts_named, key, missing_fonts, style_of
-from markdown_notes.markup.html_renderer import inline_html
-from markdown_notes.markup.note import NoteFonts, note_fonts, read_note
-from markdown_notes.markup.parser import Span, parse, parse_inline
-from markdown_notes.markup.rich_text import FONT, inline_runs
-from markdown_notes.models.note_store import NoteStore
-from markdown_notes.models.workspace import Workspace
-from markdown_notes.presenters.export_presenter import ExportPresenter
+from marklatex.exporters import EXPORTERS
+from marklatex.exporters.html_exporter import font_css
+from marklatex.markup.completion import suggest
+from marklatex.markup.font_finder import APP_FONTS, find_font, fonts_named, key, missing_fonts, style_of
+from marklatex.markup.html_renderer import inline_html
+from marklatex.markup.note import NoteFonts, note_fonts, read_note
+from marklatex.markup.parser import Span, parse, parse_inline
+from marklatex.markup.rich_text import FONT, inline_runs
+from marklatex.models.note_store import NoteStore
+from marklatex.models.workspace import Workspace
+from marklatex.presenters.export_presenter import ExportPresenter
 from tests.fakes import FakeWindow
 
 KHMER_NOTE = ('---\nfont: Source Sans 3\n---\n# ផ្នែក Part\n\n'

@@ -11,15 +11,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.models.history import VersionHistory
-from markdown_notes.models.note_index import current_texts
-from markdown_notes.models.note_store import NoteError, NoteStore
-from markdown_notes.models.search import search
-from markdown_notes.models.settings import Settings
-from markdown_notes.models.workspace import Workspace
-from markdown_notes.presenters.editor_presenter import EditorPresenter
-from markdown_notes.presenters.history_presenter import HistoryPresenter
-from markdown_notes.presenters.notes_presenter import NotesPresenter
+from marklatex.models.history import VersionHistory
+from marklatex.models.note_index import current_texts
+from marklatex.models.note_store import NoteError, NoteStore
+from marklatex.models.search import search
+from marklatex.models.settings import Settings
+from marklatex.models.workspace import Workspace
+from marklatex.presenters.editor_presenter import EditorPresenter
+from marklatex.presenters.history_presenter import HistoryPresenter
+from marklatex.presenters.notes_presenter import NotesPresenter
 from tests.fakes import FakeEditor, FakeSidebar, FakeTabs, FakeWindow
 
 # Making a folder read-only doesn't stop Windows, or a user who is root, from writing.

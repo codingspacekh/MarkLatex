@@ -1,6 +1,6 @@
 import unittest
 
-from markdown_notes.markup.format import COMMANDS, Change, insert_image
+from marklatex.markup.format import COMMANDS, Change, insert_image
 
 
 def apply(text, change):

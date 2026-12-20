@@ -3,12 +3,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.models.history import VersionHistory
-from markdown_notes.models.note_store import NoteStore
-from markdown_notes.models.settings import Settings
-from markdown_notes.models.workspace import Workspace
-from markdown_notes.presenters.editor_presenter import EditorPresenter
-from markdown_notes.presenters.notes_presenter import NotesPresenter
+from marklatex.models.history import VersionHistory
+from marklatex.models.note_store import NoteStore
+from marklatex.models.settings import Settings
+from marklatex.models.workspace import Workspace
+from marklatex.presenters.editor_presenter import EditorPresenter
+from marklatex.presenters.notes_presenter import NotesPresenter
 from tests.fakes import FakeEditor, FakeSidebar, FakeTabs, FakeWindow
 
 

@@ -1,8 +1,8 @@
 import tkinter
 import unittest
 
-from markdown_notes.views.repaint import one_repaint, quiet_scrollbar
-from markdown_notes.views.text_places import Places
+from marklatex.views.repaint import one_repaint, quiet_scrollbar
+from marklatex.views.text_places import Places
 
 
 class FakeWindow:

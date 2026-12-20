@@ -1,8 +1,8 @@
 import unittest
 
-from markdown_notes.markup.html_renderer import to_html
-from markdown_notes.markup.numbering import list_marker, marker, starts_list, style_and_number
-from markdown_notes.markup.parser import parse
+from marklatex.markup.html_renderer import to_html
+from marklatex.markup.numbering import list_marker, marker, starts_list, style_and_number
+from marklatex.markup.parser import parse
 
 
 class MarkerTest(unittest.TestCase):
@@ -71,7 +71,7 @@ class SmallNoteTest(unittest.TestCase):
         self.assertIn('<div class="small"><p>A note</p></div>', to_html("::: small\nA note\n:::"))
 
     def test_preview_runs(self):
-        from markdown_notes.markup.rich_text import to_runs
+        from marklatex.markup.rich_text import to_runs
         runs = to_runs("::: small\nA **bold** note\n:::")
         self.assertTrue(all("small" in run.tags for run in runs))
         self.assertIn("small_bold", next(run for run in runs if run.text == "bold").tags)

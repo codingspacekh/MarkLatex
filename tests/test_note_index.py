@@ -1,6 +1,6 @@
 import unittest
 
-from markdown_notes.models.note_index import NoteIndex, links_in, tags_in
+from marklatex.models.note_index import NoteIndex, links_in, tags_in
 
 
 class NoteIndexTest(unittest.TestCase):

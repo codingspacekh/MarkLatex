@@ -1,10 +1,10 @@
 import tempfile
 import unittest
 
-from markdown_notes.models.note_store import NoteStore
-from markdown_notes.models.search import Match, SearchError, search, snippet
-from markdown_notes.models.workspace import Workspace
-from markdown_notes.presenters.search_presenter import SearchPresenter
+from marklatex.models.note_store import NoteStore
+from marklatex.models.search import Match, SearchError, search, snippet
+from marklatex.models.workspace import Workspace
+from marklatex.presenters.search_presenter import SearchPresenter
 from tests.fakes import FakeEditor, FakeNotesPresenter, FakeSearchPanel, FakeWindow
 
 NOTES = [("Pets", "I have a Cat.\nThe cat is black."), ("Food", "rice\ncatfish curry")]

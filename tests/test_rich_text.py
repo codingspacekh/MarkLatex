@@ -1,6 +1,6 @@
 import unittest
 
-from markdown_notes.markup.rich_text import Run, backlink_runs, to_runs
+from marklatex.markup.rich_text import Run, backlink_runs, to_runs
 
 
 class RichTextTest(unittest.TestCase):

@@ -2,10 +2,10 @@
 them, \\xrightarrow{...}: in every part of the app."""
 import unittest
 
-from markdown_notes.markup import formula
-from markdown_notes.markup.chemistry import chemistry_latex
-from markdown_notes.markup.html_renderer import to_html
-from markdown_notes.markup.parser import parse, parse_inline
+from marklatex.markup import formula
+from marklatex.markup.chemistry import chemistry_latex
+from marklatex.markup.html_renderer import to_html
+from marklatex.markup.parser import parse, parse_inline
 
 
 def ce(text):

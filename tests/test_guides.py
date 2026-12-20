@@ -4,11 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from markdown_notes.markup import formula, plot
-from markdown_notes.markup.note import read_note
-from markdown_notes.markup.rich_text import Table, block_runs
-from markdown_notes.models.note_store import NoteStore
-from markdown_notes.models.starter_notes import (
+from marklatex.markup import formula, plot
+from marklatex.markup.note import read_note
+from marklatex.markup.rich_text import Table, block_runs
+from marklatex.models.note_store import NoteStore
+from marklatex.models.starter_notes import (
     FIRST_GUIDE,
     STARTER_NOTES,
     add_guides,
