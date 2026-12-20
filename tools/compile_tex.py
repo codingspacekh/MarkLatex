@@ -4,7 +4,8 @@ and compiled with XeLaTeX, as someone who opens the file in Overleaf or TeX Live
     python tools/compile_tex.py out        (needs xelatex; the PDFs are left in out/)
 
 Each file is compiled twice (a [TOC] needs the second time). For one that fails, the
-lines of XeLaTeX's log around its errors are printed; the script fails if any did.
+lines of XeLaTeX's log around its errors are printed; the script fails if any did. A
+letter the font doesn't have fails too: XeLaTeX only notes it in its log and leaves a gap.
 """
 import subprocess
 import sys
@@ -27,11 +28,18 @@ def compile_one(note: Path, folder: Path) -> str:
     tex = folder / f"{name}.tex"
     EXPORTERS["tex"].export(note.stem, note.read_text(encoding="utf-8"), str(note.parent), tex)
     for _ in range(2):
-        done = subprocess.run(["xelatex", "-interaction=nonstopmode", "-halt-on-error", tex.name],
+        done = subprocess.run(["xelatex", "-interaction=nonstopmode", "-halt-on-error", f"-jobname={name}",
+                               rf"\tracinglostchars=1 \input{{{tex.name}}}"],   # (a missing letter: logged)
                               cwd=folder, capture_output=True, text=True, errors="replace", timeout=600)
         if done.returncode != 0:
             return errors(folder / f"{name}.log")
-    return ""
+    return missing_letters(folder / f"{name}.log")
+
+
+def missing_letters(log: Path) -> str:
+    """XeLaTeX's "Missing character: There is no □ (U+25A1) in font ..." lines."""
+    text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+    return "\n".join(sorted({line for line in text.splitlines() if line.startswith("Missing character")}))
 
 
 def errors(log: Path) -> str:

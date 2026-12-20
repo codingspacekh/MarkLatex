@@ -22,10 +22,11 @@ class LatexTest(unittest.TestCase):
         return self.path.read_text(encoding="utf-8")
 
     def test_task_boxes_without_amssymb(self):
-        """unicode-math has the boxes; amssymb after it stops XeLaTeX (\\eth already defined)."""
+        """The boxes as letters: unicode-math has no \\square, and amssymb after it stops
+        XeLaTeX (\\eth already defined)."""
         latex = self.export("- [ ] to do\n- [x] done")
-        self.assertIn(r"\item[$\square$] to do", latex)
-        self.assertIn(r"\item[$\boxtimes$] done", latex)
+        self.assertIn("\\item[$□$] to do", latex)
+        self.assertIn("\\item[$⊠$] done", latex)
         self.assertNotIn("amssymb", latex)
 
     def test_a_whole_document(self):

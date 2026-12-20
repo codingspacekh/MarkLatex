@@ -100,7 +100,7 @@ class OutputTest(unittest.TestCase):
         writer = LatexWriter(Path("."), Path("note.tex"))
         latex = writer.document(read_note(NOTE, "Note"))
         for part in (r"H\textsubscript{2}O", r"\sout{Old}", r"\footnote{Because \textbf{it is}.}",
-                     r"\item[$\square$] to do", r"\item[7.] seventh", r"\item[Catalyst]",
+                     "\\item[$□$] to do", r"\item[7.] seventh", r"\item[Catalyst]",
                      r"\usepackage[normalem]{ulem}"):
             with self.subTest(part=part):
                 self.assertIn(part, latex)
