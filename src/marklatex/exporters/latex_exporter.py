@@ -72,11 +72,15 @@ LATIN_MODERN_PUNCTUATION = set("–—‘’‚“”„†‡•…‰‹›€
 
 def latin_modern_has(letter: str) -> bool:
     """LaTeX's own fonts (Latin Modern) have this letter, in words and in code: the Latin
-    alphabets, with their accents, and the usual punctuation. A mark that joins the letter
-    before it, or an invisible one (the zero-width space between Khmer words), stays in
-    the font of the letters around it: a change of font there would pull them apart."""
+    alphabets, with their accents, and the usual punctuation."""
     return (ord(letter) < 0x250 or letter in LATIN_MODERN_PUNCTUATION
-            or unicodedata.category(letter) in ("Mn", "Me", "Cf", "Cc", "Zs", "Zl", "Zp"))
+            or unicodedata.category(letter) in ("Cc", "Zs", "Zl", "Zp"))
+
+
+def joins(letter: str) -> bool:
+    """A mark that joins the letter before it, or an invisible letter like the zero-width
+    space: a change of font there would pull the letters around it apart."""
+    return unicodedata.category(letter) in ("Mn", "Me", "Mc", "Cf")
 
 
 def if_found(command: str, spec: str | None, otherwise: str = "") -> str:
@@ -166,9 +170,10 @@ class LatexWriter:
         has no Khmer. XeTeX switches the font itself when the letters change
         (\XeTeXinterchartoks), in words and in code but not in formulas, which have them."""
         letters = sorted({letter for letter in text if not latin_modern_has(letter)})
-        symbols = [letter for letter in letters if not has_khmer(letter)]
-        khmer = [letter for letter in letters if has_khmer(letter)]
-        if not letters:
+        khmer = [letter for letter in letters if has_khmer(letter)]          # (with its vowel signs)
+        joining = [letter for letter in letters if letter not in khmer and joins(letter)]
+        symbols = [letter for letter in letters if letter not in khmer and letter not in joining]
+        if not symbols and not khmer:
             return ""
         lines = ["% Letters LaTeX's fonts don't have: in a font that has them",
                  r"\XeTeXinterchartokenstate=1"]
@@ -189,6 +194,9 @@ class LatexWriter:
             lines += [r"\newXeTeXintercharclass\marklatexkhmer", rf"\newfontfamily\marklatexkhmerfont{spec}"]
             lines += [rf'\XeTeXcharclass "{ord(letter):04X}=\marklatexkhmer' for letter in khmer]
             groups.append((r"\marklatexkhmer", r'\iffontchar\font"1780 \else\marklatexkhmerfont\fi'))
+        # A joining mark or an invisible letter (the zero-width space between Khmer words) is
+        # passed over (class 4096): it stays in the font of the letters around it
+        lines += [rf'\XeTeXcharclass "{ord(letter):04X}=4096' for letter in joining]
         for name, switch in groups:                        # into the font, and out of it again
             for other in ("0", "4095"):                    # (4095: the start or end of the words)
                 lines += [rf"\XeTeXinterchartoks {other} {name}={{\begingroup{switch}}}",
@@ -206,7 +214,8 @@ class LatexWriter:
                  r"\usepackage[margin=2cm]{geometry}",
                  r"\usepackage{amsmath}",
                  r"\usepackage{fontspec}",
-                 r"\usepackage{unicode-math}",                # maths that can hold any letter
+                 r"\usepackage[mathrm=sym]{unicode-math}",    # maths that can hold any letter
+                                                              # (\mathrm{k\Omega}: its own upright Ω)
                  r"\usepackage{graphicx}",
                  r"\usepackage{xcolor}",
                  r"\usepackage{enumitem}",

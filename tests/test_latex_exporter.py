@@ -29,7 +29,8 @@ class LatexTest(unittest.TestCase):
         self.assertIn(r'\XeTeXcharclass "2264=\marklatexsymbols', latex)
         self.assertIn(r'\XeTeXcharclass "2081=\marklatexsymbols', latex)
         self.assertIn(r'\XeTeXcharclass "179F=\marklatexkhmer', latex)
-        self.assertNotIn('"200B=', latex)
+        self.assertIn(r'\XeTeXcharclass "17D2=\marklatexkhmer', latex)     # a vowel sign: with its letter
+        self.assertIn('\\XeTeXcharclass "200B=4096', latex)                # passed over
         self.assertNotIn('"00B0=', latex)                     # ° : Latin Modern has it
         self.assertIn(r"\XeTeXinterchartoks 0 \marklatexsymbols={\begingroup\marklatexsymbolfont}", latex)
         self.assertIn(r'\iffontchar\font"1780 \else\marklatexkhmerfont\fi', latex)
