@@ -61,6 +61,15 @@ KHMER_DIGIT_MACRO = r"""\makeatletter
 \makeatother"""
 
 
+def if_found(command: str, spec: str | None, otherwise: str = "") -> str:
+    """The line that sets a font up, like \\setmainfont{Georgia}. A font copied next to
+    the .tex file (Path=...) is always there; one named from this computer may not be on
+    the computer that makes the PDF, and then LaTeX's own font does instead of an error."""
+    if spec is None or "Path=" in spec or not spec.startswith("{"):
+        return f"{command}{spec}"
+    family = spec[1:spec.index("}")]
+    return f"\\IfFontExistsTF{{{family}}}{{{command}{spec}}}{{{otherwise}}}"
+
 class LatexExporter(Exporter):
     label = "LaTeX document"
     extension = ".tex"
@@ -162,15 +171,16 @@ class LatexWriter:
         piece of Khmer goes in {\khmerfont ...} (khmer_letters)."""
         fonts = note_fonts(self.settings, khmer, lambda name: find_font(name, self.notes_folder) is not None)
         if not khmer:                                      # LaTeX's own font, or the note's
-            return ([rf"\setmainfont{self.font_spec(fonts.text)}"] if fonts.chosen else []) + self.font_lines
+            main = [if_found(r"\setmainfont", self.font_spec(fonts.text))] if fonts.chosen else []
+            return main + self.font_lines
         kantumruy = self.khmer_font()                      # (the line breaks, the digits, too)
         if fonts.text == assets.KHMER:
             return kantumruy + self.font_lines
-        lines = [rf"\setmainfont{self.font_spec(fonts.text, khmer=not fonts.split)}"]
+        lines = [if_found(r"\setmainfont", self.font_spec(fonts.text, khmer=not fonts.split))]
         if fonts.split:                                    # Latin in one, Khmer in another
             letters = (kantumruy[0].replace(r"\setmainfont", "", 1) if fonts.khmer == assets.KHMER
                        else self.font_spec(fonts.khmer, khmer=True))
-            lines.append(rf"\newfontfamily\khmerfont{letters}")
+            lines.append(if_found(r"\newfontfamily\khmerfont", letters, r"\newcommand\khmerfont{}"))
             self.split_khmer = True
         return lines + kantumruy[1:] + self.font_lines
 
@@ -209,7 +219,8 @@ class LatexWriter:
                 return None
             command = "\\notefont" + "".join("ABCDEFGHIJKLMNOPQRSTUVWXYZ"[int(digit)]
                                               for digit in str(len(self.font_commands)))
-            self.font_lines += [rf"\newfontfamily{command}face{spec}",
+            family = if_found(rf"\newfontfamily{command}face", spec, rf"\newcommand{command}face{{}}")
+            self.font_lines += [family,
                                 rf"\newcommand{{{command}}}[1]{{{{{command}face #1}}}}"]
             self.font_commands[name] = command
         return self.font_commands[name]

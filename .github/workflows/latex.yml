@@ -1,0 +1,29 @@
+# Exports every cheat sheet and sample to .tex and compiles it with XeLaTeX (TeX Live),
+# to prove the LaTeX export makes files LaTeX accepts. The PDFs are kept for a week.
+name: latex
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install TeX Live (XeLaTeX)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y texlive-xetex texlive-latex-extra texlive-fonts-recommended \
+            texlive-plain-generic fonts-lmodern
+      - run: pip install -e .
+      - run: python tools/compile_tex.py tex-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: latex-pdfs
+          path: tex-out/*.pdf
+          retention-days: 7
