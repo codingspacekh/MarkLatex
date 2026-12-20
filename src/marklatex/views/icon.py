@@ -27,7 +27,13 @@ def set_app_icon(window):
 
 
 def set_dialog_icon(dialog):
-    """CustomTkinter puts its own icon on every new window on Windows, unless
-    iconbitmap() was called first. Elsewhere the main window's icon is used already."""
+    """What every dialog gets from the main window. On Windows its icon: CustomTkinter
+    puts its own on every new window, unless iconbitmap() was called first. On a Mac
+    its menu bar: there each window has its own, and one without shows Tk's plain
+    File, Edit, Window, Help while it is in front."""
     if sys.platform == "win32":
         dialog.iconbitmap(str(ICON_ICO))
+    elif sys.platform == "darwin":
+        menu_bar = getattr(dialog.nametowidget("."), "menu_bar", None)
+        if menu_bar is not None:
+            tkinter.Toplevel.configure(dialog, menu=menu_bar)

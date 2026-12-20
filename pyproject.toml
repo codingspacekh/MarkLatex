@@ -60,6 +60,6 @@ python_version = "3.10"
 mypy_path = "src"
 # The plain-Python core has type hints. Views and presenters don't (yet).
 packages = ["marklatex.models", "marklatex.markup", "marklatex.exporters"]
-modules = ["marklatex.assets"]
+modules = ["marklatex.assets", "marklatex.about"]
 ignore_missing_imports = true                       # fpdf2 has no type information
 check_untyped_defs = true

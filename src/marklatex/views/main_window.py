@@ -7,10 +7,12 @@ import customtkinter as ctk
 from marklatex.config import APP_NAME, MIN_SIZE, WINDOW_SIZE
 from marklatex.models.settings import clamp_split
 from marklatex.views import dialogs
+from marklatex.views.about_dialog import AboutDialog, TextWindow, UpdateDialog, update_actions
 from marklatex.views.divider import Divider
 from marklatex.views.editor import Editor
 from marklatex.views.history_dialog import HistoryDialog
 from marklatex.views.icon import set_app_icon
+from marklatex.views.menu_bar import add_menu_bar
 from marklatex.views.preview import Preview
 from marklatex.views.repaint import one_repaint
 from marklatex.views.settings_panel import SettingsPanel
@@ -80,6 +82,7 @@ class MainWindow(ctk.CTk):
             self.status = StatusBar(self)
             self.status.grid(row=3, column=1, sticky="ew")
         self.settings_panel = None            # made the first time Settings is opened
+        self.update_dialog = None             # Help ▸ Check for Updates…, while it is open
         self.bind("<Escape>", self.escape)
 
     def add_commands(self, commands):
@@ -88,6 +91,17 @@ class MainWindow(ctk.CTk):
             self.toolbar.add_buttons([(command.button, command.tooltip(), command.run) for command in commands
                                       if command.button and command.side == side], side=side)
         self.bind_shortcuts([(command.key, command.does, command.run) for command in commands if command.key])
+
+    def add_menus(self, commands, check_updates, settings, search, quit_app, open_path):
+        """The menu bar (with the app's name first, on a Mac). On a Mac, files dropped
+        on MarkLatex in the Dock, or opened with it in the Finder, open in a tab."""
+        self.menu_bar = add_menu_bar(self, commands, self.show_about, check_updates, settings, search,
+                                     quit_app)
+        if sys.platform == "darwin":
+            self.createcommand("::tk::mac::OpenDocument", lambda *paths: [open_path(p) for p in paths])
+
+    def show_about(self):
+        AboutDialog(self)
 
     def bind_shortcuts(self, shortcuts):
         """shortcuts is a list of (key, description, function)."""
@@ -117,6 +131,28 @@ class MainWindow(ctk.CTk):
 
     def show_error(self, message):
         dialogs.show_error(self, message)
+
+    # ---------- new versions (an UpdatesView, for the UpdatePresenter)
+    def show_update(self, state):
+        presenter = self.update_presenter
+        self.status.show_update(state.text(), update_actions(state, presenter))
+        if self.update_dialog is not None and self.update_dialog.alive():
+            self.update_dialog.show(state)
+
+    def show_update_dialog(self, current, state, by_itself, presenter):
+        if self.update_dialog is not None and self.update_dialog.alive():
+            self.update_dialog.window.lift()
+        else:
+            self.update_dialog = UpdateDialog(self, current, by_itself, presenter)
+        self.update_dialog.show(state)
+
+    def show_whats_new(self, version, notes):
+        lines = "\n".join(f"• {line}" for line in notes) or "No notes for this version."
+        TextWindow(self, f"What's new in MarkLatex {version}", lines)
+
+    def open_url(self, url):
+        import webbrowser
+        webbrowser.open(url)
 
     def show_info(self, title, message):
         dialogs.show_info(self, title, message)

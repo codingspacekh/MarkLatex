@@ -1,0 +1,78 @@
+name: Release
+
+# As OneEditor's and MicroLab's: pushing a version tag (vX.Y.Z, on the merge into main)
+# makes a DRAFT release in this repo, and builds every installer into it: Windows, and
+# macOS for both chips (each checks itself first). latest.json is added last: installed
+# apps read it to find the next version. Publishing the draft releases it to every
+# installed MarkLatex. See docs/RELEASING.md.
+#
+# Secrets (optional): MAC_CERTIFICATE and MAC_CERTIFICATE_PASSWORD, the Mac signing
+# certificate, so Macs can update by themselves. Without them the Mac apps are signed
+# ad hoc, and a Mac is offered the new .dmg in Downloads instead.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  # Once, before the builds: GitHub allows several drafts for one tag, so if each build
+  # made its own, there would be three.
+  draft:
+    name: Draft release
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: The tag matches the version in marklatex/__init__.py
+        run: test "v$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/marklatex/__init__.py)" = "$TAG"
+      - run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "MarkLatex ${TAG#v}" \
+            --notes "Installers for Windows (x64) and macOS (Apple chip: arm64, Intel: x64). How to install: docs/INSTALL.md."
+
+  installers:
+    name: ${{ matrix.name }}
+    needs: draft
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows x64, os: windows-latest }
+          - { name: macOS Apple chip, os: macos-15 }
+          - { name: macOS Intel, os: macos-15-intel }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/build
+        with:
+          mac-certificate: ${{ secrets.MAC_CERTIFICATE }}
+          mac-certificate-password: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+      - name: Attach the installers to the draft release
+        shell: bash
+        run: gh release upload "$TAG" --clobber release/*
+
+  feed:
+    name: latest.json
+    needs: installers
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Each build's part, into latest.json
+        run: |
+          gh release download "$TAG" --pattern 'feed-*.json' --dir parts
+          PYTHONPATH=src python tools/release_feed.py parts/*.json > latest.json
+          cat latest.json
+          gh release upload "$TAG" --clobber latest.json
+          for part in parts/*.json; do gh release delete-asset "$TAG" "$(basename "$part")" --yes; done

@@ -37,8 +37,12 @@ class SettingsPresenter:
         if self.shown:
             self.hide()
         else:
-            self.shown = True
-            self.window.show_settings(self.settings, self)
+            self.show()
+
+    def show(self):
+        """Settings… in the menu: open the panel (it stays open if it is)."""
+        self.shown = True
+        self.window.show_settings(self.settings, self)
 
     def hide(self):
         """The panel's ✕ button, Escape, or toggle()."""

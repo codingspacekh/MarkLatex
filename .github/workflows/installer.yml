@@ -1,0 +1,36 @@
+name: installer
+
+# A test installer, without a release: to try MarkLatex on a real school computer first.
+# Push to the branch "installer" (git push origin main:installer), or Run workflow on
+# this page. The installers stay with the run for 14 days (the run ▸ Artifacts).
+# Nothing is published, and installed apps don't see it.
+on:
+  push:
+    branches: [installer]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installers:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows x64, os: windows-latest, artifact: windows-x64 }
+          - { name: macOS Apple chip, os: macos-15, artifact: mac-arm64 }
+          - { name: macOS Intel, os: macos-15-intel, artifact: mac-x64 }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/build
+        with:
+          mac-certificate: ${{ secrets.MAC_CERTIFICATE }}
+          mac-certificate-password: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+      - uses: actions/upload-artifact@v5
+        with:
+          name: MarkLatex-test-installer-${{ matrix.artifact }}
+          path: release/*
+          retention-days: 14

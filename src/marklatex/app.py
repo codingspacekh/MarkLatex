@@ -1,13 +1,14 @@
 """The composition root: the one place that builds every part and connects them."""
 import customtkinter as ctk
 
-from marklatex.config import FORMULA_CACHE, NOTES_DIR, SETTINGS_FILE, move_old_folder
+from marklatex.config import APP_NAME, FORMULA_CACHE, NOTES_DIR, SETTINGS_FILE, move_old_folder
 from marklatex.markup import formula
 from marklatex.models.history import VersionHistory
 from marklatex.models.note_store import NoteStore
 from marklatex.models.settings import Settings
 from marklatex.models.starter_notes import create_starter_notes
 from marklatex.models.workspace import Workspace
+from marklatex.presenters.background import Background
 from marklatex.presenters.editor_presenter import EditorPresenter
 from marklatex.presenters.export_presenter import ExportPresenter
 from marklatex.presenters.file_presenter import FilePresenter
@@ -16,6 +17,8 @@ from marklatex.presenters.notes_presenter import NotesPresenter
 from marklatex.presenters.preview_presenter import PreviewPresenter
 from marklatex.presenters.search_presenter import SearchPresenter
 from marklatex.presenters.settings_presenter import SettingsPresenter
+from marklatex.presenters.update_presenter import UpdatePresenter
+from marklatex.views.app_name import name_the_app
 from marklatex.views.fonts import add_app_fonts
 from marklatex.views.main_window import Command, MainWindow
 
@@ -23,6 +26,7 @@ from marklatex.views.main_window import Command, MainWindow
 def build():
     """Make the models, the views and the presenters, and plug them together."""
     move_old_folder()                                    # ~/MarkdownNotes, from before 1.0
+    name_the_app(APP_NAME)                               # a Mac's menu bar, not "Python"
     settings = Settings.load(SETTINGS_FILE)
     formula.use_cache_folder(FORMULA_CACHE)
     ctk.set_appearance_mode(settings.appearance)        # before any window is made
@@ -45,6 +49,7 @@ def build():
     options = SettingsPresenter(settings, window)
     search = SearchPresenter(store, workspace, window.sidebar.search, notes, window.editor, window)
     files = FilePresenter(store, workspace, notes, window)
+    updates = UpdatePresenter(settings, window, Background(window), editor.quit)
 
     # each view reports what the user does to its presenter
     window.sidebar.presenter = notes
@@ -54,12 +59,13 @@ def build():
     window.preview.presenter = preview
     window.divider.presenter = preview
     window.sidebar.search.presenter = search
+    window.update_presenter = updates
     def formatting(command):
         return lambda: editor.format(command)
 
     # Every command, once: what it does, and its key (Ctrl+key) and its toolbar button,
     # if it has them. The tooltips and the shortcuts list are made from this.
-    window.add_commands([
+    commands = [
         Command("Show or hide the list of notes", notes.toggle_sidebar, key="backslash", button="☰"),
         Command("Heading", formatting("heading"), key="h", button="H"),
         Command("Bold", formatting("bold"), key="b", button="B"),
@@ -87,18 +93,23 @@ def build():
         Command("Close tab", editor.close_active, key="w"),
         Command("Search all notes", notes.search, key="f"),
         Command("Show shortcuts", window.show_shortcuts, key="slash"),
-    ])
+    ]
+    window.add_commands(commands)
+    window.add_menus(commands, updates.check_now, options.show, notes.search, editor.quit,
+                     files.open_path)
     window.protocol("WM_DELETE_WINDOW", editor.quit)     # the X button asks first
 
     options.start()
     preview.start()
     notes.start()
-    return window, files
+    updates.start()
+    return window, files, updates
 
 
 def run(paths=()):
     """Start the app. paths are Markdown files to open straight away."""
-    window, files = build()
+    window, files, updates = build()
     for path in paths:
         files.open_path(path)
     window.mainloop()
+    updates.finish()                                     # a downloaded version goes in now

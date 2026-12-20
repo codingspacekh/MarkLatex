@@ -79,6 +79,14 @@ class WindowView(Protocol):
     def close(self): ...
 
 
+class UpdatesView(Protocol):
+    def show_update(self, state): ...            # an update_presenter.UpdateState
+    def show_update_dialog(self, current, state, by_itself, presenter): ...
+    def show_whats_new(self, version, notes): ...
+    def open_url(self, url): ...
+    def schedule(self, milliseconds, function): ...
+
+
 # The real view and the test's fake for each protocol (checked by test_architecture).
 VIEWS = {
     SidebarView: ("marklatex.views.sidebar.Sidebar", "FakeSidebar"),
@@ -87,4 +95,5 @@ VIEWS = {
     PreviewView: ("marklatex.views.preview.Preview", "FakePreview"),
     SearchPanelView: ("marklatex.views.search_panel.SearchPanel", "FakeSearchPanel"),
     WindowView: ("marklatex.views.main_window.MainWindow", "FakeWindow"),
+    UpdatesView: ("marklatex.views.main_window.MainWindow", "FakeWindow"),
 }

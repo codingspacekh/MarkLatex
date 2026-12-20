@@ -21,6 +21,8 @@ class Settings:
     line_numbers: bool = True          # numbers beside the editor's lines
     suggestions: bool = True           # a list of what could come next, while typing
     pinned: list[str] = field(default_factory=list)     # names of pinned notes
+    update_by_itself: bool = False     # download a new version without asking first
+    last_version: str = ""             # the version that ran last: "Updated to ..." once
     # Where load() found the file. It isn't a setting, so it is never written into it.
     path: Path | None = field(default=None, repr=False, compare=False)
 
