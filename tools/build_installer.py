@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -156,6 +157,22 @@ def build_mac(signer):
     write_feed(f"mac-{chip}", mac_files(app, chip))
 
 
+def make_image(folder, image, tries=5):
+    """hdiutil sometimes fails with "Resource busy" (on GitHub's Macs most of all), when
+    something is still looking at the files: wait, and try again."""
+    command = ["hdiutil", "create", "-volname", "MarkLatex", "-srcfolder", folder, "-ov",
+               "-format", "UDZO", image]
+    for attempt in range(1, tries + 1):
+        try:
+            run(command)
+            return
+        except subprocess.CalledProcessError:
+            if attempt == tries:
+                raise
+            say(f"hdiutil failed (try {attempt} of {tries}): again in {5 * attempt} s")
+            time.sleep(5 * attempt)
+
+
 def mac_files(app, chip, version=__version__):
     """The .zip (what the app downloads to update itself) and the .dmg (to install), into
     release/. Their part of latest.json."""
@@ -168,8 +185,7 @@ def mac_files(app, chip, version=__version__):
     with tempfile.TemporaryDirectory() as folder:          # the disk image: the app, and a
         shutil.copytree(app, Path(folder) / "MarkLatex.app", symlinks=True)    # link to drag it to
         os.symlink("/Applications", Path(folder) / "Applications")
-        run(["hdiutil", "create", "-volname", "MarkLatex", "-srcfolder", folder, "-ov",
-             "-format", "UDZO", image])
+        make_image(folder, image)
     return {f"mac-{chip}": entry(archive), f"mac-{chip}-dmg": entry(image)}
 
 
