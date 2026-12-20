@@ -120,6 +120,32 @@ def search(pen):
     pen.line((15.3, 15.3), (20.5, 20.5))
 
 
+def pdf(pen):
+    """A page with its corner folded, and lines of print."""
+    pen.line((14, 2.5), (5, 2.5), (5, 21.5), (19, 21.5), (19, 7.5), closed=False)
+    pen.line((14, 2.5), (14, 7.5), (19, 7.5), (14, 2.5))
+    pen.line((8.5, 12.5), (15.5, 12.5))
+    pen.line((8.5, 16.5), (15.5, 16.5))
+
+
+def globe(pen):
+    pen.circle(12, 12, 9.5)
+    pen.line((2.5, 12), (21.5, 12))
+    pen.draw.ellipse((7.6 * K, 2.5 * K, 16.4 * K, 21.5 * K), outline=255, width=pen.width)
+
+
+def sigma(pen):
+    pen.line((18, 5.5), (18, 3.5), (5.5, 3.5), (12.5, 12), (5.5, 20.5), (18, 20.5), (18, 18.5))
+
+
+def markdown(pen):
+    """The Markdown mark: M and an arrow down, in a box."""
+    pen.box(1.5, 5, 22.5, 19, radius=3)
+    pen.line((5, 15.5), (5, 8.5), (8, 12), (11, 8.5), (11, 15.5))
+    pen.line((17, 8.5), (17, 15.5))
+    pen.line((14.5, 13), (17, 15.5), (19.5, 13))
+
+
 def plus(pen):
     pen.line((12, 5), (12, 19))
     pen.line((5, 12), (19, 12))
@@ -181,6 +207,7 @@ def close(pen):
 
 DRAWINGS = {"sidebar": sidebar, "link": link, "picture": picture, "logo": logo, "history": history,
             "help": help_icon, "settings": settings, "eye": eye, "export": export, "search": search,
+            "pdf": pdf, "globe": globe, "sigma": sigma, "markdown": markdown,
             "plus": plus, "folder": folder, "star": star, "pencil": pencil, "trash": trash, "list": bullets,
             "quote": quote, "code": code, "chevron": chevron, "check": check, "close": close}
 

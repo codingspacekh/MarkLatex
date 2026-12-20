@@ -1,12 +1,15 @@
-"""A drop-down list in the app's own look, for the tag filter and the preview font.
+"""Drop-down lists in the app's own look: the tag filter, the preview font, Export ▾.
 
-CustomTkinter's CTkOptionMenu opens the system's plain menu. This one opens a small
-floating list under the box: rounded, a pale highlight under the mouse, a ✓ beside the
-chosen one, and a scrollbar when there are many. It closes when one is chosen, on
-Escape, or on a click anywhere else.
+CustomTkinter's CTkOptionMenu, and tkinter's Menu, open the system's plain menu. A
+Popup is a small floating list under its button: rounded, a pale highlight under the
+mouse, a ✓ beside the chosen one (or an icon beside each), shortcuts at the right, and
+a scrollbar when there are many. It closes when one is chosen, on Escape, or on a click
+anywhere else.
 """
 import sys
 import tkinter as tk
+from dataclasses import dataclass
+from typing import Any, Callable, Optional
 
 import customtkinter as ctk
 
@@ -19,28 +22,146 @@ MOST = 10                      # more than this many: the list scrolls
 CORNER = "#010203"             # Windows: the colour that is see-through (round corners)
 
 
+@dataclass
+class Row:
+    words: str
+    run: Callable[[], Any]
+    shortcut: str = ""
+    icon: str = ""                       # an icon before the words ...
+    chosen: Optional[bool] = None        # ... or, in a list to choose from, a ✓ (or room for one)
+
+
+def right_label(button, text="", image=None, colour=MUTED, back=SURFACE, hover=HOVER, size=None):
+    """A label at the button's right edge (its ▾, a shortcut) that acts as part of it:
+    it takes the button's clicks, and its colour follows the mouse with the button's."""
+    label = ctk.CTkLabel(button, text=text, image=image, text_color=colour, fg_color=back, height=18,
+                         width=size or 0, font=ui_font(13))
+    label.place(relx=1, rely=0.5, x=-12, anchor="e")
+    label.bind("<Button-1>", lambda event: button.invoke())
+    label.bind("<Enter>", lambda event: (button._on_enter(), label.configure(fg_color=hover)))
+    label.bind("<Leave>", lambda event: (button._on_leave(), label.configure(fg_color=back)))
+    button.bind("<Enter>", lambda event: label.configure(fg_color=hover), add="+")
+    button.bind("<Leave>", lambda event: label.configure(fg_color=back), add="+")
+    return label
+
+
+class Popup:
+    """The floating list under its owner, a button: Popup(owner).toggle(rows)."""
+
+    def __init__(self, owner):
+        self.owner = owner
+        self.window = None
+        self.watching = False               # the window's clicks and moves, once open() is first used
+
+    def toggle(self, rows, width=0):
+        if self.window is not None:
+            self.close()
+        else:
+            self.open(rows, width)
+
+    def open(self, rows, width=0):
+        owner = self.owner
+        window = self.window = tk.Toplevel(owner)
+        window.wm_overrideredirect(True)        # no title bar
+        if sys.platform == "darwin":            # see-through round corners (a Mac "help"
+            window.configure(background="systemTransparent")      # window draws them black)
+            window.wm_attributes("-transparent", True)
+            back = "systemTransparent"
+        elif sys.platform == "win32":
+            window.configure(background=CORNER)
+            window.wm_attributes("-transparentcolor", CORNER)
+            back = CORNER
+        else:
+            back = "transparent"
+        window.wm_attributes("-topmost", True)
+        frame = ctk.CTkFrame(window, corner_radius=10, fg_color=SURFACE, border_width=1, border_color=LINE,
+                             bg_color=back)
+        frame.pack(fill="both", expand=True)
+        width = max(width, owner.winfo_width(), 160)
+        if len(rows) > MOST:
+            inside = ctk.CTkScrollableFrame(frame, fg_color="transparent", height=MOST * ROW,
+                                            width=width - 40)
+            slim(quiet_scrollbar(inside._scrollbar))
+            inside.pack(fill="both", expand=True, padx=4, pady=4)
+        else:
+            inside = ctk.CTkFrame(frame, fg_color="transparent")
+            inside.pack(fill="both", expand=True, padx=5, pady=5)
+        for row in rows:
+            self.add_row(inside, row)
+
+        window.update_idletasks()
+        height = window.winfo_reqheight()
+        x, y = owner.winfo_rootx(), owner.winfo_rooty() + owner.winfo_height() + 4
+        top = owner.winfo_toplevel()
+        right = top.winfo_rootx() + top.winfo_width() - 8      # inside the window, at the right
+        x = max(0, min(x, right - width, owner.winfo_screenwidth() - width))
+        if y + height > owner.winfo_screenheight() - 40:       # no room below: above
+            y = owner.winfo_rooty() - height - 4
+        window.wm_geometry(f"{width}x{height}+{x}+{y}")
+        window.bind("<Escape>", lambda event: self.close())
+        if not self.watching:
+            # Bound once and kept: before Python 3.13, unbind() takes away every binding of
+            # the event, CustomTkinter's own too. While the list is closed they do nothing.
+            self.watching = True
+            top.bind("<Button-1>", self.click_elsewhere, add="+")
+            top.bind("<Configure>", lambda event: event.widget is top and self.close(), add="+")
+            top.bind("<Escape>", lambda event: self.close(), add="+")
+
+    def add_row(self, inside, row):
+        chosen = bool(row.chosen)
+        if row.chosen is not None:              # a list to choose from: ✓, or room for one
+            picture = icon("check", 16, ACCENT_TEXT if chosen else SURFACE)
+        else:
+            picture = icon(row.icon, 16) if row.icon else None
+        back = SELECTED if chosen else SURFACE
+        button = ctk.CTkButton(inside, text=row.words, height=ROW, anchor="w", corner_radius=6,
+                               fg_color=back, hover_color=HOVER, image=picture, compound="left",
+                               text_color=ACCENT_TEXT if chosen else TEXT,
+                               font=ui_font(14, "bold" if chosen else "normal"),
+                               command=lambda: self.choose(row))
+        button.pack(fill="x", pady=1)
+        if row.shortcut:
+            right_label(button, text=row.shortcut, back=back)
+
+    def choose(self, row):
+        self.close()
+        row.run()
+
+    def click_elsewhere(self, event):
+        """A click in the window, but not on the owner: close the list."""
+        if self.window is None:
+            return
+        widget = event.widget
+        while widget is not None:
+            if widget is self.owner:
+                return                          # the owner: its toggle() does it
+            widget = getattr(widget, "master", None)
+        self.close()
+
+    def close(self):
+        if self.window is None:
+            return
+        self.window.destroy()
+        self.window = None
+
+
 class Dropdown(ctk.CTkButton):
-    """Like CTkOptionMenu: Dropdown(parent, values, command), .set(), .get(),
-    .configure(values=[...])."""
+    """A box showing the chosen value; a click lists the others. Like CTkOptionMenu:
+    Dropdown(parent, values, command), .set(), .get(), .configure(values=[...])."""
 
     def __init__(self, parent, values, command=None, height=32, **options):
         self.values = list(values)
         self.chosen = self.values[0] if self.values else ""
         self.on_choose = command
-        self.popup = None
-        self.watching = False               # the window's clicks and moves, once open() is first used
         super().__init__(parent, text=self.chosen, height=height, anchor="w", corner_radius=8,
                          fg_color=SURFACE, hover_color=HOVER, text_color=TEXT, border_width=1,
                          border_color=LINE, font=ui_font(14), command=self.toggle, **options)
-        # the ▾ at the right edge, whatever the words' length; it acts as part of the box
-        arrow = ctk.CTkLabel(self, text="", image=icon("chevron", 16, MUTED), fg_color=SURFACE, width=18,
-                             height=18)
-        arrow.place(relx=1, rely=0.5, x=-12, anchor="e")
-        arrow.bind("<Button-1>", lambda event: self.toggle())
-        arrow.bind("<Enter>", lambda event: (self._on_enter(), arrow.configure(fg_color=HOVER)))
-        arrow.bind("<Leave>", lambda event: (self._on_leave(), arrow.configure(fg_color=SURFACE)))
-        self.bind("<Enter>", lambda event: arrow.configure(fg_color=HOVER), add="+")
-        self.bind("<Leave>", lambda event: arrow.configure(fg_color=SURFACE), add="+")
+        self.list = Popup(self)
+        right_label(self, image=icon("chevron", 16, MUTED), size=18)   # the ▾, at the right edge
+
+    @property
+    def popup(self):
+        return self.list.window
 
     # ---------- like CTkOptionMenu ----------
     def set(self, value):
@@ -57,82 +178,21 @@ class Dropdown(ctk.CTkButton):
             super().configure(require_redraw, **options)
 
     # ---------- the list ----------
+    def rows(self):
+        return [Row(value, lambda value=value: self.choose(value), chosen=value == self.chosen)
+                for value in self.values]
+
     def toggle(self):
-        if self.popup is not None:
-            self.close()
-        else:
-            self.open()
+        self.list.toggle(self.rows())
 
     def open(self):
-        popup = self.popup = tk.Toplevel(self)
-        if sys.platform == "darwin":            # no title bar, takes no focus; see-through corners
-            popup.tk.call("::tk::unsupported::MacWindowStyle", "style", popup._w, "help", "noActivates")
-            popup.configure(background="systemTransparent")
-            popup.wm_attributes("-transparent", True)
-            back = "transparent"
-        else:
-            popup.wm_overrideredirect(True)
-            if sys.platform == "win32":
-                popup.configure(background=CORNER)
-                popup.wm_attributes("-transparentcolor", CORNER)
-                back = CORNER
-            else:
-                back = "transparent"
-        popup.wm_attributes("-topmost", True)
-        frame = ctk.CTkFrame(popup, corner_radius=10, fg_color=SURFACE, border_width=1, border_color=LINE,
-                             bg_color=back)
-        frame.pack(fill="both", expand=True)
-        width = max(self.winfo_width(), 160)
-        if len(self.values) > MOST:
-            rows = ctk.CTkScrollableFrame(frame, fg_color="transparent", height=MOST * ROW, width=width - 40)
-            slim(quiet_scrollbar(rows._scrollbar))
-            rows.pack(fill="both", expand=True, padx=4, pady=4)
-        else:
-            rows = ctk.CTkFrame(frame, fg_color="transparent")
-            rows.pack(fill="both", expand=True, padx=5, pady=5)
-        tick, blank = icon("check", 16, ACCENT_TEXT), icon("check", 16, SURFACE)
-        for value in self.values:
-            chosen = value == self.chosen
-            ctk.CTkButton(rows, text=value, height=ROW, anchor="w", corner_radius=6,
-                          fg_color=SELECTED if chosen else "transparent", hover_color=HOVER,
-                          text_color=ACCENT_TEXT if chosen else TEXT, image=tick if chosen else blank,
-                          compound="left", font=ui_font(14, "bold" if chosen else "normal"),
-                          command=lambda value=value: self.choose(value)).pack(fill="x", pady=1)
-        popup.update_idletasks()
-        x, y = self.winfo_rootx(), self.winfo_rooty() + self.winfo_height() + 4
-        height = popup.winfo_reqheight()
-        if y + height > self.winfo_screenheight() - 40:                # no room below: above
-            y = self.winfo_rooty() - height - 4
-        popup.wm_geometry(f"{width}x{height}+{x}+{y}")
-        popup.bind("<Escape>", lambda event: self.close())
-        if not self.watching:
-            # Bound once and kept: before Python 3.13, unbind() takes away every binding of
-            # the event, CustomTkinter's own too. While the list is closed they do nothing.
-            self.watching = True
-            top = self.winfo_toplevel()
-            top.bind("<Button-1>", self.click_elsewhere, add="+")
-            top.bind("<Configure>", lambda event: event.widget is top and self.close(), add="+")
-            top.bind("<Escape>", lambda event: self.close(), add="+")
+        self.list.open(self.rows())
 
-    def click_elsewhere(self, event):
-        """A click in the window, but not on the box: close the list."""
-        if self.popup is None:
-            return
-        widget = event.widget
-        while widget is not None:
-            if widget is self:
-                return                          # the box: toggle() does it
-            widget = getattr(widget, "master", None)
-        self.close()
+    def close(self):
+        self.list.close()
 
     def choose(self, value):
         self.close()
         self.set(value)
         if self.on_choose is not None:
             self.on_choose(value)
-
-    def close(self):
-        if self.popup is None:
-            return
-        self.popup.destroy()
-        self.popup = None

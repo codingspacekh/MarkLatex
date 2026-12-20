@@ -80,6 +80,36 @@ def everything(widget):
 
 
 @unittest.skipIf(ROOT is None, "needs a screen")
+class ExportListTest(unittest.TestCase):
+
+    def test_export_opens_the_apps_own_list(self):
+        from marklatex.views.toolbar import Toolbar
+        window = ctk.CTkToplevel(ROOT)
+        window.withdraw()
+        done = []
+        try:
+            toolbar = Toolbar(window)
+            toolbar.pack()
+            items = [("PDF document", "Cmd+E", lambda: done.append("pdf"), "pdf"),
+                     ("Web page (HTML)", "", lambda: done.append("html"), "globe")]
+            button = toolbar.add_menu_button("Export", "Export", items, icon_name="export")
+            button.invoke()
+            menu = toolbar.menus["Export"]
+            words = [widget.cget("text") for widget in everything(menu.window)
+                     if isinstance(widget, ctk.CTkButton)]
+            self.assertEqual(words, ["PDF document", "Web page (HTML)"])
+            shortcuts = [widget.cget("text") for widget in everything(menu.window)
+                         if isinstance(widget, ctk.CTkLabel) and widget.cget("text")]
+            self.assertIn("Cmd+E", shortcuts)
+            rows = [widget for widget in everything(menu.window) if isinstance(widget, ctk.CTkButton)]
+            rows[1].invoke()
+            self.assertEqual(done, ["html"])
+            self.assertIsNone(menu.window)                 # closed after the choice
+        finally:
+            window.destroy()
+
+
+@unittest.skipIf(ROOT is None, "needs a screen")
 class RailTest(unittest.TestCase):
 
     def test_hiding_the_sidebar_leaves_the_logo_strip(self):

@@ -1,8 +1,6 @@
-import sys
-import tkinter as tk
-
 import customtkinter as ctk
 
+from marklatex.views.dropdown import Popup, Row
 from marklatex.views.icons import icon
 from marklatex.views.theme import (
     ACCENT,
@@ -26,7 +24,7 @@ class Toolbar(ctk.CTkFrame):
     """A row of buttons above the editor, in groups with a thin line between them. It
     is given what each button does, so it doesn't need to know which presenter does
     the work. Most buttons are an icon (what they do shows under the mouse); a button
-    can be a toggle (on: tinted, like Preview), or open a menu (Export ▾)."""
+    can be a toggle (on: tinted, like Preview), or open a list (Export ▾)."""
 
     def __init__(self, parent):
         super().__init__(parent, height=44, corner_radius=0, fg_color=SURFACE)
@@ -70,20 +68,13 @@ class Toolbar(ctk.CTkFrame):
                      fg_color=LINE).pack(side=side, padx=6, pady=12)
 
     def add_menu_button(self, label, tooltip, items, side="left", style="primary", icon_name=""):
-        """A button that opens a menu: items is a list of (label, shortcut, function)."""
-        menu = tk.Menu(self, tearoff=0)
-        for words, shortcut, function in items:
-            menu.add_command(label=words, accelerator=shortcut, command=function)
+        """A button that opens a list in the app's look (views/dropdown.py): items is a
+        list of (label, shortcut, function, icon)."""
         button = self.add_button(f"{label}  ▾", tooltip, lambda: None, side=side, style=style,
                                  icon_name=icon_name)
-
-        def open_menu():
-            x, y = button.winfo_rootx(), button.winfo_rooty() + button.winfo_height() + 2
-            menu.tk_popup(x, y)
-            if sys.platform != "darwin":      # (a Mac's menu lets go by itself)
-                menu.grab_release()
-        button.configure(command=open_menu)
-        self.menus[label] = menu
+        rows = [Row(words, function, shortcut, picture) for words, shortcut, function, picture in items]
+        menu = self.menus[label] = Popup(button)
+        button.configure(command=lambda: menu.toggle(rows, width=250))
         return button
 
     def set_on(self, label, on):

@@ -41,7 +41,8 @@ class Command:
     group: str = ""                  # buttons of another group have a thin line between them
     style: str = "quiet"             # "toggle" (Preview: tinted while on), "primary" (accent)
     menu: str = ""                   # not a button: an item in this button's menu (Export ▾)
-    icon: str = ""                   # its button's icon (views/icons.py): then only that shows
+    icon: str = ""                   # its button's icon (views/icons.py): then only that shows;
+                                     # in a menu, the icon beside its words
 
     def tooltip(self):
         return f"{self.does}  ({key_name(self.key)})" if self.key else self.does
@@ -103,11 +104,12 @@ class MainWindow(ctk.CTk):
                 group = command.group
                 if command.menu:
                     menus_done.add(command.menu)
-                    items = [(item.button, key_name(item.key) if item.key else "", item.run)
+                    items = [(item.button, key_name(item.key) if item.key else "", item.run, item.icon)
                              for item in commands if item.menu == command.menu]
                     tooltip = f"{command.menu}: " + ", ".join(item[0] for item in items)
+                    # the button shows the icon named like its menu (Export: "export")
                     self.toolbar.add_menu_button(command.menu, tooltip, items, side=side, style=command.style,
-                                                 icon_name=command.icon)
+                                                 icon_name=command.menu.lower())
                 else:
                     self.toolbar.add_button(command.button, command.tooltip(), command.run, side=side,
                                             style=command.style, icon_name=command.icon)
