@@ -12,7 +12,10 @@ pictures, drawings and fonts go in a folder next to it, like note-files/.
 """
 import re
 import shutil
+import unicodedata
 from pathlib import Path
+
+import matplotlib
 
 from marklatex import assets
 from marklatex.assets import KHMER, font_file
@@ -59,6 +62,21 @@ KHMER_DIGIT_MACRO = r"""\makeatletter
 \def\khmer@digits#1{\ifx\@nil#1\else\ifcase#1 ០\or ១\or ២\or ៣\or ៤\or ៥\or ៦\or ៧\or ៨\or ៩\fi
   \expandafter\khmer@digits\fi}
 \makeatother"""
+
+
+DEJAVU_FOLDER = Path(matplotlib.get_data_path()) / "fonts" / "ttf"   # (the PDF's fallback too)
+DEJAVU = {"": "DejaVuSans.ttf", "B": "DejaVuSans-Bold.ttf", "I": "DejaVuSans-Oblique.ttf",
+          "BI": "DejaVuSans-BoldOblique.ttf"}
+LATIN_MODERN_PUNCTUATION = set("–—‘’‚“”„†‡•…‰‹›€™")
+
+
+def latin_modern_has(letter: str) -> bool:
+    """LaTeX's own fonts (Latin Modern) have this letter, in words and in code: the Latin
+    alphabets, with their accents, and the usual punctuation. A mark that joins the letter
+    before it, or an invisible one (the zero-width space between Khmer words), stays in
+    the font of the letters around it: a change of font there would pull them apart."""
+    return (ord(letter) < 0x250 or letter in LATIN_MODERN_PUNCTUATION
+            or unicodedata.category(letter) in ("Mn", "Me", "Cf", "Cc", "Zs", "Zl", "Zp"))
 
 
 def if_found(command: str, spec: str | None, otherwise: str = "") -> str:
@@ -138,7 +156,48 @@ class LatexWriter:
         preamble = self.preamble(title, note.khmer)        # (it decides split_khmer)
         if self.split_khmer:
             body, margins = self.khmer_letters(body), self.khmer_letters(margins)
+        preamble += self.fallback(margins + body)
         return preamble + "\\begin{document}\n" + margins + body + "\\end{document}\n"
+
+    def fallback(self, text: str) -> str:
+        r"""LaTeX's fonts have no α, ≤, ₁, ▸ or ★ in words, and its code font no Khmer: XeLaTeX
+        would leave a gap. As the app's PDF does, each such letter of the note's is put in
+        DejaVu Sans, copied next to the .tex file, and Khmer in Kantumruy Pro where the font
+        has no Khmer. XeTeX switches the font itself when the letters change
+        (\XeTeXinterchartoks), in words and in code but not in formulas, which have them."""
+        letters = sorted({letter for letter in text if not latin_modern_has(letter)})
+        symbols = [letter for letter in letters if not has_khmer(letter)]
+        khmer = [letter for letter in letters if has_khmer(letter)]
+        if not letters:
+            return ""
+        lines = ["% Letters LaTeX's fonts don't have: in a font that has them",
+                 r"\XeTeXinterchartokenstate=1"]
+        groups = []
+        if symbols:
+            fonts = self.files / "fonts"
+            fonts.mkdir(parents=True, exist_ok=True)
+            for face in DEJAVU.values():
+                shutil.copyfile(DEJAVU_FOLDER / face, fonts / face)
+            lines += [r"\newXeTeXintercharclass\marklatexsymbols",
+                      rf"\newfontfamily\marklatexsymbolfont{{{DEJAVU['']}}}[Path=./{self.files_name}/fonts/, "
+                      + ", ".join(f"{option}Font={DEJAVU[style]}" for style, option in
+                                  (("B", "Bold"), ("I", "Italic"), ("BI", "BoldItalic"))) + "]"]
+            lines += [rf'\XeTeXcharclass "{ord(letter):04X}=\marklatexsymbols' for letter in symbols]
+            groups.append((r"\marklatexsymbols", r"\marklatexsymbolfont"))
+        if khmer:
+            spec = self.khmer_font()[0].replace(r"\setmainfont", "", 1)
+            lines += [r"\newXeTeXintercharclass\marklatexkhmer", rf"\newfontfamily\marklatexkhmerfont{spec}"]
+            lines += [rf'\XeTeXcharclass "{ord(letter):04X}=\marklatexkhmer' for letter in khmer]
+            groups.append((r"\marklatexkhmer", r'\iffontchar\font"1780 \else\marklatexkhmerfont\fi'))
+        for name, switch in groups:                        # into the font, and out of it again
+            for other in ("0", "4095"):                    # (4095: the start or end of the words)
+                lines += [rf"\XeTeXinterchartoks {other} {name}={{\begingroup{switch}}}",
+                          rf"\XeTeXinterchartoks {name} {other}={{\endgroup}}"]
+            for other, other_switch in groups:
+                if other != name:
+                    between = rf"\endgroup\begingroup{other_switch}"
+                    lines.append(rf"\XeTeXinterchartoks {name} {other}={{{between}}}")
+        return "\n".join(lines) + "\n\n"
 
     def preamble(self, title: str, khmer: bool) -> str:
         left = formulas_left(self.settings)

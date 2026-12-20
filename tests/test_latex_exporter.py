@@ -21,6 +21,25 @@ class LatexTest(unittest.TestCase):
         EXPORTERS["tex"].export("My note", text, folder.name, self.path)
         return self.path.read_text(encoding="utf-8")
 
+    def test_letters_latex_fonts_lack(self):
+        """α and ≤ in words, ₁ and Khmer in code: in DejaVu Sans and Kantumruy Pro, copied
+        next to the .tex; plain letters, and the space between Khmer words, are left alone."""
+        latex = self.export("The angle α ≤ 90°, x₁ = 2.\n\n```\nសួស្តី\u200bពិភពលោក\n```")
+        self.assertIn(r'\XeTeXcharclass "03B1=\marklatexsymbols', latex)
+        self.assertIn(r'\XeTeXcharclass "2264=\marklatexsymbols', latex)
+        self.assertIn(r'\XeTeXcharclass "2081=\marklatexsymbols', latex)
+        self.assertIn(r'\XeTeXcharclass "179F=\marklatexkhmer', latex)
+        self.assertNotIn('"200B=', latex)
+        self.assertNotIn('"00B0=', latex)                     # ° : Latin Modern has it
+        self.assertIn(r"\XeTeXinterchartoks 0 \marklatexsymbols={\begingroup\marklatexsymbolfont}", latex)
+        self.assertIn(r'\iffontchar\font"1780 \else\marklatexkhmerfont\fi', latex)
+        fonts = self.path.parent / "My-note-files" / "fonts"
+        self.assertTrue((fonts / "DejaVuSans.ttf").is_file())
+        self.assertTrue((fonts / "KantumruyPro-Regular.ttf").is_file())
+
+    def test_no_fallback_for_plain_words(self):
+        self.assertNotIn("XeTeXinterchartokenstate", self.export("Café – “naïve” … 5 €"))
+
     def test_task_boxes_without_amssymb(self):
         """The boxes as letters: unicode-math has no \\square, and amssymb after it stops
         XeLaTeX (\\eth already defined)."""
