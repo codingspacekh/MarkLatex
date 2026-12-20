@@ -191,6 +191,35 @@ class QuestionTest(unittest.TestCase):
 
 
 @unittest.skipIf(ROOT is None, "needs a screen")
+class TabTest(unittest.TestCase):
+
+    def test_close_sits_at_the_tabs_right_edge(self):
+        import tkinter
+
+        from marklatex.views.tab_bar import TabBar
+        window = ctk.CTkToplevel(ROOT)
+        tkinter.Wm.wm_geometry(window, "900x80+40+60")
+        try:
+            bar = TabBar(window)
+            bar.pack(fill="x")
+            for name in ("Welcome", "Ideas", "Cheat sheet - Worksheets and books"):
+                bar.add_tab(name)
+            window.update()
+            widths = {}
+            for name, (frame, button, close, _) in bar.tabs.items():
+                with self.subTest(name):
+                    gap = close.winfo_x() - (button.winfo_x() + button.winfo_width())
+                    self.assertGreaterEqual(gap, 10)                               # apart from the name
+                    self.assertLessEqual(frame.winfo_width() - (close.winfo_x() + close.winfo_width()), 8)
+                    widths[name] = frame.winfo_width()
+            self.assertEqual(widths["Welcome"], widths["Ideas"])            # short names: one width
+            self.assertLess(widths["Welcome"], 200)                         # not CustomTkinter's 200
+            self.assertGreater(widths["Cheat sheet - Worksheets and books"], widths["Welcome"])
+        finally:
+            window.destroy()
+
+
+@unittest.skipIf(ROOT is None, "needs a screen")
 class RailTest(unittest.TestCase):
 
     def test_hiding_the_sidebar_leaves_the_logo_strip(self):
