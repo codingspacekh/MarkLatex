@@ -21,6 +21,7 @@ dependencies = [
     "uharfbuzz",             # lets fpdf2 "shape" Khmer: put its letters in the right places
     "matplotlib>=3.11",      # draws $formulas$ for the preview and the PDF
     "fonttools",             # reads a font file's name (a note's own fonts: font_finder.py)
+    "certifi",               # certificates to check it is GitHub, for updates (a Mac app has none)
 ]
 
 [project.optional-dependencies]

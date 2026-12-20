@@ -49,10 +49,12 @@ def check() -> int:
         raise RuntimeError("the licences are missing")
     if not updates.whats_new(__version__):
         raise RuntimeError(f"whats-new.json has nothing for {__version__}")
+    if not updates.secure_context().get_ca_certs():
+        raise RuntimeError("no certificates to check updates come from GitHub")
     import tkinter
     tkinter.Tcl().eval("info patchlevel")                # Tcl's library files are there
     say(f"MarkLatex {__version__} self-check passed: exports {', '.join(done)}; "
-        f"{len(guides)} cheat sheets, {len(samples)} samples; licences; what's new; Tcl/Tk")
+        f"{len(guides)} cheat sheets, {len(samples)} samples; licences; what's new; certificates; Tcl/Tk")
     return 0
 
 

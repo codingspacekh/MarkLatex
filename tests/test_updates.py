@@ -387,3 +387,29 @@ class SigningTest(unittest.TestCase):
         import release_mac
         self.assertEqual(release_mac.CHIPS, ("arm64", "x64"))
         self.assertEqual(release_mac.REPO, "codingspacekh/MarkLatex")
+
+
+class CertificatesTest(unittest.TestCase):
+    """The installed Mac app's Python looks for certificates where it was built, and
+    finds none: without its own, it can't check it is talking to GitHub (1.0.0 on a Mac)."""
+
+    def test_certificates_even_where_python_has_none(self):
+        nowhere = {"SSL_CERT_FILE": "/nowhere/cert.pem", "SSL_CERT_DIR": "/nowhere"}
+        with mock.patch.dict(os.environ, nowhere):
+            self.assertGreater(len(updates.secure_context().get_ca_certs()), 50)
+
+    def test_both_fetches_use_them(self):
+        seen = []
+
+        def urlopen(request, timeout, context=None):
+            seen.append(context)
+            raise OSError("no network in tests")
+
+        with mock.patch("urllib.request.urlopen", urlopen), tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(OSError):
+                updates.fetch_text("https://example.invalid/latest.json")
+            with self.assertRaises(OSError):
+                updates.fetch_file("https://example.invalid/x.zip", updates.Download("x.zip", "0" * 64, 1),
+                                   Path(folder))
+        self.assertEqual(len(seen), 2)
+        self.assertTrue(all(context is not None and context.get_ca_certs() for context in seen))

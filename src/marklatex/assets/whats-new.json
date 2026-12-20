@@ -1,4 +1,7 @@
 {
+  "1.0.2": [
+    "On a Mac, Help ▸ Check for Updates… can reach GitHub: new versions arrive by themselves from now on"
+  ],
   "1.0.1": [
     "Chemistry: an ion's state can sit right after it, as in \\ce{Ag+(aq)} and \\ce{NaCl(aq)}: no space needed"
   ],

@@ -18,6 +18,7 @@ import json
 import os
 import platform
 import re
+import ssl
 import sys
 import urllib.request
 from collections.abc import Callable
@@ -112,9 +113,20 @@ def platform_key(system: str = sys.platform, machine: str = "") -> str | None:
     return None
 
 
+def secure_context() -> ssl.SSLContext:
+    """What tells the app it is really talking to GitHub: the computer's own certificates
+    and certifi's, which come with the app. certifi's are needed on a Mac: the app's
+    Python looks for its own where it was built (a folder of Python.org's Python on the
+    computer that built it), and most Macs don't have that folder."""
+    import certifi
+    context = ssl.create_default_context()
+    context.load_verify_locations(cafile=certifi.where())
+    return context
+
+
 def fetch_text(url: str, timeout: float = 20) -> str:
     request = urllib.request.Request(url, headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(request, timeout=timeout) as answer:        # noqa: S310
+    with urllib.request.urlopen(request, timeout=timeout, context=secure_context()) as answer:   # noqa: S310
         return answer.read(1_000_000).decode("utf-8")
 
 
@@ -138,7 +150,8 @@ def fetch_file(url: str, download: Download, folder: Path,
     part = path.with_name(path.name + ".part")
     digest, got = hashlib.sha256(), 0
     request = urllib.request.Request(url, headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(request, timeout=60) as answer, part.open("wb") as out:   # noqa: S310
+    with (urllib.request.urlopen(request, timeout=60, context=secure_context()) as answer,   # noqa: S310
+          part.open("wb") as out):
         while chunk := answer.read(1 << 16):
             out.write(chunk)
             digest.update(chunk)
