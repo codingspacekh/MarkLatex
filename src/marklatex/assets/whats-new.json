@@ -3,6 +3,8 @@
     "The first release of MarkLatex (until now called Markdown Notes): notes, worksheets and exams in Markdown and LaTeX, exported as PDF, web pages and LaTeX",
     "Chemistry: equations with \\ce{...}, and arrows with words over them",
     "Footnotes, boxes to tick, definition lists, ~~struck out~~, ==marked==, H~2~O and x^2^",
-    "A menu bar, About MarkLatex, and new versions that arrive inside the app (Help ▸ Check for Updates…)"
+    "A menu bar, About MarkLatex, and new versions that arrive inside the app (Help ▸ Check for Updates…)",
+    "A new look: indigo, the app's own fonts, icon buttons with tips, and an Export ▾ list",
+    "New cheat sheets: LaTeX in Markdown, Chemistry, Graphs of functions and Diagrams"
   ]
 }
