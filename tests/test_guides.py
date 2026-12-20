@@ -8,7 +8,14 @@ from markdown_notes.markup import formula, plot
 from markdown_notes.markup.note import read_note
 from markdown_notes.markup.rich_text import Table, block_runs
 from markdown_notes.models.note_store import NoteStore
-from markdown_notes.models.starter_notes import FIRST_GUIDE, STARTER_NOTES, add_guides, guides
+from markdown_notes.models.starter_notes import (
+    FIRST_GUIDE,
+    STARTER_NOTES,
+    add_guides,
+    guides,
+    sample_text,
+    samples,
+)
 
 
 def every_run(runs):
@@ -22,6 +29,22 @@ def every_run(runs):
             yield run
 
 
+def check_draws(test, name, text):
+    """Every formula and drawing in a note draws, without problems."""
+    for run in every_run(block_runs(read_note(text, name).blocks)):
+        if run.text == "\n":
+            continue
+        if "plot" in run.tags:
+            drawn = plot.draw(run.text, 40, False, "#ffffff")
+            with test.subTest(note=name, drawing=run.text[:40]):
+                test.assertIsNotNone(drawn)
+                test.assertEqual(drawn.problems, [])
+        elif "math" in run.tags or "math_block" in run.tags:
+            with test.subTest(note=name, formula=run.text):
+                test.assertIsNotNone(formula.draw(run.text, 12, "#000000",
+                                                  display="math_block" in run.tags))
+
+
 class GuidesTest(unittest.TestCase):
     def setUp(self):
         formula.use_cache_folder(None)
@@ -33,19 +56,7 @@ class GuidesTest(unittest.TestCase):
 
     def test_every_formula_and_drawing_draws(self):
         for name, text in guides().items():
-            runs = list(every_run(block_runs(read_note(text, name).blocks)))
-            for run in runs:
-                if run.text == "\n":
-                    continue
-                if "plot" in run.tags:
-                    drawn = plot.draw(run.text, 40, False, "#ffffff")
-                    with self.subTest(note=name, drawing=run.text[:40]):
-                        self.assertIsNotNone(drawn)
-                        self.assertEqual(drawn.problems, [])
-                elif "math" in run.tags or "math_block" in run.tags:
-                    with self.subTest(note=name, formula=run.text):
-                        self.assertIsNotNone(formula.draw(run.text, 12, "#000000",
-                                                          display="math_block" in run.tags))
+            check_draws(self, name, text)
 
     def test_their_links_go_to_notes_that_come_with_them(self):
         names = set(guides()) | set(STARTER_NOTES)
@@ -54,6 +65,23 @@ class GuidesTest(unittest.TestCase):
                 if run.target.startswith("note:"):
                     with self.subTest(note=name, link=run.target):
                         self.assertIn(run.target.removeprefix("note:"), names)
+
+
+class SamplesTest(unittest.TestCase):
+    """The documents in the Samples tab."""
+    def setUp(self):
+        formula.use_cache_folder(None)
+
+    def test_each_has_a_title(self):
+        found = samples()
+        self.assertGreaterEqual(len(found), 9)
+        for sample in found:
+            with self.subTest(sample=sample.name):
+                self.assertTrue(sample.title)
+
+    def test_every_formula_and_drawing_draws(self):
+        for sample in samples():
+            check_draws(self, sample.name, sample_text(sample.name))
 
 
 class AddGuidesTest(unittest.TestCase):

@@ -61,6 +61,10 @@ FONT_SPAN = (r'\[(?P<font_text>[^\]\n]+)\]\{\s*font\s*=\s*'          # [សា�
 # the same paragraph. The parser marks the place with this (Unicode's "line separator").
 LINE_BREAK = "\u2028"
 
+# {fill}: a dotted line to write on, to the end of the line (several on one line share
+# what is left of it, like LaTeX's \\dotfill). {fill 4cm}: one 4 cm long (cm, mm or em).
+FILL = r"\{fill(?:\s+(?P<fill_width>\d+(?:\.\d+)?(?:cm|mm|em)))?\}"
+
 INLINE = re.compile(
     r"(?P<line_break>\u2028[ \t\n]*)"
     r"|(?P<code>`(?P<code_text>[^`]+)`)"
@@ -71,6 +75,7 @@ INLINE = re.compile(
     r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
     rf"|(?P<font>{FONT_SPAN})"
     rf"|(?P<badge>{BADGE})"
+    rf"|(?P<fill>{FILL})"
     r"|(?P<link>\[(?P<label>[^\]]+)\]\((?P<href>[^)\s]+)\))"
     r"|(?P<bold>\*\*(?P<bold_text>[^*]+?)\*\*)"
     r"|(?P<italic>(?<![*\w])\*(?P<italic_text>[^*\s][^*]*?)\*(?!\*))"
@@ -105,9 +110,20 @@ class Block:
 
 @dataclass
 class Span:
-    kind: str                   # text, bold, italic, code, math, link, image, wikilink, tag, badge, font
+    kind: str                   # text, bold, italic, code, math, link, image, wikilink, tag, badge, font,
+                                # fill ({fill}: its target is its length, like "4cm", or "" for
+                                # the rest of the line)
     text: str                   # what is shown (for an image: the alt text)
     target: str = ""            # where a link goes, or the image file, a badge's colour, a font
+
+
+def fill_length(length: str, em: float) -> float | None:
+    """A {fill 4cm}'s length in mm (em: the size of the letters, in mm). None for a
+    plain {fill}, which takes what is left of its line."""
+    found = re.fullmatch(r"(\d+(?:\.\d+)?)(cm|mm|em)", length)
+    if not found:
+        return None
+    return float(found[1]) * {"cm": 10.0, "mm": 1.0, "em": em}[found[2]]
 
 
 def is_web_address(address: str) -> bool:
@@ -479,6 +495,8 @@ def parse_inline(text: str) -> list[Span]:
             spans.append(Span("font", match["font_text"], family.strip()))
         elif match["badge"]:
             spans.append(Span("badge", match["badge_text"], match["badge_color"].lower()))
+        elif match["fill"]:
+            spans.append(Span("fill", "", match["fill_width"] or ""))
         elif match["bold"]:
             spans += styled("bold", match["bold_text"])
         else:

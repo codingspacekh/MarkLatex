@@ -26,18 +26,21 @@ from markdown_notes.markup.plot.parts import (
     Item,
     Names,
     Panel,
+    Space,
     bracketed,
     color_name,
     degrees,
     point,
+    projections,
     side_name,
+    space_point,
     split_top,
     unknown,
     with_points,
 )
 
 
-def read_line(line: str, names: Names | None = None) -> Item:
+def read_line(line: str, names: Names | None = None, space: Space | None = None) -> Item:
     names = names or {}
     kind, colon, rest = line.partition(":")
     kind = " ".join(kind.lower().split())                  # "right  angle" -> "right angle"
@@ -48,6 +51,9 @@ def read_line(line: str, names: Names | None = None) -> Item:
     item = Item(kind)
     if kind == "label":
         read_labels(item, rest, names)
+        return item
+    if kind == "projections":
+        read_projections(item, rest, names, space or {})
         return item
     for part in split_top(with_points(rest, names)):
         read_part(item, part)
@@ -76,6 +82,26 @@ def read_labels(item: Item, rest: str, names: Names) -> None:
         item.labels.append((text, side_name(side)))
 
 
+def read_projections(item: Item, rest: str, names: Names, space: Space) -> None:
+    """projections: A B, (1, 2, 3), red  ->  dashed lines from each point to the axes.
+    A point named with (x, y, z) is in space, so its lines go the way of the 3-D axes."""
+    for part in split_top(rest):
+        if part.startswith("(") and part.endswith(")"):
+            place = space_point(part[1:-1])
+            item.points += projections(place if place is not None else point(part[1:-1])[0])
+        elif all(word in names for word in part.split()):
+            for name in part.split():
+                item.points += projections(space.get(name) or names[name])
+        elif NAME_WORD.fullmatch(part) and part not in COLORS and part not in FLAGS:
+            raise unknown(part)                            # one word, and not a point's name
+        else:
+            read_part(item, part)                          # a colour, dotted ...
+    if not item.flags & {"dashed", "dotted"}:
+        item.flags.add("dashed")
+    item.color = item.color or "grey"
+    item.errors = [0.0] * len(item.points)
+
+
 def read_part(item: Item, part: str) -> None:
     """One comma-separated part: points, a formula, "text", or words like orange."""
     if item.kind == "axes" and (numbered := re.fullmatch(r"numbers(?:\s+(.+))?", part)):
@@ -89,7 +115,9 @@ def read_part(item: Item, part: str) -> None:
         item.words.append(placed[1])
         return
     if item.kind == "axes 3d":                             # axes 3d: x "x", y "y", z "z", 4
-        if axis := AXIS_3D.fullmatch(part):
+        if part == "numbers":                              # a number at each step on each axis
+            item.flags.add("numbers")
+        elif axis := AXIS_3D.fullmatch(part):
             item.words.append(f"{axis[1]}={axis[2] if axis[2] is not None else axis[1]}")
         else:
             item.numbers.append(value(part))               # how long they are
@@ -214,14 +242,15 @@ def read(source: str) -> tuple[list[Panel], list[str]]:
     """The block's panels, and its problems: the lines that can't be drawn, and why."""
     panels, problems = [Panel()], []
     names: Names = {}
+    space: Space = {}                                      # and where those in space are
     for number, line in enumerate(source.split("\n"), start=1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         try:
             if (found := DEFINITION.match(line)) and ":" not in found[1]:
-                define(found[1], found[2], names)          # A = (0, 0)
+                define(found[1], found[2], names, space)   # A = (0, 0)
                 continue
-            item = read_line(line, names)
+            item = read_line(line, names, space)
             check(item)
         except PlotError as problem:
             problems.append(f"line {number}: {problem}")
@@ -266,9 +295,20 @@ def check(item: Item) -> None:
             compiled(curve)                                # a bad formula is found now
 
 
-def define(left: str, right: str, names: Names) -> None:
-    """A = (1, 2), M = midpoint A B, S, T = tangents from P to circle O radius 5 ..."""
+def define(left: str, right: str, names: Names, space: Space | None = None) -> None:
+    """A = (1, 2), M = midpoint A B, S, T = tangents from P to circle O radius 5 ...
+    A = (1, 2, 3) is in space: it is drawn where flat() puts it, and kept in space too."""
     targets = [name.strip() for name in left.split(",")]
+    bare = right.strip()
+    if space is not None and len(targets) == 1 and bare.startswith("(") and bare.endswith(")"):
+        try:
+            place = space_point(bare[1:-1])
+        except PlotError:
+            place = None
+        if place is not None:
+            space[targets[0]] = place
+        else:
+            space.pop(targets[0], None)
     found = construct(with_points(right, names), right.strip())
     if len(found) < len(targets):                          # fewer names: the first point(s)
         raise PlotError(f"{right.strip()!r} gives {len(found)} point(s), not {len(targets)}")

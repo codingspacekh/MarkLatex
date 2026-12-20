@@ -110,6 +110,47 @@ def flat(x: float, y: float, z: float) -> tuple[float, float]:
     return y + x * SLANT[0], z + x * SLANT[1]
 
 
+def space_point(group: str) -> tuple[float, float, float] | None:
+    """ "x, y, z" -> (x, y, z); None if it isn't three numbers."""
+    parts = split_top(group)
+    if len(parts) != 3:
+        return None
+    x, y, z = (value(part) for part in parts)
+    return x, y, z
+
+
+def projections(place: tuple[float, float] | tuple[float, float, float]) -> list[tuple[float, float]]:
+    """The dashed lines that show where a point is, as pairs of ends on the page.
+    (x, y): down to the x axis and across to the y axis. (x, y, z): down to (x, y, 0)
+    in the floor, from there to both axes, and across to the z axis through (0, y, z),
+    the way a textbook draws a point in space. Lines of no length are left out."""
+    if len(place) == 2:
+        x, y = place
+        corners = [((x, 0.0), (x, y)), ((x, y), (0.0, y))]
+    else:
+        x, y, z = place
+        foot = (x, y, 0.0)
+        lines = [((x, 0.0, 0.0), foot), (foot, (0.0, y, 0.0)), (foot, (x, y, z)),
+                 ((x, y, z), (0.0, y, z)), ((0.0, y, z), (0.0, 0.0, z))]
+        corners = [flat_pair(a, b) for a, b in lines if not along_an_axis(a, b)]
+    ends: list[tuple[float, float]] = []
+    for a, b in corners:
+        if math.dist(a, b) > 1e-9:
+            ends += [a, b]
+    return ends
+
+
+def along_an_axis(a: tuple[float, float, float], b: tuple[float, float, float]) -> bool:
+    """True if both ends are on the same axis: the axis is drawn there already."""
+    return any(all(abs(end[other]) < 1e-9 for end in (a, b) for other in range(3) if other != axis)
+               for axis in range(3))
+
+
+def flat_pair(a: tuple[float, float, float],
+              b: tuple[float, float, float]) -> tuple[tuple[float, float], tuple[float, float]]:
+    return flat(*a), flat(*b)
+
+
 def point(group: str) -> tuple[tuple[float, float], float]:
     """ "x, y" or "x, y ± e" -> ((x, y), e). A point in space, "x, y, z", goes where
     it is drawn on the page (flat)."""
@@ -159,6 +200,7 @@ LABEL = re.compile(rf'^({NAME}|\(.*\))\s*(?:"([^"]*)")?\s*(.*)$')
 
 
 Names = dict[str, tuple[float, float]]
+Space = dict[str, tuple[float, float, float]]       # the points named with (x, y, z): where in space
 
 
 def with_points(text: str, names: Names) -> str:
@@ -208,7 +250,7 @@ KINDS = {
     "label": (1, 999), "length": (2, 2), "right angle": (3, 3), "ticks": (2, 999),
     "arc": (1, 3), "sector": (1, 3), "squares": (2, 2), "place": (0, 0),
     "ellipse": (1, 1), "width": (0, 0), "height": (0, 0), "font": (0, 0), "axes 3d": (0, 0),
-    "align": (0, 0),
+    "align": (0, 0), "projections": (0, 999),
 }
 
 

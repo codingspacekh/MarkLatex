@@ -9,7 +9,7 @@ ALL_NOTES = "All notes"                        # the first choice in the tag men
 
 
 class Sidebar(ctk.CTkFrame):
-    """The left side: the list of notes, or the search panel.
+    """The left side: the list of notes, the search panel, or the samples.
     It tells the presenter when something is clicked."""
 
     def __init__(self, parent):
@@ -28,12 +28,12 @@ class Sidebar(ctk.CTkFrame):
                       command=lambda: self.files.open_file()).pack(side="right", padx=(0, 6))
         self.count = ctk.CTkLabel(self, text="", anchor="w", text_color=MUTED)
         self.count.pack(fill="x", padx=16)
-        self.mode = ctk.CTkSegmentedButton(self, values=["Notes", "Search"],
+        self.mode = ctk.CTkSegmentedButton(self, values=["Notes", "Search", "Samples"],
                                            command=self.switch_mode)
         self.mode.set("Notes")
         self.mode.pack(fill="x", padx=10, pady=(6, 0))
 
-        # Two pages in the same place. Only one is packed at a time.
+        # Three pages in the same place. Only one is packed at a time.
         self.pages = ctk.CTkFrame(self, fg_color="transparent")
         self.pages.pack(fill="both", expand=True, pady=4)
         self.notes_page = ctk.CTkFrame(self.pages, fg_color="transparent")
@@ -45,6 +45,14 @@ class Sidebar(ctk.CTkFrame):
         quiet_scrollbar(self.list._scrollbar)              # (see views/repaint.py)
         self.list.pack(fill="both", expand=True, padx=6, pady=4)
         self.search = SearchPanel(self.pages)
+        self.samples_page = ctk.CTkFrame(self.pages, fg_color="transparent")
+        ctk.CTkLabel(self.samples_page, text="Whole documents made with this app. Click one to "
+                     "open a copy among your notes, to read, change or export.",
+                     text_color=MUTED, anchor="w", justify="left", wraplength=220
+                     ).pack(fill="x", padx=12, pady=(4, 0))
+        self.samples_list = ctk.CTkScrollableFrame(self.samples_page, fg_color="transparent")
+        quiet_scrollbar(self.samples_list._scrollbar)
+        self.samples_list.pack(fill="both", expand=True, padx=4, pady=4)
         self.switch_mode("Notes")
 
         actions = ctk.CTkFrame(self.notes_page, fg_color="transparent")
@@ -62,10 +70,12 @@ class Sidebar(ctk.CTkFrame):
 
     def switch_mode(self, mode):
         self.mode.set(mode)
-        for page in (self.notes_page, self.search):
+        for page in (self.notes_page, self.search, self.samples_page):
             page.pack_forget()
         if mode == "Notes":
             self.notes_page.pack(fill="both", expand=True)
+        elif mode == "Samples":
+            self.samples_page.pack(fill="both", expand=True)
         else:
             self.search.pack(fill="both", expand=True)
             self.search.focus_entry()
@@ -93,6 +103,32 @@ class Sidebar(ctk.CTkFrame):
         label = next((label for label, tag in self.tag_labels.items() if tag == selected),
                      ALL_NOTES)
         self.tag_menu.set(label)
+
+    def show_samples(self, samples):
+        for widget in self.samples_list.winfo_children():
+            widget.destroy()
+        for sample in samples:
+            self.add_sample(sample)
+
+    def add_sample(self, sample):
+        """One sample: its name, and its own title below (it may be in Khmer).
+        The whole row works like a button, like a search result."""
+        subtitle = sample.title if sample.title != sample.name else ""
+        row = ctk.CTkFrame(self.samples_list, fg_color="transparent", corner_radius=6)
+        row.pack(fill="x", pady=1)
+        name = ctk.CTkLabel(row, text=sample.name, anchor="w", height=20,
+                            font=ctk.CTkFont(weight="bold"))
+        name.pack(fill="x", padx=8, pady=(4, 0 if subtitle else 4))
+        parts = [row, name]
+        if subtitle:
+            title = ctk.CTkLabel(row, text=subtitle, anchor="w", justify="left",
+                                 text_color=MUTED, wraplength=210)
+            title.pack(fill="x", padx=8, pady=(0, 4))
+            parts.append(title)
+        for widget in parts:
+            widget.bind("<Button-1>", lambda event: self.presenter.open_sample(sample.name))
+            widget.bind("<Enter>", lambda event: row.configure(fg_color=SELECTED))
+            widget.bind("<Leave>", lambda event: row.configure(fg_color="transparent"))
 
     def show_notes(self, notes, pinned=()):
         for widget in self.list.winfo_children():

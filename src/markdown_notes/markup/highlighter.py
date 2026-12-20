@@ -11,6 +11,7 @@ from markdown_notes.markup.numbering import MARKER
 from markdown_notes.markup.parser import (
     BADGE,
     FENCED_CODE,
+    FILL,
     FONT_SPAN,
     MATH,
     PAGE_BREAK,
@@ -30,6 +31,7 @@ RULES = [
     ("link", re.compile(r"!?\[[^\]\n]*\]\([^)\n]*\)")),          # links and ![pictures]
     ("link", re.compile(BADGE)),                                    # [EASY]{.green}
     ("link", re.compile(FONT_SPAN)),                                # [words]{font="Moul"}
+    ("link", re.compile(FILL)),                                     # {fill}
     ("tag", re.compile(TAG)),                                       # #school
     ("wikilink", re.compile(WIKILINK)),                             # [[Another note]]
     ("math", re.compile(MATH)),                                     # $x^2$

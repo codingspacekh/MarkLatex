@@ -314,7 +314,7 @@ def big_brackets(latex: str) -> str:
 def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     """Our LaTeX in words mathtext knows. A formula on its own line (display) gets
     full-size fractions, like LaTeX's \\displaystyle, which mathtext doesn't have."""
-    latex = with_arcs(big_brackets(spaced(with_braces(latex))), wide=wide_arcs)
+    latex = with_arcs(big_brackets(spaced(with_braces(hidden_khmer(latex)))), wide=wide_arcs)
     display = display or r"\displaystyle" in latex
     if display:
         latex = display_fractions(latex)
@@ -369,7 +369,7 @@ CACHE: dict[str, Path | None] = {"folder": None}
 
 
 CACHE_LIMIT = 5000                          # pictures; a few hundred bytes each
-INK_VERSION = 4                             # one more when formulas are drawn differently
+INK_VERSION = 5                             # one more when formulas are drawn differently
 
 
 def use_cache_folder(folder: Path | None) -> None:
@@ -507,6 +507,54 @@ def bar_to_baseline(prop, dpi: int) -> float | None:  # type: ignore[no-untyped-
     if layout is None or not layout.output.glyphs or not layout.output.rects:
         return None
     return float(layout.output.glyphs[0][1] - layout.output.rects[0][1])
+
+
+PHANTOM = re.compile(r"\\h?phantom\s*\{")
+
+
+def hidden_khmer(latex: str) -> str:
+    """Khmer words in a \\phantom{..} (an empty space as wide as what is in it, used to
+    line rows up under a word like \\text{គេមាន}) become a space of that width.
+    Nothing in a phantom is drawn, so the words needn't be placed (khmer_ink), only
+    measured; mathtext can't measure Khmer itself (it has no Khmer letters)."""
+    if not KHMER.search(latex):
+        return latex
+    out, start = [], 0
+    for found in PHANTOM.finditer(latex):
+        if found.start() < start:
+            continue                                   # a phantom inside one already done
+        depth, end = 1, found.end()
+        while end < len(latex) and depth:
+            depth += {"{": 1, "}": -1}.get(latex[end], 0) if latex[end - 1] != "\\" else 0
+            end += 1
+        inside = latex[found.end():end - 1]
+        out += [latex[start:found.end()], KHMER_WORDS.sub(khmer_space, inside), "}"]
+        start = end
+    return "".join(out) + latex[start:]
+
+
+def khmer_space(match: re.Match[str]) -> str:
+    """\\hspace{..} as wide as these Khmer words would be drawn, in em."""
+    text = match["bare"] if match["bare"] else match[2].replace("\\ ", " ").replace("\\,", " ")
+    if not KHMER.search(text):
+        return match[0]
+    width = khmer_width(text, match[1] in ("textbf", "mathbf"))
+    return match[0] if width is None else r"\hspace{" + f"{width:.4f}" + "}"
+
+
+@lru_cache(maxsize=256)
+def khmer_width(text: str, bold: bool) -> float | None:
+    """How wide Khmer words are in a formula, in em: the same at any size."""
+    try:
+        from matplotlib.font_manager import FontProperties
+        from matplotlib.ft2font import FT2Font
+    except ImportError:
+        return None
+    size, dpi = 12.0, 100
+    font = FT2Font(str(font_file(KHMER_FONT, "B" if bold else "")))
+    font.set_size(size * KHMER_SIZE, dpi)
+    font.set_text(text, 0)
+    return float(font.get_width_height()[0] / 64 / quad(FontProperties(size=size, math_fontfamily="cm"), dpi))
 
 
 @dataclass

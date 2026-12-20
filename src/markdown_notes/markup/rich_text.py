@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from markdown_notes.markup import plot
 from markdown_notes.markup.alerts import heading_look
 from markdown_notes.markup.numbering import list_marker
-from markdown_notes.markup.parser import Block, parse, parse_inline
+from markdown_notes.markup.parser import Block, fill_length, parse, parse_inline
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
 FONT = "font:"                  # a tag like "font:Moul": these words in the font Moul
@@ -67,10 +67,19 @@ def inline_runs(text: str, base: str) -> list[Run]:
             runs.append(Run(f" {span.text} ", (base, "badge", f"badge_{span.target}")))
         elif span.kind == "font":                        # [សាលា]{font="Moul"}: the view finds
             runs.append(Run(span.text, (base, FONT + span.target)))   # the font (FONT in front)
+        elif span.kind == "fill":                        # {fill}: dots. The preview can't stretch
+            runs.append(Run(fill_dots(span.target), (base, "muted")))   # them to the line's end
         else:                                            # bold, italic, code, link
             runs.append(Run(span.text, (base, span.kind), span.target))
         runs[first:] = [Run(run.text, run.tags + hang, run.target) for run in runs[first:]]
     return glue_punctuation(runs)
+
+
+def fill_dots(length: str) -> str:
+    """A {fill}'s dots in the preview: about as long as {fill 4cm} would be printed (a
+    dot and its gap are a little over 1 mm), or 30 for a plain {fill}."""
+    millimetres = fill_length(length, 4.0)
+    return " " + "." * (round(millimetres / 1.1) if millimetres else 30) + " "
 
 
 PUNCTUATION = re.compile(r"^[,.;:]+")

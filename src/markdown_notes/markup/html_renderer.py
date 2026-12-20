@@ -14,7 +14,8 @@ from markdown_notes.markup.parser import Block, parse, parse_inline
 
 def inline_html(text: str) -> str:
     parts = []
-    for span in parse_inline(text):
+    spans = parse_inline(text)
+    for span in spans:
         words = escape(span.text, quote=False)            # so "<" shows as "<", not a tag
         if span.kind == "bold":
             parts.append(f"<strong>{words}</strong>")
@@ -38,11 +39,30 @@ def inline_html(text: str) -> str:
             parts.append(f'<span class="font" style="font-family: {family}, var(--fonts)">{words}</span>')
         elif span.kind == "image":
             parts.append(f'<img alt="{escape(span.text)}" src="{escape(span.target)}" />')
+        elif span.kind == "fill":                         # {fill}: a dotted line to write on
+            length = f' style="width: {span.target}"' if span.target else ""
+            parts.append(f'<span class="fill{" fixed" if span.target else ""}"{length}></span>')
         elif span.kind == "break":                        # a line that ended with \
             parts.append("<br />\n")
         else:
             parts.append(words)
+    if any(span.kind == "fill" and not span.target for span in spans):
+        return fill_lines(parts)
     return "".join(parts)
+
+
+def fill_lines(parts: list[str]) -> str:
+    """A line with a {fill} in it becomes a row (.fill-line, a CSS flex box), so the
+    fill can stretch to the line's end, as wide as what is left of it."""
+    lines: list[list[str]] = [[]]
+    for part in parts:
+        if part == "<br />\n":
+            lines.append([])
+        else:
+            lines[-1].append(part)
+    return "\n".join(f'<span class="fill-line">{"".join(line)}</span>'
+                     if any('class="fill"' in part for part in line) else "".join(line) + "<br />"
+                     for line in lines).removesuffix("<br />")
 
 
 def css_name(family: str) -> str:

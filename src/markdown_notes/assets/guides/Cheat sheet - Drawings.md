@@ -211,6 +211,24 @@ label: A, B below, C
 width: 6
 ```
 
+`numbers` puts a number at each step along the axes, and `projections: P` draws the dashed lines that show where a point is: down to the floor, then to the axes. On a flat graph it goes down to x and across to y.
+
+```text
+axes 3d: x, y, z, 6, numbers
+P = (3, 1, 5)
+projections: P
+point: P, label "P(3, 1, 5)" right
+width: 6
+```
+
+```plot
+axes 3d: x, y, z, 6, numbers
+P = (3, 1, 5)
+projections: P
+point: P, label "P(3, 1, 5)" right
+width: 6
+```
+
 ## Every kind of line
 
 | Line | Draws |
@@ -228,6 +246,7 @@ width: 6
 | `caption: "words"` | words under the drawing |
 | `angle:` `right angle:` | the marks of an angle |
 | `ticks: A B, C D` | marks on sides of equal length |
+| `projections: A B` | dashed lines from points to the axes (in space too) |
 | `label: A, B below` | the names of points |
 | `length: A B "6"` | words beside a side |
 | `resistor:` `cell:` | circuit symbols |

@@ -16,6 +16,17 @@ You can also open any Markdown file on your computer with Open (Ctrl+O), or by n
 It opens in a tab like a note, and saving writes it back where it came from.
 To save a note as a .md file somewhere else, with its pictures, use the MD button.
 
+## Cheat sheets and samples
+
+The **?** button adds the cheat sheets to your notes: short notes that show how to write
+text, formulas, drawings and documents, with example papers to copy.
+
+The **Samples** tab in the sidebar lists whole documents made with the app: cheat sheets
+for Cambridge 9702 Physics and 9709 Mathematics and the IMO, a geometry lesson (in one
+and two columns), a Khmer physics cheat sheet, and Bac II maths papers in Khmer. Click
+one and a copy opens among your notes as "Sample - ...", to read, change or export.
+A note of that name is never written over, so your changes to a copy are kept.
+
 ## Writing: line numbers and suggestions
 
 The editor numbers its lines (a long line that wraps keeps one number), and the
@@ -104,7 +115,8 @@ in brackets (x, y), then words that say how it looks:
 | `width: 8` `height: 5` | the drawing's size, in cm |
 | `font: 11` | the size of the drawing's words and numbers, in points (9 if it doesn't say) |
 | `align: left` | a drawing on its own line at the left (or `right`), not in the middle; in a list item it starts under the item's words |
-| `axes 3d: x, y, z` | axes in space, like a textbook's: y across, z up, x coming toward us (slanting down to the left). Points then have three numbers, `(2, 0, 1)`, and every shape works with them. `z "h"` names an axis, a number says how long they are |
+| `axes 3d: x, y, z` | axes in space, like a textbook's: y across, z up, x coming toward us (slanting down to the left). Points then have three numbers, `(2, 0, 1)`, and every shape works with them. `z "h"` names an axis, a number says how long they are, and `numbers` puts a number at each step along them |
+| `projections: A B` | dashed lines that show where each point is: down to the x axis and across to the y axis; for a point in space, down to the floor, from there to the x and y axes, and across to the z axis |
 
 The words after the points: a colour (`orange`, `blue`, `green`, `red`, `grey`,
 `pale blue` ...), `dashed`, `dotted`, `thick`, `bold`, `italic`, `hatched` (thin
@@ -326,9 +338,13 @@ other Markdown tools show them as plain words.
 | `::: grid 2` | the same, in 2 columns |
 | `::: small` … `:::` | the words inside small and grey, like a note under a figure |
 | `::: frame` … `:::` | a thin box around what's inside, its corners in a colour (`::: frame red`): an exam's front page |
+| `Name: {fill}` | a dotted line to write on, to the end of the line or table cell; two on one line share it, like LaTeX's `\dotfill` |
+| `force = {fill 4cm} N` | a dotted line 4 cm long (`cm`, `mm` or `em`) |
 
 A table whose header row is empty (`| | |` on top) is a form: no header row, as wide
-as the page. With dots typed in its cells (`Name: ..........`), it is a candidate box.
+as the page. With `{fill}` in its cells (`Name: {fill}`), it is a candidate box. The
+preview shows a `{fill}` as a row of dots of about the same length; the PDF, web page
+and LaTeX stretch it to the line's end.
 
 In a Khmer note the preview draws a badge with Latin words as a small picture: Khmer
 lines are tall, and a badge as tall as its line would look like a block.
@@ -517,6 +533,6 @@ All three run on Windows, macOS and Linux for every push (see .github/workflows/
         presenters/         the middle: react to the views, use the models, update the views
             ports.py        what the presenters need from each view (checked by a test)
             later.py        "wait for a pause in typing", for the preview, search, autosave
-        assets/             the app icon, fonts and word list
+        assets/             the app icon, fonts, word list, cheat sheets (guides/) and samples
     tests/                  unittest checks
     tools/make_icon.py      draws the app icon: run it again after changing the drawing

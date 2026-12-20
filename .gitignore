@@ -5,3 +5,5 @@ dist/
 .venv/
 .ruff_cache/
 .mypy_cache/
+# the original PDFs the samples (assets/samples) were made from
+/samples/

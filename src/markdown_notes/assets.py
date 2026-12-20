@@ -9,6 +9,7 @@ ASSETS = Path(__file__).resolve().parent / "assets"
 FONTS = ASSETS / "fonts"                  # free fonts: see the README in that folder
 WORDS = ASSETS / "words"                  # the Khmer word list
 GUIDES = ASSETS / "guides"                # the cheat sheets and example notes
+SAMPLES = ASSETS / "samples"              # whole documents made with the app (the Samples tab)
 
 # The app's fonts, by the names they give themselves.
 TEXT = "Source Sans 3"                    # the words

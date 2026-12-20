@@ -15,8 +15,8 @@ header-rule: line
 ::: frame blue
 | | |
 |:---|:---|
-| **Candidate name:** .............................................. | **Centre number:** .................. |
-| **Date:** .............................................. | **Candidate number:** .................. |
+| **Candidate name:** {fill} | **Centre number:** {fill} |
+| **Date:** {fill} | **Candidate number:** {fill} |
 :::
 
 **Time:** 1 hour
@@ -53,20 +53,19 @@ This paper is an example that comes with Markdown Notes. Its settings at the top
 
    a) Calculate the acceleration of the car during the first 5 s. **[2]**
 
-      acceleration = ............................ $\mathrm{m\,s^{-2}}$
+      acceleration = {fill 4cm} $\mathrm{m\,s^{-2}}$
 
    b) Calculate the distance the car travels in the 20 s. **[3]**
 
-      distance = ............................ m
+      distance = {fill 4cm} m
 
    c) The mass of the car is 1200 kg. Calculate the resultant force on it during the first 5 s. **[2]**
 
-      force = ............................ N
+      force = {fill 4cm} N
 
    d) Describe the motion of the car between 15 s and 20 s. **[1]**
 
-      .................................................................................................
-
+      {fill}
 2. The diagram shows a circuit. The cell has an e.m.f. of 12 V and no internal resistance.
 
    ```plot
@@ -88,19 +87,18 @@ This paper is an example that comes with Markdown Notes. Its settings at the top
 
    a) Calculate the combined resistance of the 6 Ω and 3 Ω resistors. **[2]**
 
-      resistance = ............................ Ω
+      resistance = {fill 4cm} Ω
 
    b) Show that the reading on the ammeter is 2.0 A. **[2]**
 
-      .................................................................................................
-
+      {fill}
    c) Calculate the reading on the voltmeter. **[2]**
 
-      reading = ............................ V
+      reading = {fill 4cm} V
 
    d) Calculate the power in the 6 Ω resistor. **[2]**
 
-      power = ............................ W
+      power = {fill 4cm} W
 
 3. A student measures the period $T$ of a pendulum for five lengths $l$.
 
@@ -125,11 +123,11 @@ This paper is an example that comes with Markdown Notes. Its settings at the top
 
    c) Find the gradient of your line. **[2]**
 
-      gradient = ............................ s² m⁻¹
+      gradient = {fill 4cm} s² m⁻¹
 
    d) Use $g = \dfrac{4\pi^2}{\text{gradient}}$ to find $g$. **[1]**
 
-      $g$ = ............................ $\mathrm{m\,s^{-2}}$
+      $g$ = {fill 4cm} $\mathrm{m\,s^{-2}}$
 
 4. An object 2.0 cm tall stands 30 cm from a converging lens of focal length 10 cm.
 
@@ -147,12 +145,11 @@ This paper is an example that comes with Markdown Notes. Its settings at the top
 
    b) Use $\dfrac{1}{u} + \dfrac{1}{v} = \dfrac{1}{f}$ to calculate the distance of the image from the lens. **[2]**
 
-      distance = ............................ cm
+      distance = {fill 4cm} cm
 
    c) State one property of the image. **[1]**
 
-      .................................................................................................
-
+      {fill}
 [END OF PAPER]{.grey}
 
 \newpage
