@@ -9,7 +9,7 @@ footer: | Page {page} of {pages} |
 ## A. Equations {.band .blue}
 
 1. Balance: $\ce{Fe + O2 -> Fe2O3}$ {fill}
-2. Complete the ionic equation: $\ce{Ag+ (aq) + Cl- (aq) -> AgCl v}$
+2. Complete the ionic equation: $\ce{Ag+(aq) + Cl-(aq) -> AgCl(s) v}$
 3. Equilibrium: $\ce{N2(g) + 3H2(g) <=> 2NH3(g)}$ $\quad \Delta H = -92\ \mathrm{kJ\,mol^{-1}}$
 4. With a catalyst: $\ce{2H2O2 ->[MnO2] 2H2O + O2 ^}$
 5. The isotope $\ce{^{14}_{6}C}$ decays to $\ce{^{14}_{7}N}$. Write the equation. {fill}

@@ -1,4 +1,7 @@
 {
+  "1.0.3": [
+    "The Chemistry worksheet sample writes ions with their states, as in \\ce{Ag+(aq)}"
+  ],
   "1.0.2": [
     "On a Mac, Help ▸ Check for Updates… can reach GitHub: new versions arrive by themselves from now on"
   ],
