@@ -129,8 +129,10 @@ class FilesTest(unittest.TestCase):
 
     def test_preview_finds_pictures_next_to_the_file(self):
         preview = FakePreview()
-        PreviewPresenter(self.workspace, self.store, self.settings, preview, self.window, self.notes)
+        presenter = PreviewPresenter(self.workspace, self.store, self.settings, preview, self.window,
+                                     self.notes)
         self.open_plan()
+        presenter.toggle()                                       # the Preview button
         picture = next(run for run in preview.runs if "image" in run.tags)
         self.assertEqual(Path(picture.target), self.outside / "pics" / "map.png")
 

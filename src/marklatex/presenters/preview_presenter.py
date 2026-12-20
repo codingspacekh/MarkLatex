@@ -11,7 +11,11 @@ PREVIEW_DELAY = 300            # milliseconds: wait for a pause in typing
 
 
 class PreviewPresenter:
-    """Keeps the preview in step with the note you are editing."""
+    """Keeps the preview in step with the note you are editing.
+
+    As in VS Code, a note or file opens with only its Markdown: a long one with many
+    formulas and drawings opens at once. The Preview button (Ctrl+P) shows its preview,
+    and each tab remembers whether its preview is shown."""
 
     def __init__(self, workspace, store, settings, preview, window, notes):
         self.workspace = workspace
@@ -25,7 +29,7 @@ class PreviewPresenter:
         workspace.subscribe(self.on_workspace_event)
 
     def start(self):
-        self.window.show_preview(self.settings.show_preview)
+        self.window.show_preview(False)
         self.window.set_split(self.settings.split)
 
     def split_changed(self, split):
@@ -36,24 +40,32 @@ class PreviewPresenter:
 
     def on_workspace_event(self, event, document):
         if event in ("activated", "renamed"):
-            self.find_backlinks()                       # not while typing: it reads every note
-            self.waiting.now()                          # a new tab: show it straight away
-        elif event == "changed":
+            self.waiting.stop()
+            shown = self.showing()
+            self.window.show_preview(shown)             # this tab's own: on or off
+            if shown:
+                self.find_backlinks()                   # not while typing: it reads every note
+                self.waiting.now()                      # a new tab: show it straight away
+            elif self.workspace.active is None:
+                self.preview.clear()                    # the last tab was closed
+        elif event == "changed" and self.showing():
             self.waiting.start()                        # typing: wait for a pause
 
+    def showing(self):
+        """Whether the tab you are looking at has its preview shown."""
+        document = self.workspace.active
+        return document is not None and document.previewing
+
     def refresh(self):
-        if not self.settings.show_preview:
+        if not self.showing():
             return                                      # hidden: don't do the work
         document = self.workspace.active
-        if document is None:
-            self.preview.clear()
-        else:
-            folder = document.path.parent if document.path else self.store.folder
-            note = read_note(document.text, document.name)          # (read once)
-            self.preview.set_note_fonts(note.settings.get("font", "").strip(),
-                                        note.settings.get("khmer-font", "").strip(), folder)
-            runs = [self.with_full_path(run, folder) for run in block_runs(note.blocks)]
-            self.preview.show_runs(runs + backlink_runs(self.backlinks))
+        folder = document.path.parent if document.path else self.store.folder
+        note = read_note(document.text, document.name)              # (read once)
+        self.preview.set_note_fonts(note.settings.get("font", "").strip(),
+                                    note.settings.get("khmer-font", "").strip(), folder)
+        runs = [self.with_full_path(run, folder) for run in block_runs(note.blocks)]
+        self.preview.show_runs(runs + backlink_runs(self.backlinks))
 
     def find_backlinks(self):
         document = self.workspace.active
@@ -73,11 +85,15 @@ class PreviewPresenter:
         return run
 
     def toggle(self):
-        """Ctrl+P: show or hide the preview."""
-        self.settings.show_preview = not self.settings.show_preview
-        self.settings.save()
-        self.window.show_preview(self.settings.show_preview)
-        self.refresh()
+        """The Preview button or Ctrl+P: show or hide this tab's preview."""
+        document = self.workspace.active
+        if document is None:
+            return
+        document.previewing = not document.previewing
+        self.window.show_preview(document.previewing)
+        if document.previewing:
+            self.find_backlinks()
+            self.refresh()
 
     def link_clicked(self, target):
         if target.startswith(NOTE_LINK):

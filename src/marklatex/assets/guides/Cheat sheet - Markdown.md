@@ -8,7 +8,7 @@ font-size: 9.5
 
 # Markdown cheat sheet
 
-Markdown is plain text with a few marks for formatting. Type on the left; the preview on the right shows the result as you type. Your notes are ordinary *.md* files, so any editor can open them.
+Markdown is plain text with a few marks for formatting. Type on the left. Click **Preview** (or press Ctrl+P) to see the result on the right, as you type. Your notes are ordinary *.md* files, so any editor can open them.
 
 More: [[Cheat sheet - Math]] for formulas, [[Cheat sheet - Drawings]] for graphs and figures, [[Cheat sheet - Geometry]] and [[Cheat sheet - Physics diagrams]] for figures, [[Cheat sheet - Worksheets and books]] for pages, headers and exams, [[Cheat sheet - Document styles]] for ready-made looks.
 
@@ -184,7 +184,7 @@ Any font on the computer works, like `[សាលារៀន]{font="Moul"}`. For
 | Ctrl+S | save (it also saves by itself) |
 | Ctrl+N / Ctrl+O | new note / open a .md file |
 | Ctrl+F | search every note |
-| Ctrl+P | show or hide the preview |
+| Ctrl+P | show or hide the preview (each tab opens without it) |
 | Ctrl+E | export a PDF |
 | Ctrl+\ | show or hide the list of notes |
 | Ctrl+, | settings |

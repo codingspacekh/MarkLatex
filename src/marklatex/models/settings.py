@@ -12,7 +12,6 @@ MIN_SPLIT, MAX_SPLIT = 0.2, 0.8
 class Settings:
     notes_folder: str = ""             # "" means the default folder in config.py
     autosave: bool = True              # save by itself a moment after you stop typing
-    show_preview: bool = True
     show_sidebar: bool = True          # the list of notes on the left
     split: float = 0.5                 # how much of the width the editor gets; the preview has the rest
     appearance: str = "Dark"           # one of APPEARANCES

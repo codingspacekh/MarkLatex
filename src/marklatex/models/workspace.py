@@ -16,6 +16,7 @@ class Document:
     text: str                  # what is in the editor now
     saved_text: str            # what is in the file
     path: Path | None = None   # None for a note; where the file is for anything else
+    previewing: bool = False   # its preview is shown: off when it opens (the Preview button)
 
     @property
     def is_file(self) -> bool:

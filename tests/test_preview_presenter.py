@@ -23,6 +23,12 @@ class PreviewPresenterTest(unittest.TestCase):
                                           self.preview, self.window, self.notes)
         self.presenter.start()
         self.workspace.open("A", "# Hello")
+        self.presenter.toggle()                                  # the Preview button
+
+    def open(self, name, text):
+        """Open another tab and show its preview."""
+        self.workspace.open(name, text)
+        self.presenter.toggle()
 
     def texts(self):
         return [run.text for run in self.preview.runs]
@@ -35,8 +41,39 @@ class PreviewPresenterTest(unittest.TestCase):
         self.presenter.split_changed(0.05)                       # dragged nearly to the edge
         self.assertEqual(self.window.split, 0.2)                 # the editor stays usable
 
-    def test_opening_shows_it_at_once(self):
+    def test_the_button_shows_it_at_once(self):
+        self.assertTrue(self.window.preview_visible)
         self.assertEqual(self.texts(), ["Hello\n"])
+
+    # ---------- as in VS Code: a tab opens with its Markdown only ----------
+    def test_a_note_opens_without_its_preview(self):
+        self.workspace.open("B", "# Big, with many formulas")
+        self.assertFalse(self.window.preview_visible)
+        self.assertEqual(self.texts(), ["Hello\n"])             # B's is never drawn
+
+    def test_typing_without_the_preview_draws_nothing(self):
+        self.workspace.open("B", "# One")
+        self.workspace.edit("# Two")
+        self.assertFalse(self.window.jobs)
+        self.assertEqual(self.texts(), ["Hello\n"])
+
+    def test_each_tab_remembers_its_preview(self):
+        self.workspace.open("B", "# Bee")                        # opens without
+        self.workspace.activate("A")
+        self.assertTrue(self.window.preview_visible)             # A's is still on
+        self.assertEqual(self.texts(), ["Hello\n"])
+        self.workspace.activate("B")
+        self.assertFalse(self.window.preview_visible)
+
+    def test_a_tab_opened_again_starts_without_it(self):
+        self.workspace.close("A")
+        self.workspace.open("A", "# Hello")
+        self.assertFalse(self.window.preview_visible)
+
+    def test_the_button_does_nothing_with_no_tab(self):
+        self.workspace.close("A")
+        self.presenter.toggle()
+        self.assertFalse(self.window.preview_visible)
 
     def test_typing_waits_for_a_pause(self):
         self.workspace.edit("# Hello!")
@@ -50,10 +87,13 @@ class PreviewPresenterTest(unittest.TestCase):
         self.workspace.close("A")
         self.assertIsNone(self.preview.runs)
 
-    def test_toggle_hides_and_remembers(self):
+    def test_toggle_hides_it_and_shows_it_again(self):
         self.presenter.toggle()
         self.assertFalse(self.window.preview_visible)
-        self.assertFalse(Settings.load(self.settings.path).show_preview)
+        self.workspace.edit("# Changed while hidden")
+        self.presenter.toggle()
+        self.assertTrue(self.window.preview_visible)
+        self.assertEqual(self.texts(), ["Changed while hidden\n"])
 
     def test_web_links_open_in_the_browser(self):
         self.presenter.link_clicked("https://www.python.org")
@@ -63,7 +103,7 @@ class PreviewPresenterTest(unittest.TestCase):
 
     # ---------- Day 58 ----------
     def test_pictures_get_a_full_path(self):
-        self.workspace.open("B", "![cat](images/cat.png)")
+        self.open("B", "![cat](images/cat.png)")
         run = self.preview.runs[0]
         self.assertEqual(run.tags, ("p", "image"))
         self.assertEqual(Path(run.target), self.store.folder / "images" / "cat.png")
@@ -77,7 +117,7 @@ class PreviewPresenterTest(unittest.TestCase):
     def test_linked_from_line(self):
         self.store.write("Hub", "See [[Target]]")
         self.store.write("Target", "# Target")
-        self.workspace.open("Target", "# Target")
+        self.open("Target", "# Target")
         texts = [run.text for run in self.preview.runs]
         self.assertEqual(texts[-3:], ["Linked from:  ", "Hub", "\n"])
 
