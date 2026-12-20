@@ -8,7 +8,7 @@ font-size: 9.5
 
 # Worksheets and books cheat sheet
 
-Any note can become a printed document: its settings at the top give it a title, a header and a footer, then the **PDF** button makes the pages. Ready notes to copy: [[Example - Worksheet]], [[Example - Physics paper]], [[Example - Khmer maths paper]], [[Example - Khmer physics paper]] and [[Example - Book chapter]]. [[Cheat sheet - Document styles]] puts the settings together into looks.
+Any note can become a printed document: its settings at the top give it a title, a header and a footer, then **Export ▸ PDF document** makes the pages. Ready notes to copy: [[Example - Worksheet]], [[Example - Physics paper]], [[Example - Khmer maths paper]], [[Example - Khmer physics paper]] and [[Example - Book chapter]]. [[Cheat sheet - Document styles]] puts the settings together into looks.
 
 More: [[Cheat sheet - Markdown]], [[Cheat sheet - Math]], [[Cheat sheet - Drawings]].
 
@@ -143,12 +143,12 @@ The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey
 
 ## Exports
 
-| Button | Makes |
+| Export ▾ | Makes |
 |:-------|:------|
-| **PDF** (Ctrl+E) | pages to print or share, with the fonts inside |
-| **HTML** | a web page; it prints with the header and footer in Chrome and Edge |
-| **TeX** | a LaTeX file, to compile with `xelatex`: for a print shop, or a teacher who uses LaTeX |
-| **MD** | a copy of the note with its pictures, to send |
+| **PDF document** (Ctrl+E) | pages to print or share, with the fonts inside |
+| **Web page (HTML)** | a web page; it prints with the header and footer in Chrome and Edge |
+| **LaTeX document (TeX)** | a LaTeX file, to compile with `xelatex`: for a print shop, or a teacher who uses LaTeX |
+| **Markdown copy (MD)** | a copy of the note with its pictures, to send |
 
 > [!TIP] Khmer documents
 > A note with Khmer in it is written in Kantumruy Pro, and lines break between Khmer words. `page-digits: khmer` numbers its pages ១ ២ ៣, and `khmer-font: Moul` gives it another Khmer font (a font that isn't installed can go in a `fonts` folder next to your notes).

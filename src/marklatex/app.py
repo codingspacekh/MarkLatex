@@ -21,6 +21,7 @@ from marklatex.presenters.update_presenter import UpdatePresenter
 from marklatex.views.app_name import name_the_app
 from marklatex.views.fonts import add_app_fonts
 from marklatex.views.main_window import Command, MainWindow
+from marklatex.views.theme import install_theme, use_app_fonts
 
 
 def build():
@@ -30,6 +31,8 @@ def build():
     settings = Settings.load(SETTINGS_FILE)
     formula.use_cache_folder(FORMULA_CACHE)
     ctk.set_appearance_mode(settings.appearance)        # before any window is made
+    use_app_fonts(add_app_fonts())                       # the app's fonts, and Khmer's
+    install_theme()                                      # MarkLatex's colours and font
     try:
         store = NoteStore(settings.notes_folder or NOTES_DIR)
     except OSError:                                      # the chosen folder is gone, like a
@@ -38,7 +41,6 @@ def build():
     history = VersionHistory(store)
     workspace = Workspace()
 
-    add_app_fonts()                                      # Kantumruy Pro, for notes in Khmer
     window = MainWindow()
     editor = EditorPresenter(workspace, store, history, settings,
                              window.tabs, window.editor, window)
@@ -65,28 +67,34 @@ def build():
 
     # Every command, once: what it does, and its key (Ctrl+key) and its toolbar button,
     # if it has them. The tooltips and the shortcuts list are made from this.
+    # Buttons of one group sit together, with a thin line before the next group.
     commands = [
-        Command("Show or hide the list of notes", notes.toggle_sidebar, key="backslash", button="☰"),
-        Command("Heading", formatting("heading"), key="h", button="H"),
-        Command("Bold", formatting("bold"), key="b", button="B"),
-        Command("Italic", formatting("italic"), key="i", button="I"),
-        Command("List", formatting("list"), key="l", button="•"),
-        Command("Quote", formatting("quote"), button="❝"),
-        Command("Code", formatting("code"), button="</>"),
-        Command("Link", formatting("link"), key="k", button="Link"),
-        Command("Add a picture", editor.add_image, button="Picture"),
-        Command("Add a logo to the header of every PDF page", editor.add_logo, button="Logo"),
+        Command("Show or hide the list of notes", notes.toggle_sidebar, key="backslash", button="☰",
+                group="view"),
+        Command("Heading", formatting("heading"), key="h", button="H", group="format"),
+        Command("Bold", formatting("bold"), key="b", button="B", group="format"),
+        Command("Italic", formatting("italic"), key="i", button="I", group="format"),
+        Command("List", formatting("list"), key="l", button="•", group="format"),
+        Command("Quote", formatting("quote"), button="❝", group="format"),
+        Command("Code", formatting("code"), button="</>", group="format"),
+        Command("Link", formatting("link"), key="k", button="Link", group="add"),
+        Command("Add a picture", editor.add_image, button="Picture", group="add"),
+        Command("Add a logo to the header of every PDF page", editor.add_logo, button="Logo", group="add"),
         # side="right" packs from the right edge: the first is the one at the edge
-        Command("Show or hide settings", options.toggle, key="comma", button="⚙", side="right"),
-        Command("Cheat sheets and examples", notes.open_guides,
-                button="?", side="right"),
-        Command("Older versions of this note", versions.show, button="History", side="right"),
-        Command("Show or hide the preview", preview.toggle, key="p", button="Preview", side="right"),
-        Command("Export as a PDF", lambda: exporter.export("pdf"), key="e", button="PDF", side="right"),
-        Command("Export as a web page", lambda: exporter.export("html"), button="HTML", side="right"),
-        Command("Save a copy as a Markdown file", lambda: exporter.export("md"), button="MD", side="right"),
+        Command("Show or hide settings", options.toggle, key="comma", button="⚙", side="right", group="app"),
+        Command("Cheat sheets and examples", notes.open_guides, button="?", side="right", group="app"),
+        Command("Older versions of this note", versions.show, button="History", side="right", group="app"),
+        Command("Show or hide the preview", preview.toggle, key="p", button="Preview", side="right",
+                group="note", style="toggle"),
+        # one Export ▾ button, with these four in its menu
+        Command("Export as a PDF", lambda: exporter.export("pdf"), key="e", button="PDF document",
+                side="right", group="note", style="primary", menu="Export"),
+        Command("Export as a web page", lambda: exporter.export("html"), button="Web page (HTML)",
+                side="right", group="note", menu="Export"),
         Command("Export as a LaTeX document (for XeLaTeX)", lambda: exporter.export("tex"),
-                button="TeX", side="right"),
+                button="LaTeX document (TeX)", side="right", group="note", menu="Export"),
+        Command("Save a copy as a Markdown file", lambda: exporter.export("md"), button="Markdown copy (MD)",
+                side="right", group="note", menu="Export"),
         Command("Save", editor.save, key="s"),
         Command("New note", notes.new_note, key="n"),
         Command("Open a Markdown file", files.open_file, key="o"),

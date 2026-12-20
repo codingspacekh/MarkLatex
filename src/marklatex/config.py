@@ -27,3 +27,12 @@ def move_old_folder(new: Path = APP_DIR, old: Path = OLD_APP_DIR) -> None:
             old.rename(new)
         except OSError:                                 # in use, or not allowed: start afresh,
             pass                                        # and the old folder is still there
+
+
+def short_path(path: Path) -> str:
+    """A path to show people: ~/Documents/notes, not /Users/sok/Documents/notes."""
+    home = Path.home()
+    try:
+        return str(Path("~") / Path(path).relative_to(home))
+    except ValueError:                                   # not in the home folder
+        return str(path)

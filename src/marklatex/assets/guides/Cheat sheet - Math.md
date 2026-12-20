@@ -253,6 +253,6 @@ In a sign row, `||` (two bars) means no value there, and `frame` on a line of it
 > The app couldn't read it. Look for a `{` without its `}`, a command spelled wrong (`\farc` for `\frac`), or `\left(` without its `\right)`.
 
 > [!NOTE] The other exports
-> The web page draws formulas with KaTeX, and the TeX button keeps them as you wrote them, so they look the same everywhere.
+> The web page draws formulas with KaTeX, and Export ▸ LaTeX document keeps them as you wrote them, so they look the same everywhere.
 
 #help #math

@@ -8,7 +8,7 @@ from marklatex.markup import completion
 from marklatex.views.fonts import add_app_fonts
 from marklatex.views.repaint import quiet_scrollbar
 from marklatex.views.text_places import Places
-from marklatex.views.theme import MONO, MUTED, SELECTED, SYNTAX, TEXT, mode
+from marklatex.views.theme import ACCENT_TEXT, MUTED, SELECTED, SYNTAX, TEXT, code_family, mode
 
 EMPTY_MESSAGE = "Open a note from the list, or press + New."
 LIST_KEYS = {"Up", "Down", "Return", "Tab", "Escape", "Shift_L", "Shift_R", "Control_L", "Control_R",
@@ -30,8 +30,8 @@ class Editor(ctk.CTkFrame):
         self.show_numbers, self.suggesting = True, True
         self.numbers = tk.Canvas(self, width=40, highlightthickness=0, borderwidth=0)
         self.numbers.pack(side="left", fill="y")
-        self.textbox = ctk.CTkTextbox(self, wrap="word", undo=True, border_spacing=12, corner_radius=0,
-                                      font=ctk.CTkFont(family=MONO, size=15))
+        self.textbox = ctk.CTkTextbox(self, wrap="word", undo=True, border_spacing=14, corner_radius=0,
+                                      font=ctk.CTkFont(family=code_family(), size=15))
         self.textbox.pack(side="left", fill="both", expand=True)
         # tkinter sets a "modified" flag when the text changes and sends <<Modified>>.
         self.textbox.bind("<<Modified>>", self.on_modified)
@@ -41,11 +41,12 @@ class Editor(ctk.CTkFrame):
         quiet_scrollbar(self.textbox._y_scrollbar)          # (see views/repaint.py)
         quiet_scrollbar(self.textbox._x_scrollbar)          # (there even when lines wrap)
         self.inner.configure(yscrollcommand=self.scrolled)
+        self.inner.configure(spacing1=2, spacing3=2)        # a little air between the lines
         self.textbox.bind("<Configure>", lambda event: self.draw_numbers_soon())
         self.drawing = None                                # a waiting draw_numbers (after_idle)
         self.found: completion.Found | None = None         # the suggestions being shown
         self.list = tk.Listbox(self, activestyle="none", borderwidth=1, relief="solid", height=8,
-                               exportselection=False, font=(MONO, 13))
+                               exportselection=False, font=(code_family(), 13))
         self.list.bind("<Button-1>", self.clicked)        # (not the Listbox's own click: it would
                                                            # take the focus, which closes the list)
         for key, handler in (("<KeyRelease>", self.typed), ("<Down>", lambda e: self.move(1)),
@@ -104,7 +105,7 @@ class Editor(ctk.CTkFrame):
             canvas.pack(side="left", fill="y", before=self.textbox)
         last_line = int(inner.index("end-1c").split(".")[0])
         size = int(self.textbox.cget("font").cget("size"))
-        font = (MONO, max(size - 3, 8))
+        font = (code_family(), max(size - 3, 8))
         width = len(str(last_line)) * (size * 0.62) + 14
         canvas.configure(width=width)
         current = inner.index("insert").split(".")[0]
@@ -123,7 +124,7 @@ class Editor(ctk.CTkFrame):
                     break
                 line = index.split(".")[0]
                 canvas.create_text(width - 6, lift + y + height / 2, anchor="e", text=line, font=font,
-                                   fill=self.colour(TEXT if line == current else MUTED))
+                                   fill=self.colour(ACCENT_TEXT if line == current else MUTED))
             following = inner.index(f"{index} +1 lines linestart")
             if following == index or int(following.split(".")[0]) > last_line:
                 break
@@ -259,7 +260,7 @@ class Editor(ctk.CTkFrame):
         """The text's size. Khmer gets Kantumruy Pro at the same size: a typewriter font
         has no Khmer letters, so the system would pick one of its own. (CTkTextbox
         doesn't allow a font in a tag, so the tag is set on its tkinter Text.)"""
-        self.textbox.configure(font=ctk.CTkFont(family=MONO, size=size))
+        self.textbox.configure(font=ctk.CTkFont(family=code_family(), size=size))
         if add_app_fonts():
             self.inner.tag_configure("khmer", font=(KHMER_FONT, size))
         self.draw_numbers_soon()

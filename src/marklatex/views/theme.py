@@ -21,45 +21,110 @@ def is_dark() -> bool:
     return mode() == "Dark"
 
 
-SIDEBAR = ("gray90", "gray14")
-SELECTED = ("gray78", "gray26")
-TEXT = ("gray10", "gray90")
-MUTED = ("gray40", "gray60")
-ACCENT = "#3b8ed0"
-DIVIDER = ("gray82", "gray18")             # the bar between the editor and the preview
-DIVIDER_HOVER = ("gray65", "gray35")
-QUIET = {"fg_color": "transparent", "text_color": TEXT, "hover_color": SELECTED, "anchor": "w"}
-# A drop-down menu (CTkOptionMenu) that looks like a quiet box, not a bright blue button.
+# MarkLatex's own colour is indigo (its icon too, tools/make_icon.py). The greys around
+# it lean a little towards it, so the window looks like one thing.
+ACCENT = ("#4f46e5", "#5b55e6")            # buttons that do the main thing (white words on it)
+ACCENT_HOVER = ("#4338ca", "#6a65f0")
+ACCENT_TEXT = ("#4f46e5", "#a5abfb")       # the accent as words or lines: links, what is on
+ON_ACCENT = ("#ffffff", "#ffffff")         # words on the accent
+WINDOW = ("#f4f4f8", "#15151b")            # behind everything
+SIDEBAR = ("#eeedf5", "#1a1a21")           # the list of notes, the tabs' row, the status bar
+SURFACE = ("#ffffff", "#1f1f27")           # where you write: the editor and its toolbar
+SELECTED = ("#e2e0fb", "#2f2c52")          # the note, tab or line that is chosen: a pale accent
+HOVER = ("#e7e6ef", "#272731")             # under the mouse
+LINE = ("#e1e0ea", "#2a2a34")              # thin lines between parts
+TEXT = ("#1c1b29", "#e6e6f0")
+MUTED = ("#6b6a80", "#9a99ae")
+DANGER = ("#c62f3c", "#ff7b84")            # Delete
+PILL = ("#ffffff", "#3b3a4c")              # the chosen one of Notes | Search | Samples
+DIVIDER = LINE                             # the bar between the editor and the preview
+DIVIDER_HOVER = ("#b9b6e8", "#4b4790")
+QUIET = {"fg_color": "transparent", "text_color": TEXT, "hover_color": HOVER, "anchor": "w"}
+# A drop-down menu (CTkOptionMenu) that looks like a quiet box, not a bright button.
 # dynamic_resizing=False keeps it the same width whatever is chosen.
 DROPDOWN = {
-    "fg_color": ("gray84", "gray21"), "text_color": TEXT,
-    "button_color": ("gray78", "gray26"), "button_hover_color": ("gray72", "gray31"),
-    "dropdown_fg_color": ("gray96", "gray17"), "dropdown_hover_color": SELECTED,
-    "dropdown_text_color": TEXT, "corner_radius": 6, "dynamic_resizing": False,
+    "fg_color": SURFACE, "text_color": TEXT,
+    "button_color": SURFACE, "button_hover_color": HOVER,
+    "dropdown_fg_color": SURFACE, "dropdown_hover_color": SELECTED,
+    "dropdown_text_color": TEXT, "corner_radius": 8, "dynamic_resizing": False,
 }
+
+# The app's own fonts (assets/fonts, added for this app by views/fonts.py). If they
+# can't be added, "" is the system's font and MONO its typewriter font.
+UI_FONT = "Source Sans 3"                  # menus, buttons, lists: easy to read, and the PDF's font
+BRAND_FONT = "Sora"                        # the app's name
+CODE_FONT = "Source Code Pro"              # the editor, and `code` in the preview
+FONTS = {"ui": "", "brand": "", "code": MONO}
+
+
+def use_app_fonts(added: bool) -> None:
+    """After views/fonts.py added the fonts (or couldn't)."""
+    FONTS.update(ui=UI_FONT, brand=BRAND_FONT, code=CODE_FONT) if added else FONTS.update(
+        ui="", brand="", code=MONO)
+
+
+def ui_font(size: int = 14, weight: str = "normal", slant: str = "roman") -> ctk.CTkFont:
+    return ctk.CTkFont(family=FONTS["ui"], size=size, weight=weight, slant=slant)  # type: ignore[arg-type]
+
+
+def brand_font(size: int = 18) -> ctk.CTkFont:
+    return ctk.CTkFont(family=FONTS["brand"] or FONTS["ui"], size=size, weight="bold")
+
+
+def code_family() -> str:
+    return FONTS["code"]
+
+
+def install_theme() -> None:
+    """CustomTkinter's colours and font for every widget, before the first window is
+    made: its blue theme, in MarkLatex's indigo and greys."""
+    ctk.set_default_color_theme("blue")
+    theme = ctk.ThemeManager.theme
+    for name in ("CTk", "CTkToplevel"):
+        theme[name]["fg_color"] = list(WINDOW)
+    theme["CTkFrame"].update(fg_color=list(SIDEBAR), top_fg_color=list(HOVER), border_color=list(LINE))
+    theme["CTkButton"].update(fg_color=list(ACCENT), hover_color=list(ACCENT_HOVER),
+                              text_color=list(ON_ACCENT), corner_radius=8, border_color=list(LINE))
+    for name in ("CTkCheckBox", "CTkRadioButton"):
+        theme[name].update(fg_color=list(ACCENT), hover_color=list(ACCENT_HOVER))
+    theme["CTkSwitch"]["progress_color"] = list(ACCENT)
+    theme["CTkProgressBar"]["progress_color"] = list(ACCENT)
+    theme["CTkSlider"].update(button_color=list(ACCENT), button_hover_color=list(ACCENT_HOVER))
+    for name in ("CTkEntry", "CTkComboBox"):
+        theme[name].update(fg_color=list(SURFACE), border_color=list(LINE), border_width=1, corner_radius=8)
+    theme["CTkTextbox"].update(fg_color=list(SURFACE), text_color=list(TEXT))
+    theme["CTkLabel"]["text_color"] = list(TEXT)
+    theme["CTkScrollbar"].update(button_color=list(LINE), button_hover_color=list(DIVIDER_HOVER))
+    # Notes | Search | Samples: the chosen one is a white pill on a grey track
+    theme["CTkSegmentedButton"].update(
+        fg_color=list(LINE), selected_color=list(PILL), selected_hover_color=list(PILL),
+        unselected_color=list(LINE), unselected_hover_color=list(HOVER), text_color=list(TEXT),
+        corner_radius=8, border_width=3)
+    if FONTS["ui"]:                        # (CustomTkinter has already picked this system's entry)
+        theme["CTkFont"].update(family=FONTS["ui"], size=14)
 
 # Colours for the Markdown highlighter. tkinter text tags take one colour, not a
 # (light, dark) pair, so there is one table for each mode.
 SYNTAX = {
-    "Dark": {"heading": "#5eb1ff", "bold": "#ffb86c", "italic": "#f1fa8c", "code": "#7ee787",
+    "Dark": {"heading": "#a5abfb", "bold": "#ffb86c", "italic": "#f1fa8c", "code": "#7ee787",
              "codeblock": "#7ee787", "link": "#d2a8ff", "list": "#ff7b72", "quote": "#8b949e",
              "tag": "#39c5cf", "wikilink": "#d2a8ff", "math": "#79c0ff",
              "comment": "#6e7681"},
-    "Light": {"heading": "#0550ae", "bold": "#953800", "italic": "#7d4e00", "code": "#116329",
+    "Light": {"heading": "#4338ca", "bold": "#953800", "italic": "#7d4e00", "code": "#116329",
               "codeblock": "#116329", "link": "#8250df", "list": "#cf222e", "quote": "#57606a",
               "tag": "#1b7c83", "wikilink": "#8250df", "math": "#0a3069",
               "comment": "#8c959f"},
 }
 
 PREVIEW = {
-    "Dark": {"background": "#1d1e1e", "text": "#dce4ee", "muted": "#8b949e",
-             "link": "#58a6ff", "accent": "#ff7b72", "code_background": "#2b2d30",
+    "Dark": {"background": "#1c1c23", "text": "#e3e3ec", "muted": "#9a99ae",
+             "link": "#8f95fa", "accent": "#ff7b72", "code_background": "#2a2a34",
              "tag": "#39c5cf", "tag_background": "#1c3b3e", "wikilink": "#d2a8ff",
-             "stripe": "#252628"},
-    "Light": {"background": "#f9f9fa", "text": "#1f2328", "muted": "#57606a",
-              "link": "#0969da", "accent": "#cf222e", "code_background": "#eaeef2",
+             "stripe": "#23232c"},
+    "Light": {"background": "#fbfbfd", "text": "#1c1b29", "muted": "#5d5c70",
+              "link": "#4f46e5", "accent": "#cf222e", "code_background": "#efeef6",
               "tag": "#1b7c83", "tag_background": "#d8f3f1", "wikilink": "#8250df",
-              "stripe": "#f0f2f4"},
+              "stripe": "#f3f2f8"},
 }
 
 # Fonts offered for the preview. Settings shows only the ones this computer has.
@@ -69,4 +134,4 @@ PREVIEW_FONTS = (
     "Helvetica Neue", "Avenir Next", "Optima", "Segoe UI", "Calibri", "Noto Sans",
     "DejaVu Sans", "Ubuntu", "Verdana", "Arial",                         # without serifs
 )
-SYSTEM_FONT = "System font"     # what Settings shows for "" (the font every other window uses)
+SYSTEM_FONT = "Source Sans 3 (as in the PDF)"   # what Settings shows for "": the app's own font

@@ -27,7 +27,7 @@ You can also open any Markdown file on your computer with Open (Ctrl+O), or by n
     python -m marklatex ~/Desktop/plan.md
 
 It opens in a tab like a note, and saving writes it back where it came from.
-To save a note as a .md file somewhere else, with its pictures, use the MD button.
+To save a note as a .md file somewhere else, with its pictures, use Export ▸ Markdown copy.
 
 ## Cheat sheets and samples
 
@@ -465,7 +465,7 @@ bold words (and headings) in its regular one.
 
 ## Web page and PDF
 
-The HTML and PDF buttons save the note to share or print. Both use the same fonts:
+Export ▸ Web page and Export ▸ PDF document save the note to share or print. Both use the same fonts:
 Sora for headings, Source Sans 3 for the text and Source Code Pro for code. They are
 free fonts that come with the app (src/marklatex/assets/fonts, with their licences),
 and the PDF carries them inside it, so it looks the same on every computer. A letter

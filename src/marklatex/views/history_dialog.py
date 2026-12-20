@@ -1,7 +1,7 @@
 import customtkinter as ctk
 
 from marklatex.views.icon import set_dialog_icon
-from marklatex.views.theme import MONO, QUIET, SELECTED
+from marklatex.views.theme import QUIET, SELECTED, code_family
 
 
 class HistoryDialog(ctk.CTkToplevel):
@@ -29,7 +29,7 @@ class HistoryDialog(ctk.CTkToplevel):
             button.pack(fill="x", padx=6, pady=1)
             self.buttons.append((version, button))
 
-        self.text = ctk.CTkTextbox(self, wrap="word", font=ctk.CTkFont(family=MONO, size=14))
+        self.text = ctk.CTkTextbox(self, wrap="word", font=ctk.CTkFont(family=code_family(), size=14))
         self.text.grid(row=0, column=1, sticky="nsew", padx=(6, 12), pady=12)
         bottom = ctk.CTkFrame(self, fg_color="transparent")
         bottom.grid(row=1, column=0, columnspan=2, sticky="ew", padx=12, pady=(0, 12))

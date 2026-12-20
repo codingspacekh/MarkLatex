@@ -26,7 +26,7 @@ from marklatex.markup.rich_text import FONT, Run, Table
 from marklatex.markup.table_layout import lay_out
 from marklatex.views.fonts import add_app_fonts, tk_family
 from marklatex.views.repaint import quiet_scrollbar
-from marklatex.views.theme import MONO, PREVIEW, is_dark, mode
+from marklatex.views.theme import FONTS, PREVIEW, code_family, is_dark, mode
 
 EMPTY_MESSAGE = "The preview shows up here."
 MAX_PICTURE = (480, 360)
@@ -119,7 +119,8 @@ class Preview(ctk.CTkFrame):
             return note_font                 # (its Khmer letters: khmer_family, insert_words)
         if self.khmer and self.khmer_family():
             return self.khmer_family()
-        return self.family or tkfont.nametofont("TkDefaultFont").actual("family")
+        # "": the app's own font, Source Sans 3, as in the PDF (or the system's, without it)
+        return self.family or FONTS["ui"] or tkfont.nametofont("TkDefaultFont").actual("family")
 
     def font_tag(self, tags, family):
         """A tag with the font the tags give, in another family: Moul at a heading's size
@@ -184,7 +185,7 @@ class Preview(ctk.CTkFrame):
                for level in range(1, 5)},
             **{f"box_nest{level}": dict(lmargin1=28 + 24 * level, lmargin2=50 + 24 * level)
                for level in range(1, 5)},                  # (in a quote, lists start at 28)
-            "codeblock": dict(font=(MONO, -(size - 1)), lmargin1=12, lmargin2=12,
+            "codeblock": dict(font=(code_family(), -(size - 1)), lmargin1=12, lmargin2=12,
                               spacing1=1, spacing3=1),
             "rule": dict(font=font(), justify="center", spacing3=10),
             "caption": dict(font=font(0.85), spacing1=6),
@@ -202,17 +203,17 @@ class Preview(ctk.CTkFrame):
             "sub": dict(font=font(0.7), offset=-round(size * 0.25)),     # H~2~O
             "sup": dict(font=font(0.7), offset=round(size * 0.45)),      # x^2^, a footnote's number
             "mark": dict(),                               # ==marked== (yellow: apply_colors)
-            "kbd": dict(font=(MONO, -(size - 2))),        # <kbd>Ctrl</kbd>
+            "kbd": dict(font=(code_family(), -(size - 2))),        # <kbd>Ctrl</kbd>
             "footnote": dict(), "footnote_rule": dict(spacing1=18),
             "dt": dict(font=font(bold=True), spacing1=4),  # a definition list's word,
             "dd": dict(font=font(), lmargin1=24, lmargin2=24, spacing3=6),   # and its meaning
             "small": dict(font=font(0.85)),              # ::: small (grey: apply_colors)
             "small_bold": dict(font=font(0.85, bold=True)),
             "small_italic": dict(font=font(0.85, italic=True)),
-            "code": dict(font=(MONO, -(size - 1))),
-            "h1_code": dict(font=(MONO, -round(size * 1.5))),     # `code` in a heading
-            "h2_code": dict(font=(MONO, -round(size * 1.2))),
-            "h3_code": dict(font=(MONO, -round(size * 1.05))),
+            "code": dict(font=(code_family(), -(size - 1))),
+            "h1_code": dict(font=(code_family(), -round(size * 1.5))),     # `code` in a heading
+            "h2_code": dict(font=(code_family(), -round(size * 1.2))),
+            "h3_code": dict(font=(code_family(), -round(size * 1.05))),
             "link": dict(underline=True),
             "marker": dict(),
             "tag": dict(),
@@ -221,7 +222,7 @@ class Preview(ctk.CTkFrame):
             "math_block": dict(justify="center", spacing1=8, spacing3=12),
             # A numbered equation: its number goes to a tab stop at the right side (show_runs).
             "equation": dict(font=font(), spacing1=8, spacing3=12, wrap="none"),
-            "math_error": dict(font=(MONO, -(size - 1))),
+            "math_error": dict(font=(code_family(), -(size - 1))),
             "math_left": dict(justify="left", lmargin1=30),    # formulas: left (wins: made later)
             "plot": dict(justify="center", spacing1=8, spacing3=12),
             "plot_left": dict(justify="left"), "plot_right": dict(justify="right"),   # align: left

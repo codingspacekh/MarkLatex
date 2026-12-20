@@ -38,6 +38,9 @@ class Command:
     key: str = ""                    # Ctrl + this key, like "b" (a Tk key name: "comma")
     button: str = ""                 # its toolbar button's label, like "B"
     side: str = "left"               # where its button goes
+    group: str = ""                  # buttons of another group have a thin line between them
+    style: str = "quiet"             # "toggle" (Preview: tinted while on), "primary" (accent)
+    menu: str = ""                   # not a button: an item in this button's menu (Export ▾)
 
     def tooltip(self):
         return f"{self.does}  ({key_name(self.key)})" if self.key else self.does
@@ -86,10 +89,26 @@ class MainWindow(ctk.CTk):
         self.bind("<Escape>", self.escape)
 
     def add_commands(self, commands):
-        """Each Command's toolbar button (with its shortcut in the tooltip) and its key."""
+        """Each Command's toolbar button (with its shortcut in the tooltip) and its key.
+        Commands with the same menu share one button that opens a menu of them."""
         for side in ("left", "right"):
-            self.toolbar.add_buttons([(command.button, command.tooltip(), command.run) for command in commands
-                                      if command.button and command.side == side], side=side)
+            group = None
+            menus_done = set()
+            for command in commands:
+                if not command.button or command.side != side or command.menu in menus_done:
+                    continue
+                if group is not None and command.group != group:
+                    self.toolbar.add_separator(side)
+                group = command.group
+                if command.menu:
+                    menus_done.add(command.menu)
+                    items = [(item.button, key_name(item.key) if item.key else "", item.run)
+                             for item in commands if item.menu == command.menu]
+                    tooltip = f"{command.menu}: " + ", ".join(item[0] for item in items)
+                    self.toolbar.add_menu_button(command.menu, tooltip, items, side=side, style=command.style)
+                else:
+                    self.toolbar.add_button(command.button, command.tooltip(), command.run, side=side,
+                                            style=command.style)
         self.bind_shortcuts([(command.key, command.does, command.run) for command in commands if command.key])
 
     def add_menus(self, commands, check_updates, settings, search, quit_app, open_path):
@@ -127,7 +146,7 @@ class MainWindow(ctk.CTk):
         if not name:
             self.title(APP_NAME)
         else:
-            self.title(f"{'● ' if dirty else ''}{name} - {APP_NAME}")
+            self.title(f"{'● ' if dirty else ''}{name} — {APP_NAME}")
 
     def show_error(self, message):
         dialogs.show_error(self, message)
@@ -198,6 +217,7 @@ class MainWindow(ctk.CTk):
 
     def show_preview(self, visible):
         self.preview_visible = visible
+        self.toolbar.set_on("Preview", visible)
         if visible:
             self.divider.grid()                       # grid() again remembers the old place
             self.preview.grid()

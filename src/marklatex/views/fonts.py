@@ -19,7 +19,10 @@ from tkinter import font as tkfont
 from marklatex.assets import FONT_FILES, FONTS, KHMER
 from marklatex.markup.font_finder import find_font
 
-FILES = list(FONT_FILES[KHMER].values())     # Kantumruy Pro: Tk has no font with Khmer letters
+# Kantumruy Pro (Tk has no font with Khmer letters), and the app's own: Source Sans 3,
+# Sora and Source Code Pro (views/theme.py)
+FILES = list(FONT_FILES[KHMER].values()) + [name for family, files in FONT_FILES.items()
+                                            if family != KHMER for name in files.values()]
 PROCESS_ONLY = 1                     # macOS: kCTFontManagerScopeProcess
 PRIVATE = 0x10                       # Windows: FR_PRIVATE
 

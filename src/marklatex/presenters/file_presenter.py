@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from marklatex.config import short_path
 from marklatex.models.note_store import NoteError, read_text_file
 
 
@@ -40,4 +41,4 @@ class FilePresenter:
             self.workspace.open(name, text, path)
         else:
             self.workspace.activate(name)            # already open: keep what is in the tab
-        self.window.show_status(f"Opened {path}")
+        self.window.show_status(f"Opened {path.name}  ·  {short_path(path.parent)}")

@@ -1,6 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 
+from marklatex.config import short_path
 from marklatex.markup.format import COMMANDS, insert_image, set_setting
 from marklatex.markup.highlighter import find_spans
 from marklatex.markup.stats import count_words, reading_minutes
@@ -77,7 +78,9 @@ class EditorPresenter:
             self.window.show_title("", False)
         else:
             # a file shows its folder too: there may be several README.md files
-            title = f"{document.title}  ({document.path.parent})" if document.path else document.title
+            title = document.title
+            if document.path:
+                title += f"  ({short_path(document.path.parent)})"
             self.window.show_title(title, document.dirty)
 
     # ---------- saving ----------
