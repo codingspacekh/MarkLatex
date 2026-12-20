@@ -137,7 +137,8 @@ The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey
 - One note per chapter. `page-start:` carries the page numbers on from the chapter before.
 - `first-header:` with nothing after it leaves the chapter's first page without a header.
 - A box for each kind of thing: `> [!IMPORTANT] Theorem 1` for a theorem, `> [!NOTE] Definition` for a definition, `> [!EXAMPLE] Example 1` for a worked example, `> [!TIP]` for a tip and `> [!WARNING]` for a common mistake.
-- Numbered equations: `\begin{equation}` ... `\end{equation}` count (1), (2) ... down the chapter.
+- Numbered equations: `\begin{equation}` ... `\end{equation}` count (1), (2) ... down the chapter. Name one with `\label{sum}` and write `\eqref{sum}` for its number, "(2)", wherever it is needed.
+- A table of contents: `[TOC]` on a line of its own lists the headings after it (`#` to `###`). In the PDF each has its page number, as the footer writes it, and takes you there; the PDF's side panel lists them too. On a web page they are links, and in a LaTeX file it is `\tableofcontents`.
 - A picture with a caption: the picture, then a `::: small` under it.
 - `font: Georgia` gives the classic look of a printed book.
 

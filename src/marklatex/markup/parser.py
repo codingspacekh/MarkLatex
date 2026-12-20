@@ -16,6 +16,7 @@ from marklatex.markup.formula_base import sidesets
 from marklatex.markup.front_matter import formulas_left, split_front_matter
 from marklatex.markup.macros import with_macros
 from marklatex.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
+from marklatex.markup.references import CONTENTS_LEVELS, TOC_LINE, has_references, with_references
 
 # "# Title #" may end with closing marks, but only after a space: "# Learn C#" keeps its "#".
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
@@ -28,7 +29,7 @@ PAGE_BREAK = re.compile(r"^[ \t]*\\(?:newpage|pagebreak|clearpage)[ \t]*$")   # 
 MATH_FENCES = [("$$", "$$"), (r"\[", r"\]"), (r"\begin{equation*}", r"\end{equation*}"),
                (r"\begin{equation}", r"\end{equation}")]
 TAG_COMMAND = re.compile(r"\\tag\*?\{([^{}]*)\}")        # \tag{A}: the equation's own number
-LABEL_COMMAND = re.compile(r"\\label\{[^{}]*\}")
+LABEL_COMMAND = re.compile(r"\\label\{([^{}]*)\}")
 NONUMBER_COMMAND = re.compile(r"\\(?:nonumber|notag)\b")
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 # A ``` code block, its fences moved in by up to 3 spaces (is_fence). The highlighter uses it too.
@@ -116,6 +117,7 @@ class Block:
     rows: list[list[str]] = field(default_factory=list)   # for table: the header row first (if any)
     align: list[str] = field(default_factory=list)  # for table: "left", "center", "right" or ""
     number: str = ""            # for math: its equation number, like "1", or "" for none
+    label: str = ""             # for math: the name \label{energy} gives it (references.py)
     blocks: list["Block"] = field(default_factory=list)   # for quote and frame: the blocks inside
     alert: str = ""             # for quote: "note", "tip", "important", "warning", "caution" or ""
     title: str = ""             # for an alert: the words at its top, like "Tip"
@@ -401,6 +403,12 @@ def parse_body(settings: dict[str, str], body: str) -> list[Block]:
     """The blocks of a note whose settings are split off already (note.read_note)."""
     body, notes = footnotes(with_macros(body))
     blocks = parse_blocks(body)
+    if has_references(body) or any(has_references(note) for note in notes):
+        numbers = {block.label: block.number for block in every_block(blocks)
+                   if block.kind == "math" and block.label and block.number}
+        body, notes = with_references(body, numbers), [with_references(note, numbers) for note in notes]
+        blocks = parse_blocks(body)                        # (read again, with the numbers in)
+    contents(blocks)
     if notes:
         blocks.append(Block("footnotes", items=notes))
     if formulas_left(settings):
@@ -454,6 +462,17 @@ def footnotes(body: str) -> tuple[str, list[str]]:
     return body, [texts[name] for name in sorted(numbers, key=numbers.__getitem__)]
 
 
+def contents(blocks: list[Block]) -> None:
+    """The first [TOC] gets the headings after it (# to ###) as rows: [level, words]."""
+    found = every_block(blocks)
+    toc = next((block for block in found if block.kind == "toc"), None)
+    if toc is None:
+        return
+    after = found[found.index(toc) + 1:]
+    toc.rows = [[str(block.level), block.text.strip()] for block in after
+                if block.kind == "heading" and block.level <= CONTENTS_LEVELS]
+
+
 def every_block(blocks: list[Block]) -> list[Block]:
     """The blocks, and the blocks inside them (in quotes and lists), at every depth."""
     found = []
@@ -488,10 +507,15 @@ def parse_blocks(text: str) -> list[Block]:
             i += 1                                         # skip the closing ```
         elif not line.strip():                             # blank lines only separate
             i += 1
+        elif TOC_LINE.match(line):                         # [TOC]: the table of contents
+            blocks.append(Block("toc"))
+            i += 1
         elif found := parse_math(lines, i):
             latex, opening, i = found
+            label = LABEL_COMMAND.search(latex)
             latex, number, equations = equation_number(latex, opening, equations)
-            blocks.append(Block("math", portable(latex), number=number))   # \ce{..}: plain LaTeX
+            blocks.append(Block("math", portable(latex), number=number,   # \ce{..}: plain LaTeX
+                                label=label[1].strip() if label else ""))
         elif match := HEADING.match(line):
             text, style = match[2], ""
             if classes := HEADING_CLASSES.search(text):    # ## Lesson {.band}

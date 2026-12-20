@@ -32,13 +32,13 @@ u_n = u_0 + nr
 \end{equation}
 
 \begin{equation}
-u_0 + u_1 + \dots + u_n = \frac{(n + 1)(u_0 + u_n)}{2}
+u_0 + u_1 + \dots + u_n = \frac{(n + 1)(u_0 + u_n)}{2} \label{arithmetic-sum}
 \end{equation}
 
 > [!EXAMPLE] Example 1
 > A theatre has 20 seats in its first row, and 2 more in each row after it. How many seats are there in the first 15 rows?
 >
-> $u_0 = 20$ and $r = 2$, so the 15th row has $u_{14} = 20 + 14 \times 2 = 48$ seats. By (2):
+> $u_0 = 20$ and $r = 2$, so the 15th row has $u_{14} = 20 + 14 \times 2 = 48$ seats. By \eqref{arithmetic-sum}:
 >
 > $$
 > S = \frac{15 \times (20 + 48)}{2} = 510
@@ -52,7 +52,7 @@ u_0 + u_1 + \dots + u_n = \frac{(n + 1)(u_0 + u_n)}{2}
 \begin{equation}
 u_n = u_0\,q^n
 \qquad
-u_0 + u_1 + \dots + u_n = u_0\,\frac{1 - q^{n+1}}{1 - q}
+u_0 + u_1 + \dots + u_n = u_0\,\frac{1 - q^{n+1}}{1 - q} \label{geometric}
 \end{equation}
 
 ```plot
@@ -75,7 +75,7 @@ Figure 3.1: the first terms of $u_n = 0.8^n$, a geometric sequence that tends to
 > $q^n$ tends to 0 only when $-1 < q < 1$. For $q = 1.01$ the terms grow without end, however slowly.
 
 > [!TIP]
-> To find the limit of a sum of a geometric sequence, find the limit of $q^{n+1}$ first. With $-1 < q < 1$, the sum in (3) tends to $\dfrac{u_0}{1 - q}$.
+> To find the limit of a sum of a geometric sequence, find the limit of $q^{n+1}$ first. With $-1 < q < 1$, the sum in \eqref{geometric} tends to $\dfrac{u_0}{1 - q}$.
 
 ## Exercises
 

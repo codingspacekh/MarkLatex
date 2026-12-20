@@ -35,6 +35,7 @@ from marklatex.markup.khmer import KHMER_PHRASE, has_khmer
 from marklatex.markup.note import Note, note_fonts
 from marklatex.markup.numbering import list_marker, style_parts
 from marklatex.markup.parser import Block, is_web_address, parse_inline, task
+from marklatex.markup.references import CONTENTS_LEVELS
 from marklatex.models.note_store import write_text_file
 
 # Characters that mean something to LaTeX, and how to write them as plain letters.
@@ -43,6 +44,7 @@ SPECIAL = {"\\": r"\textbackslash{}", "{": r"\{", "}": r"\}", "$": r"\$", "&": r
 SPECIAL_LETTER = re.compile(r"[\\{}$&#%_~^]")
 # A list's kind of number, the enumitem way: I. II. III. is \Roman*.
 COUNTERS = {"1": r"\arabic*", "I": r"\Roman*", "i": r"\roman*", "A": r"\Alph*", "a": r"\alph*"}
+TOC_LEVELS = {1: "section", 2: "subsection", 3: "subsubsection"}
 HEADINGS = {1: r"\section*", 2: r"\subsection*", 3: r"\subsubsection*", 4: r"\paragraph*",
             5: r"\subparagraph*", 6: r"\subparagraph*"}
 
@@ -114,6 +116,7 @@ class LatexWriter:
         self.font_lines: list[str] = []                    # ... and its \newfontfamily in the preamble
         self.split_khmer = False                           # Khmer letters in a font of their own
         self.footnotes: list[str] = []                     # the note's footnotes: [^1] is the first
+        self.contents = False                              # past the note's [TOC]: its headings are listed
 
     # ---------- the whole document
     def document(self, note: Note) -> str:
@@ -343,7 +346,14 @@ class LatexWriter:
 
     def block_itself(self, block: Block) -> str:
         if block.kind == "heading":
-            return self.heading(block)
+            # \section* isn't in LaTeX's contents by itself: with a [TOC] it is put there
+            if not (self.contents and block.level <= CONTENTS_LEVELS):
+                return self.heading(block)
+            listed = f"\\addcontentsline{{toc}}{{{TOC_LEVELS[block.level]}}}{{{self.inline(block.text)}}}"
+            return self.heading(block).rstrip("\n") + f"\n{listed}\n\n"
+        if block.kind == "toc":                            # [TOC] (it needs xelatex twice)
+            self.contents = True
+            return "\\tableofcontents\n\n"
         if block.kind == "paragraph":
             return self.inline(block.text) + "\n\n"
         if block.kind in ("list", "numbered"):

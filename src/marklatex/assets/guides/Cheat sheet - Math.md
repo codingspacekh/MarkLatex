@@ -33,11 +33,13 @@ $$
 
 A formula has no space just inside its `$` signs, so "it costs $5 and $10" stays words. `\$` is always a dollar sign.
 
-**Numbered**: `\begin{equation}` ... `\end{equation}` gets (1), (2) ... at the right. `\tag{A}` gives it a name of its own, and `\nonumber` none.
+**Numbered**: `\begin{equation}` ... `\end{equation}` gets (1), (2) ... at the right. `\tag{A}` gives it a name of its own, and `\nonumber` none. `\label{energy}` names it, so the words can point at it: `\eqref{energy}` writes its number in brackets, and `\ref{energy}` without them. The numbers stay right when equations are added above.
 
 \begin{equation}
-E = mc^2
+E = mc^2 \label{energy}
 \end{equation}
+
+By \eqref{energy}, a little mass is a lot of energy. (Equation \ref{energy}.)
 
 ## Basics
 

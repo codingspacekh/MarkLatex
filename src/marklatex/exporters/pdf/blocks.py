@@ -9,6 +9,7 @@ from pathlib import Path
 from fpdf import FPDF
 
 from marklatex.exporters.base import Exporter
+from marklatex.exporters.pdf.contents import keep_pages, start_section
 from marklatex.exporters.pdf.fonts import fonts, safe
 from marklatex.exporters.pdf.page import (
     NotesPDF,
@@ -101,7 +102,7 @@ def sized(source: str, pdf: FPDF) -> float:
 
 
 HERE = ("math", "table", "quote", "frame", "rule", "code", "pagebreak",   # always drawn_here
-        "definitions", "footnotes")
+        "definitions", "footnotes", "toc")
 
 
 def drawn_here(block: Block) -> bool:
@@ -199,6 +200,8 @@ class BlockWriter:
                 self.lines([meaning], indent=self.indent + 8, italic=self.italic)
                 pdf.ln(LINE * 0.2)
             pdf.ln(LINE * 0.3)
+        elif block.kind == "toc":                          # [TOC]: written when the PDF is done
+            keep_pages(pdf, len(block.rows), pdf.numbering if isinstance(pdf, NotesPDF) else str)
         elif block.kind == "footnotes":                    # at the end: a short line, then them
             pdf.ln(LINE * 0.6)
             pdf.set_draw_color(*RULE_COLOR)
@@ -237,6 +240,7 @@ class BlockWriter:
                 next_area(pdf)                             # alone at the bottom of a page: no
             if not at_page_top(pdf):                       # no space above it at a page's top
                 pdf.ln(space)
+            start_section(pdf, block.text, block.level)    # (the outline, and the contents)
             look = heading_look(block.style)               # ## Answer {.center .blue} ...
             if look.band:                                  # ## Lesson {.band}: in a coloured band
                 self.band(block)

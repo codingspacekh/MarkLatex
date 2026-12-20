@@ -1,5 +1,6 @@
 """The pages: NotesPDF (columns, room beside a drawing, the compact layout) and
 the rules for where a page or column ends."""
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
@@ -33,6 +34,7 @@ class NotesPDF(FPDF):
         super().__init__(format=(A4[0] / scale, A4[1] / scale))
         self.columns, self.column, self.scale = columns, 0, scale
         self.page_left, self.page_right = self.l_margin, self.r_margin
+        self.numbering: Callable[[int], str] = str   # how page 1, 2 ... is written (page-start: ...)
         self.ends: dict[tuple[int, int], float] = {}   # (page, column) -> how far down it went
         self.typefaces = BUILT_IN               # (FPDF has a .fonts of its own)
         self.notes_folder: str | Path | None = None  # where a note's own fonts may be

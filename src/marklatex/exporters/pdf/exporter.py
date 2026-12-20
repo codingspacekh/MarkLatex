@@ -16,6 +16,7 @@ from marklatex.exporters.pdf.style import SIZE, TEXT_COLOR
 from marklatex.markup.front_matter import (
     has_header,
     margin_values,
+    page_number,
 )
 from marklatex.markup.note import Note
 
@@ -31,6 +32,7 @@ class PdfExporter(Exporter):
         (TableWriter)."""
         settings, title = note.settings, note.title
         pdf = NotesPDF(*layout(settings))
+        pdf.numbering = lambda page: page_number(settings, page)   # (the contents' page numbers)
         pdf.notes_folder = notes_folder                    # (its fonts folder: note_font)
         pdf.typefaces = load_fonts(pdf, note.khmer, settings)   # (a Khmer header or page numbers too)
         pdf.set_title(title)

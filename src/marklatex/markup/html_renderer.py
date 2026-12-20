@@ -4,15 +4,19 @@ Try it from the project folder:   python -m marklatex.markup.html_renderer
 """
 import base64
 import dataclasses
+from contextvars import ContextVar
 from html import escape
 from urllib.parse import quote
 
 from marklatex.markup import plot
 from marklatex.markup.numbering import CSS_KINDS, style_parts
-from marklatex.markup.parser import Block, parse, parse_inline, task
+from marklatex.markup.parser import Block, every_block, parse, parse_inline, task
+from marklatex.markup.references import CONTENTS, heading_id
 
 INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup": "sup"}
 
+
+ANCHORS: ContextVar[bool] = ContextVar("anchors", default=False)   # headings get ids (blocks_html)
 
 def inline_html(text: str) -> str:
     parts = []
@@ -111,7 +115,14 @@ def block_html(block: Block) -> str:
         return f'<div class="small">{block_html(dataclasses.replace(block, small=False))}</div>'
     if block.kind == "heading":                           # ## Lesson {.band}: class="band"
         classes = f' class="{escape(block.style)}"' if block.style else ""
-        return f"<h{block.level}{classes}>{inline_html(block.text)}</h{block.level}>"
+        anchor = f' id="{escape(heading_id(block.text))}"' if ANCHORS.get() else ""   # for a [TOC]
+        return f"<h{block.level}{anchor}{classes}>{inline_html(block.text)}</h{block.level}>"
+    if block.kind == "toc":                               # [TOC]: links to the headings after it
+        top = min((int(level) for level, _ in block.rows), default=1)
+        items = "\n".join(f'<li class="toc-{int(level) - top}"><a href="#{escape(heading_id(words))}">'
+                          f"{inline_html(words)}</a></li>" for level, words in block.rows)
+        return f'<nav class="toc">\n<p class="toc-title">{CONTENTS}</p>\n<ul>\n{items}\n</ul>\n</nav>'
+
     if block.kind == "rule":
         return "<hr />"
     if block.kind == "pagebreak":                         # printing starts a new page here
@@ -200,7 +211,12 @@ def to_html(text: str) -> str:
 
 
 def blocks_html(blocks: list[Block]) -> str:
-    return "\n".join(block_html(block) for block in blocks)
+    """With a [TOC], the headings get ids, for its links to go to."""
+    anchors = ANCHORS.set(any(block.kind == "toc" for block in every_block(blocks)))
+    try:
+        return "\n".join(block_html(block) for block in blocks)
+    finally:
+        ANCHORS.reset(anchors)
 
 
 if __name__ == "__main__":

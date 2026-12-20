@@ -17,6 +17,7 @@ from marklatex.markup import plot
 from marklatex.markup.alerts import heading_look
 from marklatex.markup.numbering import list_marker
 from marklatex.markup.parser import Block, fill_length, parse, parse_inline, task
+from marklatex.markup.references import CONTENTS
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
 FONT = "font:"                  # a tag like "font:Moul": these words in the font Moul
@@ -250,6 +251,13 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                 runs.append(Run(f"{number}.  ", ("li", "small", "marker")))
                 runs += [small(run) for run in inline_runs(words, "li")]
                 runs.append(Run("\n", ("li", "small")))
+        elif block.kind == "toc":                        # [TOC]: the headings after it
+            runs.append(Run(f"{CONTENTS}\n", ("h3",)))
+            top = min((int(level) for level, _ in block.rows), default=1)
+            for level, words in block.rows:
+                runs.append(Run("      " * (int(level) - top), ("li",)))
+                runs += inline_runs(words, "li")
+                runs.append(Run("\n", ("li",)))
         elif block.kind == "quote":
             runs += quote_runs(block)
         elif block.kind == "frame":                      # ::: frame: like a box with no title,
