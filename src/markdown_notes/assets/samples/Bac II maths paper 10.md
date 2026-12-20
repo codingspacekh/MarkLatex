@@ -307,15 +307,11 @@ VI. ១. ដៅចំណុច $A, B$ និង $C$
 
     ```plot
     width: 6
-    axes 3d: x, y, z, 5
+    axes 3d: x, y, z, 6, numbers
     A = (2, 0, 1)
     B = (3, 1, 5)
     C = (1, 4, 4)
-    path: (2, 0, 0) (2, 0, 1), dashed, grey
-    path: (3, 0, 0) (3, 1, 0) (0, 1, 0), dashed, grey
-    path: (3, 1, 0) (3, 1, 5) (0, 1, 5) (0, 0, 5), dashed, grey
-    path: (1, 0, 0) (1, 4, 0) (0, 4, 0), dashed, grey
-    path: (1, 4, 0) (1, 4, 4) (0, 4, 4) (0, 0, 4), dashed, grey
+    projections: A B C
     points: A B C
     label: A left, B left, C above right
     ```

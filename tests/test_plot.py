@@ -567,3 +567,41 @@ class PlaceTest(unittest.TestCase):
     def test_the_web_page_floats_it(self):
         html = to_html("```plot\nplace: right\nline: (0, 0) (1, 1)\n```")
         self.assertIn('class="plot plot-right"', html)
+
+
+class ProjectionsTest(unittest.TestCase):
+    """projections: A: the dashed lines from a point to the axes, flat or in space."""
+
+    def test_a_flat_point_goes_down_and_across(self):
+        panels, problems = plot.read("P = (3, 2)\nprojections: P")
+        self.assertEqual(problems, [])
+        item = panels[0].items[0]
+        self.assertEqual(item.points, [(3.0, 0.0), (3.0, 2.0), (3.0, 2.0), (0.0, 2.0)])
+        self.assertIn("dashed", item.flags)
+        self.assertEqual(item.color, "grey")
+
+    def test_a_point_in_space_goes_to_the_floor_and_the_axes(self):
+        panels, problems = plot.read("B = (3, 1, 5)\nprojections: B, dotted, red")
+        self.assertEqual(problems, [])
+        item = panels[0].items[0]
+        flat = parts.flat
+        self.assertEqual(item.points, [flat(3, 0, 0), flat(3, 1, 0), flat(3, 1, 0), flat(0, 1, 0),
+                                       flat(3, 1, 0), flat(3, 1, 5), flat(3, 1, 5), flat(0, 1, 5),
+                                       flat(0, 1, 5), flat(0, 0, 5)])
+        self.assertEqual((item.color, "dotted" in item.flags, "dashed" in item.flags), ("red", True, False))
+
+    def test_lines_along_an_axis_are_left_out(self):
+        item = plot.read_line("projections: (2, 0, 1)")
+        flat = parts.flat
+        self.assertEqual(item.points, [flat(2, 0, 0), flat(2, 0, 1), flat(2, 0, 1), flat(0, 0, 1)])
+
+    def test_an_unknown_point_is_a_problem(self):
+        _, problems = plot.read("projections: Q")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("'Q'", problems[0])
+
+    def test_numbered_axes_in_space_draw(self):
+        drawn = plot.draw("axes 3d: x, y, z, 6, numbers\nA = (2, 0, 1)\nprojections: A\npoint: A")
+        self.assertIsNotNone(drawn)
+        self.assertEqual(drawn.problems, [])
+        self.assertIn("numbers", plot.read_line("axes 3d: x, y, z, numbers").flags)

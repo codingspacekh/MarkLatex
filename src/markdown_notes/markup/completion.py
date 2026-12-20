@@ -123,7 +123,8 @@ PLOT_LINES = {
     "ticks": "ticks: ‸A B, A C", "grid": "grid: (‸0, 0) (4, 4)", "squares": "squares: (‸-5, -5) (5, 5)",
     "caption": 'caption: "‸"', "legend": "legend: ‸top right", "place": "place: right‸",
     "width": "width: ‸8", "height": "height: ‸5", "font": "font: ‸11", "align": "align: left‸",
-    "axes 3d": "axes 3d: x, y, z‸", "panel": 'panel: "‸"', "marks": "marks: (‸0, 0) (1, 0)",
+    "axes 3d": "axes 3d: x, y, z‸", "projections": "projections: ‸A",
+    "panel": 'panel: "‸"', "marks": "marks: (‸0, 0) (1, 0)",
     "wire": "wire: (‸0, 0) (1, 0)", "resistor": "resistor: (‸0, 0) (1, 0)", "cell": "cell: (‸0, 0) (1, 0)",
     "arrows": "arrows: (‸0, 0) (4, 0), 5, down", "ring": "ring: (‸0, 0), 6",
 }

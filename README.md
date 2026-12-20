@@ -115,7 +115,8 @@ in brackets (x, y), then words that say how it looks:
 | `width: 8` `height: 5` | the drawing's size, in cm |
 | `font: 11` | the size of the drawing's words and numbers, in points (9 if it doesn't say) |
 | `align: left` | a drawing on its own line at the left (or `right`), not in the middle; in a list item it starts under the item's words |
-| `axes 3d: x, y, z` | axes in space, like a textbook's: y across, z up, x coming toward us (slanting down to the left). Points then have three numbers, `(2, 0, 1)`, and every shape works with them. `z "h"` names an axis, a number says how long they are |
+| `axes 3d: x, y, z` | axes in space, like a textbook's: y across, z up, x coming toward us (slanting down to the left). Points then have three numbers, `(2, 0, 1)`, and every shape works with them. `z "h"` names an axis, a number says how long they are, and `numbers` puts a number at each step along them |
+| `projections: A B` | dashed lines that show where each point is: down to the x axis and across to the y axis; for a point in space, down to the floor, from there to the x and y axes, and across to the z axis |
 
 The words after the points: a colour (`orange`, `blue`, `green`, `red`, `grey`,
 `pale blue` ...), `dashed`, `dotted`, `thick`, `bold`, `italic`, `hatched` (thin

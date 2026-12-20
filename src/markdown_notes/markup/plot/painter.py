@@ -18,7 +18,7 @@ from markdown_notes.markup.plot.measure import (
     toward,
     y_scale,
 )
-from markdown_notes.markup.plot.parts import COLORS, MARKERS, Item, Panel
+from markdown_notes.markup.plot.parts import COLORS, MARKERS, Item, Panel, flat
 
 
 class Colours:
@@ -166,6 +166,41 @@ class Painter:
             self.arrow((0, 0), end, style)
             self.label(names[axis], end, side, self.colours.ink, style="italic")
         self.label("O", (0, 0), "below right", self.colours.ink)
+        if "numbers" in item.flags:
+            self.axis_3d_numbers(item)
+
+    def axis_3d_numbers(self, item: Item) -> None:
+        """axes 3d: ..., numbers: a mark and a number at each step along x, y and z, up
+        to a little before each arrow. x's marks go across, y's up, z's across."""
+        ends = axes_3d_ends(item, self.panel.items)
+        lengths = [math.hypot(*end) / math.hypot(*flat(*unit)) for end, unit in
+                   zip(ends, ((1, 0, 0), (0, 1, 0), (0, 0, 1)), strict=True)]
+        lengths[0] = lengths[1]                # x is drawn longer than it is (it looks short):
+                                               # its numbers go as far as y's, not crowded to its end
+        step = 1.0 if max(lengths) <= 12 else nice_step(max(lengths))
+        small = {"fontsize": self.text_size * 0.8, "color": self.colours.ink, "textcoords": "offset points"}
+        mark = {"color": self.colours.ink, "lw": 0.8, "zorder": self.z("mark")}
+        size = 0.012 * self.span
+        for axis, length in enumerate(lengths):
+            for k in range(1, math.floor((length - 0.35 * step) / step + 1e-9) + 1):
+                place = [0.0, 0.0, 0.0]
+                place[axis] = k * step
+                x, y = flat(*place)
+                if axis == 1:                              # y goes across: an upright mark, the number below
+                    self.axes.plot([x, x], [y - size, y + size], **mark)
+                    self.axes.annotate(number_text(k * step), (x, y), xytext=(0, -3), ha="center",
+                                       va="top", **small)
+                else:                                      # x slants, z goes up: a mark across,
+                                                           # the number to its left
+                    self.axes.plot([x - size, x + size], [y, y], **mark)
+                    self.axes.annotate(number_text(k * step), (x, y), xytext=(-4, 0), ha="right",
+                                       va="center", **small)
+
+    def draw_projections(self, item: Item) -> None:
+        """projections: A B: thin dashed lines from each point to the axes (pairs of ends)."""
+        style = self.line_style(item) | {"linewidth": 1.8 if "thick" in item.flags else 0.9}
+        for a, b in zip(item.points[::2], item.points[1::2], strict=True):
+            self.axes.plot([a[0], b[0]], [a[1], b[1]], zorder=self.z("shape"), **style)
 
     def axis_numbers(self, item: Item) -> None:
         """A number at each step along both axes, with a little mark, and 0 once."""
