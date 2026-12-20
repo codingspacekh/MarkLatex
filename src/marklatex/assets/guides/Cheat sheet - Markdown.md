@@ -10,7 +10,7 @@ font-size: 9.5
 
 Markdown is plain text with a few marks for formatting. Type on the left. Click **Preview** (or press Ctrl+P) to see the result on the right, as you type. Your notes are ordinary *.md* files, so any editor can open them.
 
-More: [[Cheat sheet - Math]] for formulas, [[Cheat sheet - Drawings]] for graphs and figures, [[Cheat sheet - Geometry]] and [[Cheat sheet - Physics diagrams]] for figures, [[Cheat sheet - Worksheets and books]] for pages, headers and exams, [[Cheat sheet - Document styles]] for ready-made looks.
+More: [[Cheat sheet - Math]] for formulas, [[Cheat sheet - LaTeX in Markdown]], [[Cheat sheet - Chemistry]], [[Cheat sheet - Drawings]] for graphs and figures, [[Cheat sheet - Graphs of functions]], [[Cheat sheet - Diagrams]], [[Cheat sheet - Geometry]] and [[Cheat sheet - Physics diagrams]] for figures, [[Cheat sheet - Worksheets and books]] for pages, headers and exams, [[Cheat sheet - Document styles]] for ready-made looks.
 
 ## Words
 

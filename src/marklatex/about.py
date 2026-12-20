@@ -23,7 +23,6 @@ LICENCE_MORE = ("You may use, share and change it. Copies, changed or not, are f
                 "under the same licence, with their source code.")
 WEBSITE = "https://codingspacekh.dev"
 SITE = "codingspacekh.dev"
-SOURCE = "https://github.com/codingspacekh/MarkLatex"
 
 LICENCES_FILE = ASSETS / "THIRD_PARTY_LICENSES.txt"
 GPL_FILE = ASSETS / "LICENSE.txt"                       # a copy of LICENSE, made by the build

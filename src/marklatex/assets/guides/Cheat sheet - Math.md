@@ -10,7 +10,7 @@ font-size: 9.5
 
 Formulas are written in LaTeX, the language of maths papers. The preview and the PDF draw them as you type. Start typing a command, like `\fr`, and a list of suggestions opens: Tab puts the chosen one in.
 
-More: [[Cheat sheet - Markdown]], [[Cheat sheet - Drawings]], [[Cheat sheet - Worksheets and books]].
+More: [[Cheat sheet - LaTeX in Markdown]] for how notes and LaTeX fit together, [[Cheat sheet - Chemistry]], [[Cheat sheet - Markdown]], [[Cheat sheet - Drawings]], [[Cheat sheet - Worksheets and books]].
 
 ## Where formulas go
 

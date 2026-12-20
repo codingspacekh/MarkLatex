@@ -32,7 +32,8 @@ To save a note as a .md file somewhere else, with its pictures, use Export ▸ M
 ## Cheat sheets and samples
 
 The **?** button adds the cheat sheets to your notes: short notes that show how to write
-text, formulas, drawings and documents, with example papers to copy.
+text, formulas, LaTeX in Markdown, chemistry, graphs of functions, diagrams (flowcharts,
+trees, Venn diagrams, charts), drawings and documents, with example papers to copy.
 
 The **Samples** tab in the sidebar lists whole documents made with the app: cheat sheets
 for Cambridge 9702 Physics and 9709 Mathematics and the IMO, a geometry lesson (in one

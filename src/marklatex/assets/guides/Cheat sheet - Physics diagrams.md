@@ -8,7 +8,7 @@ font-size: 9.5
 
 # Physics diagrams cheat sheet
 
-Each diagram is a ```plot block (see [[Cheat sheet - Drawings]]): copy one, then change its numbers and words. Physics diagrams are mostly **arrows** for forces and velocities, **paths** and **curves** for motion, and a few symbols.
+Each diagram is a **plot** block (see [[Cheat sheet - Drawings]]): copy one, then change its numbers and words. Physics diagrams are mostly **arrows** for forces and velocities, **paths** and **curves** for motion, and a few symbols.
 
 More: [[Cheat sheet - Geometry]], [[Example - Physics paper]], [[Example - Khmer physics paper]].
 

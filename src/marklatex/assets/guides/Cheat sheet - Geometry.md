@@ -8,7 +8,7 @@ font-size: 9.5
 
 # Geometry cheat sheet
 
-A geometry figure is a ```plot block, like every drawing (see [[Cheat sheet - Drawings]]). The trick: **name the points first**, then draw with their names. A point can be worked out from points named before it, so the figure is exact: a foot of a perpendicular really is at a right angle.
+A geometry figure is a **plot** block, like every drawing (see [[Cheat sheet - Drawings]]). The trick: **name the points first**, then draw with their names. A point can be worked out from points named before it, so the figure is exact: a foot of a perpendicular really is at a right angle.
 
 More: [[Cheat sheet - Physics diagrams]], [[Example - Khmer maths paper]].
 

@@ -56,7 +56,6 @@ class AboutDialog:
         ctk.CTkLabel(frame, text=about.LICENCE_MORE, wraplength=370, justify="center",
                      text_color=MUTED, font=ui_font(12)).pack(pady=(2, 10))
         link(frame, about.SITE, about.WEBSITE).pack()
-        link(frame, "Source code on GitHub", about.SOURCE).pack()
         buttons = ctk.CTkFrame(frame, fg_color="transparent")
         buttons.pack(pady=(18, 0))
         ctk.CTkButton(buttons, text="Licence", width=100, **SECOND,
