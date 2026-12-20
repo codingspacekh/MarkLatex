@@ -1,6 +1,7 @@
 """The pages: NotesPDF (columns, room beside a drawing, the compact layout) and
 the rules for where a page or column ends."""
 from pathlib import Path
+from typing import cast
 
 from fpdf import FPDF
 
@@ -118,14 +119,21 @@ class NotesPDF(FPDF):
             page = self.pages[number]
             width, height = page.dimensions()
             page.set_dimensions(width * self.scale, height * self.scale)
-            page.contents[0:0] = b"q %.5f 0 0 %.5f 0 0 cm\n" % (self.scale, self.scale)
-            page.contents += b"\nQ\n"
-            for link in page.annots:                       # links move and shrink too
+            commands = contents(self, number)
+            commands[0:0] = b"q %.5f 0 0 %.5f 0 0 cm\n" % (self.scale, self.scale)
+            commands += b"\nQ\n"
+            for link in page.annots or ():                       # links move and shrink too
                 corners = [float(n) * self.scale for n in str(link.rect).strip("[]").split()]
                 link.rect = "[" + " ".join(f"{n:.2f}" for n in corners) + "]"
 
 
 A4 = (210.0, 297.0)                             # mm
+
+
+def contents(pdf: FPDF, page: int) -> bytearray:
+    """The drawing commands of a page, so far. fpdf keeps them in a bytearray while the
+    page is being made (its types also allow the finished stream, which comes later)."""
+    return cast(bytearray, pdf.pages[page].contents)
 
 
 def next_area(pdf: FPDF) -> None:
@@ -147,7 +155,7 @@ def behind(pdf: FPDF, page: int, at: int, draw) -> None:  # type: ignore[no-unty
     fpdf leaves out a colour that is already the current one. Moved to another
     place, the commands can't count on that, so draw() starts with no colour known:
     each colour it uses is written out (or a box would be black at a page's top)."""
-    here = pdf.pages[pdf.page].contents
+    here = contents(pdf, pdf.page)
     start = len(here)
     saved = pdf.fill_color, pdf.draw_color, pdf.line_width
     pdf.fill_color = pdf.draw_color = None
@@ -156,7 +164,7 @@ def behind(pdf: FPDF, page: int, at: int, draw) -> None:  # type: ignore[no-unty
     commands = bytes(here[start:])
     del here[start:]
     pdf.fill_color, pdf.draw_color, pdf.line_width = saved   # as if nothing was drawn
-    pdf.pages[page].contents[at:at] = b"q\n" + commands + b"Q\n"
+    contents(pdf, page)[at:at] = b"q\n" + commands + b"Q\n"
 
 
 def at_page_top(pdf: FPDF) -> bool:

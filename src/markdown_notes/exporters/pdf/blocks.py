@@ -10,7 +10,14 @@ from fpdf import FPDF
 
 from markdown_notes.exporters.base import Exporter
 from markdown_notes.exporters.pdf.fonts import fonts, safe
-from markdown_notes.exporters.pdf.page import NotesPDF, at_page_top, behind, next_area, page_breaks
+from markdown_notes.exporters.pdf.page import (
+    NotesPDF,
+    at_page_top,
+    behind,
+    contents,
+    next_area,
+    page_breaks,
+)
 from markdown_notes.exporters.pdf.style import (
     ACCENT,
     BULLET,
@@ -264,7 +271,7 @@ class BlockWriter:
         look = heading_look(block.style)
         back, words = (rgb(c) for c in look.colors())
         page, top = pdf.page, pdf.get_y()
-        at = len(pdf.pages[page].contents)
+        at = len(contents(pdf, page))
         pdf.ln(1.2)
         self.lines([block.text], indent=self.indent + 2.5, family=fonts(pdf).heading, color=words,
                    center=look.center, underline=look.underline)
@@ -434,7 +441,7 @@ class BlockWriter:
         pdf = self.pdf
         assert isinstance(pdf, NotesPDF)
         first, top = (pdf.page, pdf.column), pdf.get_y()
-        start = len(pdf.pages[pdf.page].contents)         # where the box goes in, behind the words
+        start = len(contents(pdf, pdf.page))         # where the box goes in, behind the words
         indent, width = self.indent, pdf.epw - self.indent
         content()
         last, bottom = (pdf.page, pdf.column), pdf.get_y()

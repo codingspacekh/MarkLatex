@@ -2,9 +2,11 @@
 (a formula, a badge, a word in another font)."""
 import io
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from fpdf import FPDF
+from fpdf.fonts import TTFFont
 
 from markdown_notes.exporters.pdf.fonts import fonts, note_font, safe
 from markdown_notes.exporters.pdf.style import CODE_BACKGROUND, DPI, LINK_BLUE, MM, TEXT_COLOR, rgb
@@ -67,7 +69,7 @@ class Words:
         self.family = family or self.fonts.text           # the words' font (a heading's: Sora)
         # the Khmer letters' font, if they have their own (font: Georgia in a Khmer note)
         self.khmer = self.fonts.khmer_heading if self.family == self.fonts.heading else self.fonts.khmer
-        self.letters: dict[tuple[str, str], dict[int, int]] = {}   # (family, style) -> its letters
+        self.letters: dict[tuple[str, str], Collection[int]] = {}   # (family, style) -> its letters
 
     def pieces(self, text: str, style: str = "", color: tuple[int, int, int] = TEXT_COLOR) -> list[Piece]:
         """The text cut into words and formulas. style is for all of it: "B" in a table's
@@ -150,11 +152,12 @@ class Words:
                 parts.append((letter, wanted, family))
         return parts
 
-    def letters_of(self, style: str, family: str) -> dict[int, int]:
+    def letters_of(self, style: str, family: str) -> Collection[int]:
         """The letters a font has (its "cmap")."""
         if (family, style) not in self.letters:
             self.font(style, family)
-            self.letters[family, style] = self.pdf.current_font.cmap if self.fonts.unicode else {}
+            font = self.pdf.current_font
+            self.letters[family, style] = set(font.cmap) if isinstance(font, TTFFont) else set()
         return self.letters[family, style]
 
     def font(self, style: str, family: str = "") -> None:
