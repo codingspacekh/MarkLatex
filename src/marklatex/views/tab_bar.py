@@ -15,6 +15,14 @@ WHEEL = ("<MouseWheel>", "<Shift-MouseWheel>", "<Button-4>", "<Button-5>")
 TRACKPAD = "<TouchpadScroll>"   # Tk 9: two fingers on a trackpad (not a wheel any more)
 
 
+def trackpad_deltas(delta):
+    """(across, down) from a <TouchpadScroll> event's delta: across in the top 16 bits,
+    down in the bottom 16, each signed (as Tk 9's own ::tk::PreciseScrollDeltas does it,
+    here so as not to need it)."""
+    low = delta & 0xFFFF
+    return delta >> 16, low - 0x10000 if low & 0x8000 else low
+
+
 class TabBar(ctk.CTkFrame):
     """A row of tabs, one per open note: its name on the left, and at its right edge a
     close button that turns into a dot (●) when the note has changes that are not saved.
@@ -62,10 +70,9 @@ class TabBar(ctk.CTkFrame):
             pass
 
     def on_trackpad(self, event):
-        """Tk 9 packs both ways a trackpad moves into one number; its own helper unpacks
-        them. Sideways or up and down, both move the tabs sideways."""
-        across, down = (int(part) for part in self.tk.splitlist(
-            self.tk.call("::tk::PreciseScrollDeltas", event.delta)))
+        """Tk 9 packs both ways a trackpad moves into one number. Sideways or up and down,
+        both move the tabs sideways."""
+        across, down = trackpad_deltas(event.delta)
         self.scroll_by(-(across or down))
         return "break"
 
@@ -75,7 +82,7 @@ class TabBar(ctk.CTkFrame):
         elif sys.platform == "darwin":                         # a Mac: small steps, the trackpad's own
             self.scroll_by(-event.delta * 4)
         else:                                                  # Windows: 120 a notch
-            self.scroll_by(-event.delta // 120 * STEP * 2)
+            self.scroll_by(-event.delta / 120 * STEP * 2)
         return "break"
 
     def overflow(self):

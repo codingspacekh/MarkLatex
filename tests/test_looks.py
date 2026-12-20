@@ -73,6 +73,17 @@ class DropdownTest(unittest.TestCase):
         self.assertTrue(scrolls())
 
 
+def showing(window):
+    """Wait (2 s at most) until the window is on the screen: on Windows CustomTkinter
+    hides a new window for a moment, to colour its title bar."""
+    import time
+    give_up = time.monotonic() + 2
+    window.update()
+    while not window.winfo_ismapped() and time.monotonic() < give_up:
+        time.sleep(0.02)
+        window.update()
+
+
 def everything(widget):
     for child in widget.winfo_children():
         yield child
@@ -118,7 +129,7 @@ class NameBoxTest(unittest.TestCase):
         from marklatex.views.dialogs import TextDialog
         app = ctk.CTkToplevel(ROOT)
         tkinter.Wm.wm_geometry(app, "900x600+40+60")      # not in the middle of the screen
-        app.update()
+        showing(app)
         try:
             for title, name in (("New note", "Untitled"), ("Rename note", "Welcome")):
                 with self.subTest(title):
@@ -143,7 +154,7 @@ class QuestionTest(unittest.TestCase):
         import tkinter
         self.app = ctk.CTkToplevel(ROOT)
         tkinter.Wm.wm_geometry(self.app, "900x600+40+60")
-        self.app.update()
+        showing(self.app)
 
     def tearDown(self):
         self.app.destroy()
@@ -154,6 +165,23 @@ class QuestionTest(unittest.TestCase):
                                self.app.winfo_x() + self.app.winfo_width() / 2, delta=2)
         self.assertAlmostEqual(box.winfo_y() + box.winfo_height() / 2,
                                self.app.winfo_y() + self.app.winfo_height() / 2, delta=2)
+
+    def test_over_a_window_not_showing_yet(self):
+        """Tk doesn't know its size yet: the box goes in the middle of the screen."""
+        import tkinter
+
+        from marklatex.views.dialogs import center_on_screen, small_window
+        hidden = ctk.CTkToplevel(ROOT)
+        hidden.withdraw()
+        tkinter.Wm.wm_geometry(hidden, "900x600+40+60")
+        box = small_window(hidden, "Box")
+        try:
+            x, y = center_on_screen(box, over=hidden, size=(300, 200))
+            middle = ((box.winfo_screenwidth() - 300) // 2, (box.winfo_screenheight() - 200) // 2)
+            self.assertEqual((x, y), middle)
+        finally:
+            box.destroy()
+            hidden.destroy()
 
     def test_delete_asks_with_a_red_delete_button(self):
         from marklatex.views.dialogs import DANGER_FILL, ChoiceDialog
@@ -270,7 +298,12 @@ class ManyTabsTest(unittest.TestCase):
         self.bar.on_trackpad(type("Event", (), {"delta": -across << 16})())   # (and 0 down)
         self.assertEqual(self.bar.canvas.canvasx(0), moved + across)   # fingers left: later tabs
 
-    def test_with_room_again_the_arrows_go(self):
+    def test_the_trackpad_numbers_come_apart_as_tk_9_does_it(self):
+        from marklatex.views.tab_bar import trackpad_deltas
+        for across, down in ((30, 0), (-30, 0), (0, -12), (5, 7), (-4, -9)):
+            self.assertEqual(trackpad_deltas((across << 16) | (down & 0xFFFF)), (across, down))
+
+    def test_with_room_again_the_scrollbar_goes(self):
         self.bar.scroll_by(200)
         for name in self.names[2:]:
             self.bar.remove_tab(name)

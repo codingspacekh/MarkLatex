@@ -8,6 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from marklatex.config import short_path
 from marklatex.exporters import EXPORTERS
 from marklatex.markup.parser import parse, spans_of
 from marklatex.models.history import VersionHistory
@@ -58,7 +59,7 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(document.text, "# Plan\n\n![map](pics/map.png)\n")
         self.assertEqual(document.title, "plan.md")
         self.assertEqual(self.tabs.labels[document.name], "plan.md")      # not the whole path
-        self.assertIn(str(self.outside), self.window.title)                # the window says where
+        self.assertIn(short_path(self.outside), self.window.title)         # the window says where
 
     def test_cancel_opens_nothing(self):
         self.files.open_file()                                  # file_to_open is None

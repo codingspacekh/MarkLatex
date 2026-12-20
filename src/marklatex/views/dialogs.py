@@ -31,6 +31,8 @@ def center_on_screen(window, over=None, size=None):
     window.update_idletasks()
     width, height = size or (window.winfo_reqwidth(), window.winfo_reqheight())
     screen_width, screen_height = window.winfo_screenwidth(), window.winfo_screenheight()
+    if over is not None and not over.winfo_ismapped():
+        over = None          # not on the screen (yet): Tk doesn't know its size, so the screen's middle
     if over is None:
         x, y = (screen_width - width) // 2, (screen_height - height) // 2
     else:
