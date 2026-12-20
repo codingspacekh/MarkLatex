@@ -238,6 +238,27 @@ In a sign row, `||` (two bars) means no value there, and `frame` on a line of it
 | `a\,b` `a\;b` `a\quad b` | $a\,b$ $a\;b$ $a\quad b$ |
 | `x = 2 \text{ ឬ } x = 3` | $x = 2 \text{ ឬ } x = 3$ |
 
+## Braces, crossing out, and your own commands
+
+| You write | You get |
+|:----------|:--------|
+| `\overbrace{1+2+\cdots+n}^{n\ \text{terms}}` | $\overbrace{1+2+\cdots+n}^{n\ \text{terms}}$ |
+| `\underbrace{x \cdots x}_{n}` | $\underbrace{x \cdots x}_{n}$ |
+| `\frac{\cancel{(x-1)}(x+1)}{\cancel{(x-1)}}` | $\frac{\cancel{(x-1)}(x+1)}{\cancel{(x-1)}}$ |
+| `a \stackrel{?}{=} b` | $a \stackrel{?}{=} b$ |
+| `\sideset{}{'}\sum_{n} a_n` | $\sideset{}{'}\sum_{n} a_n$ |
+
+Write a command once, in any formula, and use it in every formula of the note:
+
+```
+$\newcommand{\R}{\mathbb{R}}$
+$\newcommand{\abs}[1]{\left|#1\right|}$
+$\DeclareMathOperator{\tr}{tr}$
+```
+
+$\newcommand{\R}{\mathbb{R}}\newcommand{\abs}[1]{\left|#1\right|}\DeclareMathOperator{\tr}{tr}$
+Then `$x \in \R$`, `$\abs{x - 1}$` and `$\tr A$` give $x \in \R$, $\abs{x - 1}$ and $\tr A$. A formula that only defines commands shows nothing.
+
 ## Science
 
 | You write | You get |

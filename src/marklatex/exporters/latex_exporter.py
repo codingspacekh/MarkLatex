@@ -120,6 +120,8 @@ class LatexWriter:
         self.settings, title = note.settings, note.title
         self.footnotes = next((block.items for block in note.blocks if block.kind == "footnotes"), [])
         body = self.blocks(note.blocks)
+        if re.search(r"\\[bx]?cancel\b", body):
+            self.packages.add("cancel")                    # \cancel{x}: a slash through x
         margins = self.margins(title)                      # (before the preamble: it adds packages)
         preamble = self.preamble(title, note.khmer)        # (it decides split_khmer)
         if self.split_khmer:

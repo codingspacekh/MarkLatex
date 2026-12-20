@@ -12,7 +12,9 @@ from dataclasses import dataclass, field
 from marklatex.markup import variation
 from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.chemistry import chemistry_latex
+from marklatex.markup.formula_base import sidesets
 from marklatex.markup.front_matter import formulas_left, split_front_matter
+from marklatex.markup.macros import with_macros
 from marklatex.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
 
 # "# Title #" may end with closing marks, but only after a space: "# Learn C#" keeps its "#".
@@ -384,6 +386,11 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
                  numbers=written if jumps else []), i
 
 
+def portable(latex: str) -> str:
+    """A formula written so every part of the app draws it: \\ce{..} and \\sideset as plain LaTeX."""
+    return sidesets(chemistry_latex(latex))
+
+
 def parse(text: str) -> list[Block]:
     """Split a note into blocks. The settings at its top (front_matter) are left out,
     but formulas: left puts every formula on its own line at the left (LaTeX's fleqn)."""
@@ -392,7 +399,7 @@ def parse(text: str) -> list[Block]:
 
 def parse_body(settings: dict[str, str], body: str) -> list[Block]:
     """The blocks of a note whose settings are split off already (note.read_note)."""
-    body, notes = footnotes(body)
+    body, notes = footnotes(with_macros(body))
     blocks = parse_blocks(body)
     if notes:
         blocks.append(Block("footnotes", items=notes))
@@ -484,7 +491,7 @@ def parse_blocks(text: str) -> list[Block]:
         elif found := parse_math(lines, i):
             latex, opening, i = found
             latex, number, equations = equation_number(latex, opening, equations)
-            blocks.append(Block("math", chemistry_latex(latex), number=number))   # \ce{..}: plain LaTeX
+            blocks.append(Block("math", portable(latex), number=number))   # \ce{..}: plain LaTeX
         elif match := HEADING.match(line):
             text, style = match[2], ""
             if classes := HEADING_CLASSES.search(text):    # ## Lesson {.band}
@@ -600,10 +607,10 @@ def parse_inline(text: str) -> list[Span]:
         elif match["dollar"]:
             spans.append(Span("text", "$"))
         elif match["math"]:
-            spans.append(Span("math", chemistry_latex(match["math_text"])))
+            spans.append(Span("math", portable(match["math_text"])))
         elif match["paren"]:
             latex = match["paren_text"].strip()
-            spans.append(Span("math", chemistry_latex(latex)) if latex else Span("text", match[0]))
+            spans.append(Span("math", portable(latex)) if latex else Span("text", match[0]))
         elif match["wikilink"]:
             name = match["wiki_name"].strip()
             spans.append(Span("wikilink", name, name))

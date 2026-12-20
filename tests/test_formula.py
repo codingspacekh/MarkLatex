@@ -185,7 +185,8 @@ class ArcTest(unittest.TestCase):
     def test_the_ways_to_write_it(self):
         for latex in (r"\arc{AB}", r"\overset{\frown}{AB}", r"\overarc{AB}", r"\wideparen{AB}"):
             with self.subTest(latex):
-                self.assertEqual(formula.with_arcs(latex, wide=True), r"\overline{\overline{AB}}")
+                self.assertEqual(formula.with_arcs(latex, wide=True),
+                                 "AB".join(formula.stack_mark("over", 2)))
         self.assertEqual(formula.with_arcs(r"\arc{A_{1}B} + 1", wide=False), r"\overset{\frown}{A_{1}B} + 1")
 
     def test_an_arc_is_round_on_top(self):
@@ -196,7 +197,7 @@ class ArcTest(unittest.TestCase):
 
     def test_a_vector_arrow_is_one_line_close_over_its_letters(self):
         self.assertEqual(formula.with_arcs(r"\overrightarrow{AB}", wide=True),
-                         r"\overline{\overline{\overline{AB}}}")
+                         "AB".join(formula.stack_mark("over", 3)))
         found = ink(r"\overrightarrow{AB}", 30, 100, False)
         width = found.mask.width
         long_rows = [y for y in range(found.mask.height)
@@ -218,3 +219,42 @@ class ArcTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MoreCommandsTest(unittest.TestCase):
+    """LaTeX that mathtext doesn't have, which the app draws: braces, \\cancel, \\stackrel ..."""
+
+    def test_they_all_draw(self):
+        for latex in (r"\overbrace{a+b}^{n}", r"\underbrace{a+b}_{n}", r"\cancel{x}", r"\bcancel{x}",
+                      r"\stackrel{?}{=}", r"\smash{x}", r"\hphantom{x} y", r"y\vphantom{\frac12}",
+                      r"\sideset{}{'}\sum_{n=1}^{N} a_n", r"\overbrace{1+\cdots+1}^{n\ \text{times}}"):
+            for display in (True, False):
+                with self.subTest(latex, display=display):
+                    self.assertIsNotNone(draw(latex, 14, "#000000", dpi=100, display=display))
+
+    def test_marks_step_in_width(self):
+        """Each bar of a stack is STEP wider than the one under it, and \\cancel's bar
+        under is CANCEL wider: so no fraction's line is ever taken for one."""
+        self.assertEqual(formula.stack_mark("over", 2), (r"\overline{\overline{", r"}\hspace{0.0211}}"))
+        self.assertIn(r"\hspace{0.0252}", mathtext_latex(r"\cancel{x}", True))
+        self.assertNotIn(r"\overline{", mathtext_latex(r"\cancel{x}", True, wide_arcs=False))
+
+    def test_a_brace_is_drawn_where_its_bars_were(self):
+        found = ink(r"\overbrace{abc}^{n}", 30, 100, True)
+        plain = ink(r"\overline{abc}", 30, 100, True)
+        assert found is not None and plain is not None
+        self.assertGreater(found.mask.height, plain.mask.height)       # room for the brace and n
+
+    def test_an_arc_in_a_fraction_keeps_the_fraction_line(self):
+        """The fraction's line is as wide as the arc's bars, and as near: it stays a line."""
+        import numpy
+        found = ink(r"\frac{\overset{\frown}{AB}}{\overset{\frown}{AB}}", 30, 100, True)
+        assert found is not None
+        pixels = numpy.asarray(found.mask)
+        long_rows = [y for y in range(pixels.shape[0]) if (pixels[y] > 200).sum() > pixels.shape[1] * 0.8]
+        self.assertTrue(long_rows)                                         # the fraction's line
+
+    def test_sideset(self):
+        from marklatex.markup.formula_base import sidesets
+        self.assertEqual(sidesets(r"\sideset{}{'}\sum_{n=1}^{N} a_n"), r"\sum_{n=1}^{N}{}^{\prime } a_n")
+        self.assertEqual(sidesets(r"\sideset{_a^b}{_c^d}\prod x"), r"{}_a^b\prod{}_c^d x")

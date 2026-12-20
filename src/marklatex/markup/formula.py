@@ -32,7 +32,7 @@ from marklatex.assets import KHMER as KHMER_FONT
 from marklatex.assets import font_file
 from marklatex.markup import formula_grid
 from marklatex.markup.chemistry import chemistry_latex
-from marklatex.markup.formula_base import Formula, group_end
+from marklatex.markup.formula_base import Formula, group_end, sidesets
 from marklatex.markup.khmer import KHMER, KHMER_PHRASE
 
 # LaTeX that mathtext doesn't know, and what it does know that means the same.
@@ -47,6 +47,7 @@ ALIASES = {
     r"\Bigl": "", r"\Bigr": "", r"\biggl": "", r"\biggr": "", r"\Biggl": "", r"\Biggr": "",
     r"\bigm": "", r"\Bigm": "", r"\biggm": "", r"\Biggm": "",
     r"\limits": "", r"\nolimits": "",            # (see SIDE_LIMITS)
+    r"\stackrel": r"\overset", r"\hphantom": r"\phantom",
 }
 # How many {arguments} a command takes. LaTeX lets one letter or one command go without
 # braces, \frac12 or \sqrt\pi; mathtext doesn't, so they are put in (with_braces).
@@ -57,6 +58,8 @@ ARGUMENTS = {
     "mathbf": 1, "mathrm": 1, "mathit": 1, "mathbb": 1, "mathcal": 1, "mathsf": 1, "mathtt": 1,
     "mathfrak": 1, "boldsymbol": 1, "text": 1, "textbf": 1, "textit": 1, "textrm": 1,
     "operatorname": 1, "boxed": 1, "fbox": 1,
+    "stackrel": 2, "overset": 2, "underset": 2, "overbrace": 1, "underbrace": 1, "cancel": 1,
+    "bcancel": 1, "xcancel": 1, "smash": 1, "hphantom": 1, "vphantom": 1, "phantom": 1,
 }
 # Functions that LaTeX sets off with a thin space: 2 sin x, not 2sin x.
 FUNCTIONS = ("arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "sin", "cos", "tan", "cot", "sec",
@@ -89,13 +92,11 @@ DEGREE = re.compile(r"(?:\{\})?\^(?:\\circ\b|\{\\circ\})|°")   # 90^\circ, {}^\
 PMOD = re.compile(r"\\pmod\{([^{}]*)\}")       # a \equiv b \pmod{n}  ->  a \equiv b (mod n)
 COMMAND = re.compile(r"\\[a-zA-Z]+")
 # The arc over two letters, AB (an arc of a circle). mathtext has no wide arc, so it is
-# laid out as a double overline, and the two bars are then drawn as one arc (arc_ink).
+# laid out as two bars stacked over the letters (see STEP), drawn as one arc (arc_ink).
+# \overrightarrow{AB}: mathtext's arrow floats high over the letters, so it is drawn like
+# an arc: three bars keep the room, and draw_arcs draws an arrow there.
 ARC = re.compile(r"\\(?:overset\s*\{\\frown\}|overarc|arc|wideparen|overparen"
                  r"|(?P<arrow>overrightarrow))\s*\{")
-ARC_MARK = r"\overline{\overline{"
-# \overrightarrow{AB}: mathtext's arrow floats high over the letters, so it is drawn like
-# an arc: three overlines keep the room, and draw_arcs draws an arrow there.
-ARROW_MARK = r"\overline{\overline{\overline{"
 # Words in a formula: \textbf{To boldly go}. mathtext has the \math... kind instead, which
 # skips spaces, so they become "\ " (a space that stays).  No small caps: plain.
 TEXT_STYLES = {"textbf": "mathbf", "textit": "mathit", "emph": "mathit", "textrm": "mathrm",
@@ -104,6 +105,69 @@ TEXT_STYLES = {"textbf": "mathbf", "textit": "mathit", "emph": "mathit", "textrm
 TEXT_COMMAND = re.compile(r"\\(" + "|".join(TEXT_STYLES) + r")\{([^{}]*)\}")
 
 
+
+
+# \overbrace{a+b}^{n}, \underbrace{..}_{n} and \cancel{x}, which mathtext doesn't have: laid
+# out as bars that keep their room, which draw_arcs then draws as a brace or a slash.
+SHAPE = re.compile(r"\\(overbrace|underbrace|cancel|bcancel|xcancel|smash|vphantom)(?![a-zA-Z])\s*")
+# The marks are bars stacked over (or under) the letters, each one STEP em wider than the
+# one nearer the letters: so no fraction's line, nor an \overline of the note's own, is ever
+# taken for one. \cancel's bar under the letters is CANCEL em wider than the one over them.
+# (CANCEL / STEP is half way between two script sizes, 0.7 ** -0.5: a script's step never
+# looks like the other.)
+STEP, CANCEL = 0.0211, 0.0252
+
+
+def stack_mark(kind: str, bars: int) -> tuple[str, str]:
+    """What goes before and after the letters for bars stacked over ("over") or under them."""
+    return ("\\" + kind + "line{") * bars, "}" + (r"\hspace{" + f"{STEP}" + "}}") * (bars - 1)
+
+
+def has_marks(latex: str) -> bool:
+    """Bars in the formula that draw_arcs turns into arcs, arrows, braces or slashes."""
+    return f"{{{STEP}}}" in latex or f"{{{CANCEL}}}" in latex
+
+
+def with_shapes(latex: str, wide: bool) -> str:
+    """\\overbrace, \\underbrace and \\cancel as marks for draw_arcs (or, not wide, as near
+    as mathtext gets); \\smash{x}, \\vphantom{x} and \\sideset{_a}{'}\\sum as what mathtext knows."""
+    latex = sidesets(latex)
+    at = 0
+    while (found := SHAPE.search(latex, at)) is not None:
+        name, start = found[1], found.end()
+        if not latex[start:start + 1] == "{":
+            at = start
+            continue
+        end = group_end(latex, start)
+        inside = latex[start + 1:end - 1]
+        script = ""
+        if name in ("overbrace", "underbrace"):            # the words over or under it: ^{n}, _{n}
+            sign = "^" if name == "overbrace" else "_"
+            rest = latex[end:].lstrip()
+            if rest.startswith(sign):
+                place = len(latex) - len(rest) + 1
+                while place < len(latex) and latex[place] == " ":
+                    place += 1
+                if latex[place:place + 1] == "{":
+                    close = group_end(latex, place)
+                    script, end = latex[place + 1:close - 1], close
+                elif (token := re.match(r"\\[a-zA-Z]+|.", latex[place:])) is not None:
+                    script, end = token[0], place + token.end()
+        if name in ("overbrace", "underbrace"):
+            kind = name[:-5]                               # over, under
+            opening, closing = stack_mark(kind, 4) if wide else ("\\" + kind + "line{", "}")
+            mark = opening + inside + closing
+            drawn = "\\" + kind + "set{" + script + "}{" + mark + "}" if script else "{" + mark + "}"
+        elif name.endswith("cancel"):
+            drawn = ("{" + r"\underline{\overline{" + inside + r"}\hspace{" + f"{CANCEL}" + "}}}"
+                     if wide else "{" + inside + "}")
+        elif name == "smash":
+            drawn = "{" + inside + "}"
+        else:                                              # \vphantom: only height; left out
+            drawn = ""                                     # (a phantom makes mathtext cut lines)
+        latex = latex[:found.start()] + drawn + latex[end:]
+        at = found.start() + 1                             # then look inside it
+    return latex
 
 
 def with_arcs(latex: str, wide: bool) -> str:
@@ -117,9 +181,9 @@ def with_arcs(latex: str, wide: bool) -> str:
             end += 1
         inside = latex[found.end():end - 1]
         if found["arrow"]:
-            mark, closing = (ARROW_MARK, "}}}") if wide else (r"\overrightarrow{", "}")
+            mark, closing = stack_mark("over", 3) if wide else (r"\overrightarrow{", "}")
         else:
-            mark, closing = (ARC_MARK, "}}") if wide else (r"\overset{\frown}{", "}")
+            mark, closing = stack_mark("over", 2) if wide else (r"\overset{\frown}{", "}")
         drawn = mark + inside + closing
         latex = latex[:found.start()] + drawn + latex[end:]
         at = found.start() + len(mark)                  # then look inside it
@@ -317,6 +381,7 @@ def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     full-size fractions, like LaTeX's \\displaystyle, which mathtext doesn't have."""
     latex = chemistry_latex(latex)                    # \ce{2H2 + O2 -> 2H2O}: plain LaTeX first
     latex = with_arcs(big_brackets(spaced(with_braces(hidden_khmer(latex)))), wide=wide_arcs)
+    latex = with_shapes(latex, wide=wide_arcs)
     display = display or r"\displaystyle" in latex
     if display:
         latex = display_fractions(latex)
@@ -416,7 +481,7 @@ CACHE: dict[str, Path | None] = {"folder": None}
 
 
 CACHE_LIMIT = 5000                          # pictures; a few hundred bytes each
-INK_VERSION = 6                             # one more when formulas are drawn differently
+INK_VERSION = 7                             # one more when formulas are drawn differently
 
 
 def use_cache_folder(folder: Path | None) -> None:
@@ -462,7 +527,7 @@ def ink(latex: str, size: float, dpi: int, display: bool) -> Ink | None:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")      # a formula with no height warns while drawing
             arcs = khmer_ink(latex, prop, dpi) if KHMER.search(latex) else None
-            if arcs is None and ARC_MARK in latex:
+            if arcs is None and has_marks(latex):
                 arcs = arc_ink(latex, prop, dpi)
             if arcs is None:                     # no arcs, or mathtext changed: its own small arc
                 plain = mathtext_latex(original, display, wide_arcs=False)
@@ -654,8 +719,8 @@ def khmer_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-unty
     layout = laid_out(KHMER_WORDS.sub(placeholder, latex), prop, dpi)
     if layout is None or not words:
         return None
-    if ARC_MARK in latex:
-        draw_arcs(layout)
+    if has_marks(latex):
+        draw_arcs(layout, em)
     drop = bar_to_baseline(prop, dpi)
     if drop is None:
         return None
@@ -703,36 +768,83 @@ def arc_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-untype
     layout = laid_out(latex, prop, dpi)
     if layout is None:
         return None
-    draw_arcs(layout)
+    draw_arcs(layout, quad(prop, dpi))
     return Ink(Image.fromarray(layout.image), layout.depth)
 
 
-def draw_arcs(layout: Layout) -> None:
-    """Each double overline in the picture becomes an arc, each triple one an arrow."""
+def draw_arcs(layout: Layout, em: float) -> None:
+    """The marks (see STEP) drawn: bars stacked over the letters, each STEP narrower going
+    down, are an arc (2), an arrow (3) or a brace (4, \\overbrace); 4 under them, each STEP
+    wider going down, a brace under them (\\underbrace). A bar over the letters and one under
+    them CANCEL wider: a slash (\\cancel). em: mathtext's em in pixels (quad)."""
     import numpy
     output, image, left, top = layout.output, layout.image, layout.left, layout.top
     bars = sorted(output.rects, key=lambda rect: rect[1])
     used: list[tuple[float, ...]] = []
 
-    def under(upper: tuple[float, ...]) -> tuple[float, ...] | None:
-        """The bar just under this one, as wide and in the same place: \\overline{\\overline{..}}."""
-        return next((bar for bar in bars if bar is not upper and abs(bar[0] - upper[0]) < 0.01
-                     and abs(bar[2] - upper[2]) < 0.01 and 0 < bar[1] - upper[1] < 6 * (upper[3] + 1)), None)
+    def wider_by(bar: tuple[float, ...], other: tuple[float, ...], ems: float) -> bool:
+        """other starts where bar does and is ems wider (at full size, or a script's)."""
+        if bar is other or abs(bar[0] - other[0]) > 0.01:
+            return False
+        difference = other[2] - bar[2]
+        return any(abs(difference - ems * em * scale) < 0.05 * ems * em * scale for scale in SCALES)
+
+    def next_in_stack(bar: tuple[float, ...], down_wider: bool) -> tuple[float, ...] | None:
+        """The next bar down where this one starts, if it is close and one STEP narrower
+        (or wider): only the very next one, so a fraction's line never joins a stack."""
+        following = next((other for other in bars if 0 < other[1] - bar[1] < 6 * (bar[3] + 1)
+                          and abs(other[0] - bar[0]) < 0.01), None)
+        if following is None or any(following is done for done in used):
+            return None
+        return following if (wider_by(bar, following, STEP) if down_wider
+                             else wider_by(following, bar, STEP)) else None
+
+    def box(upper: tuple[float, ...], bottom: tuple[float, ...]) -> tuple[int, int, int, int]:
+        width = min(upper[2], bottom[2])                         # the letters' width
+        return (math.floor(upper[0] - left), math.ceil(upper[0] + width - left) + 1,
+                int(upper[1] - top), math.ceil(bottom[1] - top + bottom[3]))
+
+    def rub_out(bar: tuple[float, ...]) -> None:
+        # (a pixel more around it: mathtext rounds its bars' places a little differently)
+        x0, y0 = math.floor(bar[0] - left), int(bar[1] - top)
+        x1, y1 = math.ceil(bar[0] + bar[2] - left) + 1, math.ceil(bar[1] - top + bar[3])
+        image[max(y0 - 1, 0):y1 + 1, max(x0 - 1, 0):x1 + 1] = 0
+
+    def paint(picture, x0: int, y0: int) -> None:  # type: ignore[no-untyped-def]
+        height, width = picture.shape
+        image[y0:y0 + height, x0:x0 + width] = numpy.maximum(image[y0:y0 + height, x0:x0 + width], picture)
 
     for upper in bars:
-        if any(upper is bar for bar in used) or (lower := under(upper)) is None:
+        if any(upper is bar for bar in used):
             continue
-        lowest = under(lower)
-        stack = [upper, lower] + ([lowest] if lowest is not None else [])
-        used += stack
-        bottom = stack[-1]
-        x0, x1 = math.floor(upper[0] - left), math.ceil(upper[0] + upper[2] - left) + 1
-        y0, y1 = int(upper[1] - top), math.ceil(bottom[1] - top + bottom[3])
-        # rub out the bars (a pixel more above and at the sides: mathtext rounds its bars'
-        # places a little differently from these sums; below is the gap above the letters)
-        image[max(y0 - 1, 0):y1, max(x0 - 1, 0):x1 + 1] = 0
-        picture = (arrow_picture if lowest is not None else arc_picture)(x1 - x0, y1 - y0, upper[3])
-        image[y0:y1, x0:x1] = numpy.maximum(image[y0:y1, x0:x1], picture)
+        for down_wider in (False, True):
+            stack = [upper]
+            while len(stack) < 4 and (following := next_in_stack(stack[-1], down_wider)) is not None:
+                stack.append(following)
+            shape = ({2: arc_picture, 3: arrow_picture, 4: brace_picture} if not down_wider
+                     else {4: under_brace_picture}).get(len(stack))
+            if shape is None:
+                continue
+            used += stack
+            for bar in stack:
+                rub_out(bar)
+            x0, x1, y0, y1 = box(stack[0], stack[-1])
+            paint(shape(x1 - x0, y1 - y0, upper[3]), x0, y0)
+            break
+    glyphs = output.glyphs
+    for upper in bars:                                           # \\cancel
+        if any(upper is bar for bar in used):
+            continue
+        lower = next((bar for bar in bars if bar[1] > upper[1] and wider_by(upper, bar, CANCEL)
+                      and not any(bar is done for done in used)), None)          # (the nearest)
+        if lower is None or not any(upper[0] <= x + info.metrics.xmin < upper[0] + upper[2]
+                                    and upper[1] < y < lower[1] + lower[3] for x, y, info in glyphs):
+            continue
+        used += [upper, lower]
+        rub_out(upper)
+        rub_out(lower)
+        x0, x1, y0, y1 = box(upper, lower)
+        paint(slash_picture(x1 - x0, y1 - y0, upper[3]), x0, y0)
 
 
 def arrow_picture(width: int, height: int, thickness: float):  # type: ignore[no-untyped-def]
@@ -749,6 +861,44 @@ def arrow_picture(width: int, height: int, thickness: float):  # type: ignore[no
     pen_draw.line((pen // 2, shaft, tip, shaft), fill=255, width=pen)
     for side in (-1, 1):
         pen_draw.line((tip, shaft, tip - reach, shaft + side * reach * 0.45), fill=255, width=pen)
+    return numpy.asarray(big.resize((width, height), Image.Resampling.BOX))
+
+
+def brace_picture(width: int, height: int, thickness: float):  # type: ignore[no-untyped-def]
+    """A curly brace along width x height pixels, its tip up in the middle (\\overbrace):
+    from each end it curls up to a line half way up, which curls up to the tip."""
+    import numpy
+    from PIL import ImageDraw
+    big = Image.new("L", (width * 4, height * 4), 0)
+    pen = max(round(thickness * 4), 3)
+    w, h = width * 4, height * 4
+    edge = pen // 2 + 1
+    middle, curl = h / 2, min(h / 2, w / 8)
+
+    def bend(start, corner, end):  # type: ignore[no-untyped-def]
+        return [((1 - t) ** 2 * start[0] + 2 * (1 - t) * t * corner[0] + t * t * end[0],
+                 (1 - t) ** 2 * start[1] + 2 * (1 - t) * t * corner[1] + t * t * end[1])
+                for t in (step / 12 for step in range(13))]
+
+    half = (bend((edge, h - edge), (edge, middle), (edge + curl, middle))
+            + bend((w / 2 - curl, middle), (w / 2, middle), (w / 2, edge)))
+    other = [(w - x, y) for x, y in reversed(half)]
+    ImageDraw.Draw(big).line(half + other, fill=255, width=pen, joint="curve")
+    return numpy.asarray(big.resize((width, height), Image.Resampling.BOX))
+
+
+def under_brace_picture(width: int, height: int, thickness: float):  # type: ignore[no-untyped-def]
+    """The brace upside down, its tip down (\\underbrace)."""
+    return brace_picture(width, height, thickness)[::-1]
+
+
+def slash_picture(width: int, height: int, thickness: float):  # type: ignore[no-untyped-def]
+    """A line from the bottom left corner to the top right one (\\cancel)."""
+    import numpy
+    from PIL import ImageDraw
+    big = Image.new("L", (width * 4, height * 4), 0)
+    pen = max(round(thickness * 4), 3)
+    ImageDraw.Draw(big).line((pen, height * 4 - pen, width * 4 - pen, pen), fill=255, width=pen)
     return numpy.asarray(big.resize((width, height), Image.Resampling.BOX))
 
 
