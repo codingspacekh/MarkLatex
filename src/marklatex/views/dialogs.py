@@ -1,48 +1,79 @@
 """Small pop-up windows. Presenters never call these directly: they ask a view,
 and the view uses one of these. That keeps tkinter out of the presenters."""
+import tkinter
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
 from marklatex.views.icon import set_dialog_icon
+from marklatex.views.theme import HOVER, LINE, MUTED, TEXT, ui_font
+
+SECOND = {"fg_color": "transparent", "hover_color": HOVER, "text_color": TEXT, "border_width": 1,
+          "border_color": LINE}        # a button beside the main one: only its frame
 
 
-class TextDialog(ctk.CTkToplevel):
-    """Asks for one line of text. answer is None if the user pressed Cancel."""
+def small_window(parent, title):
+    """A dialog, hidden until center_on_screen() shows it, so it doesn't jump there."""
+    window = ctk.CTkToplevel(parent)
+    window.withdraw()
+    window.title(title)
+    window.resizable(False, False)
+    window.transient(parent)
+    set_dialog_icon(window)
+    window.bind("<Escape>", lambda event: window.destroy())
+    return window
+
+
+def center_on_screen(window):
+    """Put the window in the middle of the screen, and show it. (Tk's own geometry,
+    not CustomTkinter's: that one would scale the place as well as the size.)"""
+    window.update_idletasks()
+    width, height = window.winfo_reqwidth(), window.winfo_reqheight()
+    x = max(0, (window.winfo_screenwidth() - width) // 2)
+    y = max(0, (window.winfo_screenheight() - height) // 2)
+    tkinter.Wm.wm_geometry(window, f"+{x}+{y}")
+    window.deiconify()
+    window.lift()
+    window.focus_force()
+    return x, y
+
+
+class TextDialog:
+    """Asks for one line of text (a new note's name, a new name), in the middle of the
+    screen. answer is None if the user pressed Cancel."""
 
     def __init__(self, parent, title, label, initial=""):
-        super().__init__(parent)
-        self.title(title)
-        self.resizable(False, False)
-        self.transient(parent)                  # stay on top of the main window
-        set_dialog_icon(self)
+        self.window = window = small_window(parent, title)
         self.answer = None
-
-        ctk.CTkLabel(self, text=label, anchor="w").pack(fill="x", padx=20, pady=(18, 4))
-        self.entry = ctk.CTkEntry(self, width=320)
-        self.entry.pack(padx=20)
+        ctk.CTkLabel(window, text=title, font=ui_font(17, "bold"), anchor="w").pack(fill="x", padx=22,
+                                                                                    pady=(20, 2))
+        ctk.CTkLabel(window, text=label, text_color=MUTED, anchor="w").pack(fill="x", padx=22, pady=(0, 8))
+        self.entry = ctk.CTkEntry(window, width=340, height=36, corner_radius=8, border_width=1,
+                                  border_color=LINE, font=ui_font(15))
+        self.entry.pack(padx=22)
         self.entry.insert(0, initial)
         self.entry.select_range(0, "end")       # typing replaces the old name
 
-        buttons = ctk.CTkFrame(self, fg_color="transparent")
-        buttons.pack(fill="x", padx=20, pady=18)
-        ctk.CTkButton(buttons, text="OK", width=90, command=self.ok).pack(side="right")
-        ctk.CTkButton(buttons, text="Cancel", width=90, fg_color="gray40",
-                      command=self.destroy).pack(side="right", padx=8)
+        buttons = ctk.CTkFrame(window, fg_color="transparent")
+        buttons.pack(fill="x", padx=22, pady=(18, 20))
+        ctk.CTkButton(buttons, text="OK", width=96, height=34, font=ui_font(14, "bold"),
+                      command=self.ok).pack(side="right")
+        ctk.CTkButton(buttons, text="Cancel", width=96, height=34, **SECOND,
+                      command=window.destroy).pack(side="right", padx=8)
 
-        self.bind("<Return>", lambda event: self.ok())
-        self.bind("<Escape>", lambda event: self.destroy())
-        self.after(100, self.entry.focus_set)
+        window.bind("<Return>", lambda event: self.ok())
+        center_on_screen(window)
+        window.after(100, self.entry.focus_set)
 
     def ok(self):
         self.answer = self.entry.get()
-        self.destroy()
+        self.window.destroy()
 
 
 def ask_text(parent, title, label, initial=""):
     dialog = TextDialog(parent, title, label, initial)
-    dialog.after(50, dialog.grab_set)           # block the main window until it closes
-    parent.wait_window(dialog)
+    dialog.window.after(50, dialog.window.grab_set)    # block the main window until it closes
+    parent.wait_window(dialog.window)
     return dialog.answer
 
 

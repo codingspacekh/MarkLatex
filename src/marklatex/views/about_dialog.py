@@ -1,46 +1,16 @@
 """Help ▸ About MarkLatex, Help ▸ Check for Updates…, and a window that shows a long
 text (a licence, or what is new)."""
-import tkinter
 import webbrowser
 
 import customtkinter as ctk
 from PIL import Image
 
 from marklatex import about
+from marklatex.views.dialogs import SECOND, center_on_screen, small_window
 from marklatex.views.icon import ICON_PNG, set_dialog_icon
-from marklatex.views.theme import ACCENT_TEXT, HOVER, LINE, MUTED, TEXT, brand_font, ui_font
+from marklatex.views.theme import ACCENT_TEXT, MUTED, brand_font, ui_font
 
 LINK = ACCENT_TEXT
-SECOND = {"fg_color": "transparent", "hover_color": HOVER, "text_color": TEXT, "border_width": 1,
-          "border_color": LINE}        # a button beside the main one: only its frame
-
-
-def small_window(parent, title):
-    """A dialog, hidden until center_on_screen() shows it, so it doesn't jump there."""
-    window = ctk.CTkToplevel(parent)
-    window.withdraw()
-    window.title(title)
-    window.resizable(False, False)
-    window.transient(parent)
-    set_dialog_icon(window)
-    window.bind("<Escape>", lambda event: window.destroy())
-    return window
-
-
-def center_on_screen(window):
-    """Put the window in the middle of the screen, and show it. (Tk's own geometry,
-    not CustomTkinter's: that one would scale the place as well as the size.)"""
-    window.update_idletasks()
-    width, height = window.winfo_reqwidth(), window.winfo_reqheight()
-    x = max(0, (window.winfo_screenwidth() - width) // 2)
-    y = max(0, (window.winfo_screenheight() - height) // 2)
-    tkinter.Wm.wm_geometry(window, f"+{x}+{y}")
-    window.deiconify()
-    window.lift()
-    window.focus_force()
-    return x, y
-
-
 def link(parent, text, url):
     label = ctk.CTkLabel(parent, text=text, text_color=LINK, cursor="hand2")
     label.bind("<Button-1>", lambda event: webbrowser.open(url))
