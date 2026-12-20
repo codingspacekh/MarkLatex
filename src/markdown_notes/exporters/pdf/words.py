@@ -1,5 +1,6 @@
 """Words laid out in lines by hand, each line as tall as its tallest piece
 (a formula, a badge, a word in another font)."""
+import dataclasses
 import io
 import re
 from collections.abc import Collection
@@ -13,7 +14,7 @@ from markdown_notes.exporters.pdf.style import CODE_BACKGROUND, DPI, LINK_BLUE, 
 from markdown_notes.markup import formula
 from markdown_notes.markup.alerts import badge_colors
 from markdown_notes.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_breaks
-from markdown_notes.markup.parser import Span, parse_inline
+from markdown_notes.markup.parser import Span, fill_length, parse_inline
 
 
 @dataclass
@@ -35,6 +36,8 @@ class Piece:
                                                           # there: between two Khmer words
     breaks: bool = False                                  # the line ends after it (a line ending in \)
     family: str = ""                                      # its font, if not the words' own
+    dots: bool = False                                    # {fill}: a dotted line to write on
+    stretch: bool = False                                 # ... taking what is left of its line
 
 
 WORD = re.compile(r"\S+\s*|\s+")                          # a word with the spaces after it
@@ -49,12 +52,26 @@ CODE_SCALE = 0.88                                         # code letters are big
 BADGE_PAD = 1.2                                           # mm of colour on each side of a badge
 
 
+FILL_LEAST = 12.0                                         # mm: a {fill} is never shorter
+
+
 def joins(piece: Piece, after: Piece) -> bool:
     """True if the next piece is more of the same word, cut only where a line may
     break (Khmer words): it is drawn together with this one."""
     return (piece.soft and not piece.space and not piece.png and not after.png and not after.lead
             and (piece.style, piece.color, piece.link, piece.fill, piece.family) ==
             (after.style, after.color, after.link, after.fill, after.family))
+
+
+def stretched(line: list[Piece], width: float) -> list[Piece]:
+    """The line with its {fill}s sharing out what is left of it, like LaTeX's \\dotfill."""
+    fills = [piece for piece in line if piece.stretch]
+    left = width - Words.width(line)
+    if not fills or left <= 0:
+        return line
+    more = left / len(fills)
+    return [dataclasses.replace(piece, width=piece.width + more) if piece.stretch else piece
+            for piece in line]
 
 
 class Words:
@@ -80,6 +97,11 @@ class Words:
             if span.kind == "break":                       # a line that ended with \
                 if found:
                     found[-1].breaks = True
+                continue
+            if span.kind == "fill":                        # {fill}, {fill 4cm}
+                length = fill_length(span.target, self.em)
+                found.append(Piece(length or FILL_LEAST, 0, 0.75 * self.em, 0.25 * self.em, color=color,
+                                   dots=True, stretch=length is None))
                 continue
             if span.kind == "math":
                 drawn = formula.draw(span.text, self.size * self.fonts.math_scale, "#%02x%02x%02x" % color,
@@ -204,7 +226,7 @@ class Words:
             if word[-1].breaks:                            # a line ending with \: a new one
                 lines.append([])
                 used = 0
-        return [line for line in lines if line] or [[]]
+        return [stretched(line, width) for line in lines if line] or [[]]
 
     def above(self, line: list[Piece]) -> float:
         """How far the line reaches above its baseline: its tallest piece."""
@@ -222,7 +244,9 @@ class Words:
         for number, piece in enumerate(line):
             if piece.fill and (number == 0 or line[number - 1].fill != piece.fill or piece.lead):
                 self.badge(line[number:], x, baseline)
-            if piece.png:
+            if piece.dots:
+                self.dots(piece, x, baseline)
+            elif piece.png:
                 pdf.image(io.BytesIO(piece.png), x=x, y=baseline - piece.above, w=piece.width,
                           h=piece.above + piece.below)
             elif not (number and joins(line[number - 1], piece)):   # drawn with the piece before
@@ -236,6 +260,17 @@ class Words:
             if piece.link:
                 pdf.link(x, baseline - piece.above, piece.width, piece.above + piece.below, piece.link)
             x += piece.width + piece.space
+
+    def dots(self, piece: Piece, x: float, baseline: float) -> None:
+        """A {fill}: dots along the line the words sit on, a little in from its ends."""
+        pdf = self.pdf
+        width = pdf.line_width
+        pdf.set_draw_color(*piece.color)
+        pdf.set_line_width(0.25)
+        pdf.set_dash_pattern(dash=0.25, gap=0.85)
+        pdf.line(x + 0.6, baseline + 0.4, x + piece.width - 0.6, baseline + 0.4)
+        pdf.set_dash_pattern()
+        pdf.set_line_width(width)
 
     def put(self, text: str, x: float, baseline: float) -> None:
         """Write the text with its baseline at (x, baseline). fpdf2's text() can't shape

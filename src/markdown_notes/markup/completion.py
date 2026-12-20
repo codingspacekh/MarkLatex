@@ -104,6 +104,8 @@ DIVS = [Suggestion("frame", "frame ‸", "a frame with coloured corners"),
         Suggestion("small", "small\n‸\n:::", "small grey words"),
         Suggestion("grid", "grid\n‸\n:::", "the list inside in columns")]
 ALERTS = [Suggestion(kind.upper(), f"{kind.upper()}]\n> ‸", "a box") for kind in ALERT_KINDS]
+FILLS = [Suggestion("fill", "fill}‸", "dots to write on, to the end of the line"),
+         Suggestion("fill 4cm", "fill ‸4cm}", "dots to write on, 4 cm long")]
 COLOURS = list(BADGE_COLORS)                               # for badges, frames and headings
 LOOKS = [Suggestion(look, look) for look in ("band", "pale", "center", "underline", *COLOURS)]
 
@@ -258,7 +260,7 @@ def plot_suggestions(line: str, offset: int, forced: bool) -> Found | None:
 
 
 def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, ...] = ()) -> Found | None:
-    """```plot, ::: frame, > [!NOTE], ## Title {.band}, [words]{font="Moul"}."""
+    """```plot, ::: frame, > [!NOTE], ## Title {.band}, [words]{font="Moul"}, {fill}."""
     if family := re.search(r'\]\{\s*font\s*=\s*"([^"}]*)$', line):    # [words]{font="Mo
         choices = [Suggestion(name, f'{name}"}}') for name in fonts]
         return found(offset - len(family[1]), offset, family[1], choices, True)
@@ -276,4 +278,6 @@ def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str,
         return found(offset - len(alert[1]), offset, alert[1], ALERTS, True)
     if look := re.search(r"^#{1,6}\s.*\{[^}]*\.([\w-]*)$", line):
         return found(offset - len(look[1]), offset, look[1], LOOKS, True)
+    if fill := re.search(r"(?<!\])\{(fi?l?l?)$", line):            # Name: {fi
+        return found(offset - len(fill[1]), offset, fill[1], FILLS, True)
     return None

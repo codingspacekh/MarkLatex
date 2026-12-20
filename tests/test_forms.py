@@ -64,5 +64,52 @@ class BesideTest(unittest.TestCase):
         self.assertEqual(plot.beside_source(own), own)                     # its own width stays
 
 
+class FillTest(unittest.TestCase):
+    """{fill}: a dotted line to write on, to the end of the line; {fill 4cm}: 4 cm of it."""
+
+    def test_read(self):
+        from markdown_notes.markup.parser import Span, fill_length, parse_inline
+        self.assertEqual(parse_inline("Name: {fill}")[1], Span("fill", "", ""))
+        self.assertEqual(parse_inline("x = {fill 4cm} N")[1], Span("fill", "", "4cm"))
+        self.assertEqual(parse_inline("{filler}")[0].kind, "text")
+        self.assertEqual((fill_length("4cm", 5), fill_length("12mm", 5), fill_length("3em", 5)), (40, 12, 15))
+        self.assertIsNone(fill_length("", 5))
+
+    def test_pdf_fills_share_what_is_left_of_the_line(self):
+        from fpdf import FPDF
+
+        from markdown_notes.exporters.pdf.words import Words
+        pdf = FPDF()
+        pdf.add_page()
+        pdf.set_font("Helvetica", "", 11)
+        words = Words(pdf, 11, 1)
+        line, = words.wrap(words.pieces("Room {fill} Desk {fill} and {fill 3cm}"), 150)
+        fills = [piece for piece in line if piece.dots]
+        self.assertEqual(len(fills), 3)
+        self.assertAlmostEqual(Words.width(line), 150)                  # to the line's end
+        self.assertAlmostEqual(fills[0].width, fills[1].width)          # shared out evenly
+        self.assertAlmostEqual(fills[2].width, 30)                      # its own length stays
+
+    def test_web_page(self):
+        html = to_html("Name: {fill}\\\nMark: {fill 1.5cm} / 30")
+        self.assertIn('<span class="fill-line">Name: <span class="fill"></span></span>', html)
+        self.assertIn('<span class="fill fixed" style="width: 1.5cm"></span> / 30', html)
+
+    def test_latex(self):
+        from markdown_notes.exporters.latex_exporter import LatexWriter
+        latex = LatexWriter(Path("."), Path("note.tex")).inline("Name: {fill} x = {fill 4cm} N")
+        self.assertIn(r"\dotfill{}", latex)
+        self.assertIn(r"\makebox[4cm]{\dotfill}", latex)
+
+    def test_preview(self):
+        runs = to_runs("Name: {fill}")
+        self.assertIn("." * 30, "".join(run.text for run in runs))
+
+    def test_suggested(self):
+        from markdown_notes.markup.completion import markdown_suggestions
+        found = markdown_suggestions("Name: {fi", 9, False)
+        self.assertEqual([item.label for item in found.items], ["fill", "fill 4cm"])
+
+
 if __name__ == "__main__":
     unittest.main()

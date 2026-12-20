@@ -65,23 +65,27 @@ They can hold **bold**, *italic* and formulas, like `header: **Physics** | | $F 
 
 ## An exam or a worksheet
 
-**The front page**: a frame round a form. A table whose first row is empty (`| | |`) is a form: no header row, as wide as the page. Dots or dashes in its cells are lines to write on.
+**The front page**: a frame round a form. A table whose first row is empty (`| | |`) is a form: no header row, as wide as the page. `{fill}` is a dotted line to write on, to the end of the line or cell (two on a line share it); `{fill 3cm}` is one 3 cm long.
 
 ```markdown
 ::: frame blue
 | | |
 |:---|:---|
-| **Name:** .................... | **Subject:** Mathematics |
-| **Class:** .......... | **Time:** 90 minutes |
+| **Name:** {fill} | **Subject:** Mathematics |
+| **Class:** {fill} **Mark:** {fill 1.5cm} / 30 | **Time:** 90 minutes |
 :::
 ```
 
 ::: frame blue
 | | |
 |:---|:---|
-| **Name:** .................... | **Subject:** Mathematics |
-| **Class:** .......... | **Time:** 90 minutes |
+| **Name:** {fill} | **Subject:** Mathematics |
+| **Class:** {fill} **Mark:** {fill 1.5cm} / 30 | **Time:** 90 minutes |
 :::
+
+An answer line: `force = {fill 4cm} N`, or a whole line of dots: `{fill}` on a line of its own.
+
+force = {fill 4cm} N
 
 **Questions**: a numbered list. `I.` counts I. II. III., `a)` counts a) b) c), and `ក.` counts in Khmer. A list starts where its first item says, so the questions can have formulas and drawings between them.
 

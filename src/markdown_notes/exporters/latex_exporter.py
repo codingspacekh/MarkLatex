@@ -497,6 +497,8 @@ class LatexWriter:
                 parts.append(f"${maths(span.text)}$")
             elif span.kind == "break":
                 parts.append("\\newline\n")
+            elif span.kind == "fill":                      # {fill}, {fill 4cm}
+                parts.append(rf"\makebox[{span.target}]{{\dotfill}}" if span.target else r"\dotfill{}")
             elif span.kind == "link":
                 parts.append(rf"\href{{{escape_address(span.target)}}}{{{words}}}")
             elif span.kind == "image":

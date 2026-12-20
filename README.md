@@ -337,9 +337,13 @@ other Markdown tools show them as plain words.
 | `::: grid 2` | the same, in 2 columns |
 | `::: small` … `:::` | the words inside small and grey, like a note under a figure |
 | `::: frame` … `:::` | a thin box around what's inside, its corners in a colour (`::: frame red`): an exam's front page |
+| `Name: {fill}` | a dotted line to write on, to the end of the line or table cell; two on one line share it, like LaTeX's `\dotfill` |
+| `force = {fill 4cm} N` | a dotted line 4 cm long (`cm`, `mm` or `em`) |
 
 A table whose header row is empty (`| | |` on top) is a form: no header row, as wide
-as the page. With dots typed in its cells (`Name: ..........`), it is a candidate box.
+as the page. With `{fill}` in its cells (`Name: {fill}`), it is a candidate box. The
+preview shows a `{fill}` as a row of dots of about the same length; the PDF, web page
+and LaTeX stretch it to the line's end.
 
 In a Khmer note the preview draws a badge with Latin words as a small picture: Khmer
 lines are tall, and a badge as tall as its line would look like a block.
