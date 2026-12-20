@@ -3,7 +3,8 @@
 #     pyinstaller packaging/marklatex.spec
 # It reads (from tools/build_installer.py):
 #   MARKLATEX_EXTRA   a folder whose files go into marklatex/assets (the licences list, LICENSE.txt)
-#   CSC_NAME          macOS: the certificate to sign the app with (none: signed "ad hoc")
+# (The Mac app is signed after, by tools/build_installer.py: PyInstaller would sign it
+# with the "hardened runtime", and then macOS refuses Python's own library, signed apart.)
 import os
 import sys
 from pathlib import Path
@@ -46,8 +47,6 @@ exe = EXE(
     console=False,                        # a window app: no black terminal on Windows
     icon=str(ROOT / ("packaging/icon.icns" if mac else "src/marklatex/assets/icon.ico")),
     version=os.environ.get("MARKLATEX_VERSION_FILE") or None,   # Windows: Properties ▸ Details
-    codesign_identity=os.environ.get("CSC_NAME") or None,
-    entitlements_file=None,
 )
 folder = COLLECT(exe, analysis.binaries, analysis.datas, name="MarkLatex")
 

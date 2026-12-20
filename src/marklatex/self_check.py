@@ -4,6 +4,7 @@ It checks what a missing file in the installer would break: the fonts, the cheat
 sheets and samples, formulas, drawings, Khmer, every export, the licences and
 tkinter. It prints what it checked, and ends with an error if anything is wrong.
 """
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -50,14 +51,23 @@ def check() -> int:
         raise RuntimeError(f"whats-new.json has nothing for {__version__}")
     import tkinter
     tkinter.Tcl().eval("info patchlevel")                # Tcl's library files are there
-    print(f"MarkLatex {__version__} self-check passed: exports {', '.join(done)}; "
-          f"{len(guides)} cheat sheets, {len(samples)} samples; licences; what's new; Tcl/Tk")
+    say(f"MarkLatex {__version__} self-check passed: exports {', '.join(done)}; "
+        f"{len(guides)} cheat sheets, {len(samples)} samples; licences; what's new; Tcl/Tk")
     return 0
+
+
+def say(line: str) -> None:
+    """Printed, and written to MARKLATEX_CHECK_LOG if it is set: the Windows app has no
+    console to print to (it is a window app), so the build reads the file."""
+    if sys.stdout is not None:
+        print(line)
+    if os.environ.get("MARKLATEX_CHECK_LOG"):
+        Path(os.environ["MARKLATEX_CHECK_LOG"]).write_text(line + "\n", encoding="utf-8")
 
 
 def main() -> int:
     try:
         return check()
     except Exception as problem:                          # any failure fails the build
-        print(f"MarkLatex self-check FAILED: {problem!r}", file=sys.stderr)
+        say(f"MarkLatex self-check FAILED: {problem!r}")
         return 1

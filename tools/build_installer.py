@@ -96,18 +96,35 @@ def windows_version_file():
     return path
 
 
-def pyinstaller(extra, signer):
+def pyinstaller(extra, signer=""):
     say("PyInstaller: the app")
-    environment = dict(os.environ, MARKLATEX_EXTRA=str(extra), CSC_NAME=signer)
+    environment = dict(os.environ, MARKLATEX_EXTRA=str(extra))
     if sys.platform == "win32":
         environment["MARKLATEX_VERSION_FILE"] = str(windows_version_file())
     run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", DIST,
          "--workpath", BUILD / "pyinstaller", ROOT / "packaging" / "marklatex.spec"], env=environment)
+    if sys.platform == "darwin" and signer:
+        sign_mac(DIST / "MarkLatex.app", signer)
+
+
+def sign_mac(app, signer):
+    """Every part of the app, signed at once with the certificate: one signer for all,
+    so macOS loads Python's library into the app. (The same certificate as the running
+    app is what lets a Mac copy update itself: installing.same_maker.)"""
+    say(f"Signing the app ({signer})")
+    run(["codesign", "--force", "--deep", "--timestamp=none", "--sign", signer, app])
 
 
 def self_check(program):
     say("The built app checks itself")
-    run([program, "--self-check"])
+    log = BUILD / "self-check.txt"
+    log.unlink(missing_ok=True)
+    environment = dict(os.environ, MARKLATEX_CHECK_LOG=str(log))
+    result = subprocess.run([str(program), "--self-check"], env=environment, check=False)
+    if sys.platform == "win32" and log.exists():          # (a window app prints nothing there)
+        print(log.read_text(encoding="utf-8"), end="")
+    if result.returncode != 0:
+        sys.exit("The built app failed its self-check.")
 
 
 def sha256(path):
