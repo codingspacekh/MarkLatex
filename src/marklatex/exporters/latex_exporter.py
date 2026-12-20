@@ -436,8 +436,8 @@ class LatexWriter:
             own = block.kind == "numbered" and (not options or bool(block.numbers))   # Khmer, or 1. 7.
             head = f"\\item[{list_marker(block, number)}]" if own else r"\item"
             ticked, item = task(item)
-            if ticked is not None:                         # - [ ] / - [x]: a box, ticked or not
-                self.packages.add("amssymb")
+            if ticked is not None:                         # - [ ] / - [x]: a box (unicode-math has
+                # \square and \boxtimes; amssymb would clash with it)
                 head = r"\item[$\boxtimes$]" if ticked else r"\item[$\square$]"
             lines.append(f"{head} {self.inline(item)}")
             for inner in block.nested.get(number - 1, []):   # under the item: a new paragraph
