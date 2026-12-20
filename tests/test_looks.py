@@ -1,0 +1,104 @@
+"""The icons, the drop-down list and the collapsed sidebar."""
+import unittest
+
+from tests.screen import ROOT
+
+if ROOT is not None:
+    import customtkinter as ctk
+
+    from marklatex.views.dropdown import Dropdown
+    from marklatex.views.icons import DRAWINGS, icon, mask
+
+
+@unittest.skipIf(ROOT is None, "needs a screen")
+class IconTest(unittest.TestCase):
+
+    def test_every_icon_has_ink_inside_its_square(self):
+        for name in DRAWINGS:
+            with self.subTest(name):
+                ink = mask(name)
+                left, top, right, bottom = ink.getbbox()
+                self.assertGreater(right - left, ink.width // 4)        # not a speck
+                self.assertTrue(0 <= left and right <= ink.width and bottom <= ink.height)
+
+    def test_the_same_icon_is_made_once(self):
+        self.assertIs(icon("trash", 18), icon("trash", 18))
+        self.assertIsNot(icon("trash", 18), icon("trash", 16))
+
+
+@unittest.skipIf(ROOT is None, "needs a screen")
+class DropdownTest(unittest.TestCase):
+
+    def setUp(self):
+        self.window = ctk.CTkToplevel(ROOT)
+        self.window.withdraw()
+        self.chosen = []
+        self.box = Dropdown(self.window, values=["All notes", "#maths (2)"], command=self.chosen.append)
+        self.box.pack()
+
+    def tearDown(self):
+        self.box.close()
+        self.window.destroy()
+
+    def test_like_an_option_menu(self):
+        self.assertEqual(self.box.get(), "All notes")
+        self.box.configure(values=["All notes", "#maths (2)", "#physics (1)"])
+        self.box.set("#physics (1)")
+        self.assertEqual(self.box.get(), "#physics (1)")
+        self.assertEqual(self.box.cget("text"), "#physics (1)")
+        self.assertEqual(self.chosen, [])                  # set() is quiet, like CTkOptionMenu's
+
+    def test_choosing_from_the_list(self):
+        self.box.open()
+        self.assertIsNotNone(self.box.popup)
+        self.box.choose("#maths (2)")
+        self.assertIsNone(self.box.popup)                  # closed again
+        self.assertEqual(self.box.get(), "#maths (2)")
+        self.assertEqual(self.chosen, ["#maths (2)"])
+
+    def test_clicking_the_box_again_closes_it(self):
+        self.box.toggle()
+        self.assertIsNotNone(self.box.popup)
+        self.box.toggle()
+        self.assertIsNone(self.box.popup)
+
+    def test_a_long_list_scrolls(self):
+        def scrolls():
+            return any(isinstance(widget, ctk.CTkScrollableFrame) for widget in everything(self.box.popup))
+        self.box.open()
+        self.assertFalse(scrolls())                        # 2: all of them show
+        self.box.close()
+        self.box.configure(values=[f"#tag{number}" for number in range(30)])
+        self.box.open()
+        self.assertTrue(scrolls())
+
+
+def everything(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from everything(child)
+
+
+@unittest.skipIf(ROOT is None, "needs a screen")
+class RailTest(unittest.TestCase):
+
+    def test_hiding_the_sidebar_leaves_the_logo_strip(self):
+        from marklatex.views.sidebar import Rail, Sidebar
+        window = ctk.CTkToplevel(ROOT)
+        window.withdraw()
+        try:
+            sidebar = Sidebar(window)
+            sidebar.grid(row=0, column=0, sticky="ns")
+            sidebar.set_visible(False)
+            self.assertIsInstance(sidebar.rail, Rail)
+            self.assertFalse(sidebar.grid_info())          # the list is gone ...
+            self.assertTrue(sidebar.rail.grid_info())      # ... and the strip is there
+            sidebar.set_visible(True)
+            self.assertTrue(sidebar.grid_info())
+            self.assertFalse(sidebar.rail.grid_info())
+        finally:
+            window.destroy()
+
+
+if __name__ == "__main__":
+    unittest.main()

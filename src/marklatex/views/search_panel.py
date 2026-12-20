@@ -2,7 +2,7 @@ import customtkinter as ctk
 
 from marklatex.models.search import snippet
 from marklatex.views.repaint import quiet_scrollbar
-from marklatex.views.theme import MUTED, SELECTED
+from marklatex.views.theme import MUTED, SELECTED, slim
 
 
 class SearchPanel(ctk.CTkFrame):
@@ -20,7 +20,7 @@ class SearchPanel(ctk.CTkFrame):
         self.message = ctk.CTkLabel(self, text="", text_color=MUTED, anchor="w")
         self.message.pack(fill="x", padx=12)
         self.results = ctk.CTkScrollableFrame(self, fg_color="transparent")
-        quiet_scrollbar(self.results._scrollbar)              # (see views/repaint.py)
+        slim(quiet_scrollbar(self.results._scrollbar))              # (see views/repaint.py)
         self.results.pack(fill="both", expand=True, padx=4, pady=4)
 
     def focus_entry(self):

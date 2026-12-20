@@ -41,6 +41,7 @@ class Command:
     group: str = ""                  # buttons of another group have a thin line between them
     style: str = "quiet"             # "toggle" (Preview: tinted while on), "primary" (accent)
     menu: str = ""                   # not a button: an item in this button's menu (Export ▾)
+    icon: str = ""                   # its button's icon (views/icons.py): then only that shows
 
     def tooltip(self):
         return f"{self.does}  ({key_name(self.key)})" if self.key else self.does
@@ -105,10 +106,11 @@ class MainWindow(ctk.CTk):
                     items = [(item.button, key_name(item.key) if item.key else "", item.run)
                              for item in commands if item.menu == command.menu]
                     tooltip = f"{command.menu}: " + ", ".join(item[0] for item in items)
-                    self.toolbar.add_menu_button(command.menu, tooltip, items, side=side, style=command.style)
+                    self.toolbar.add_menu_button(command.menu, tooltip, items, side=side, style=command.style,
+                                                 icon_name=command.icon)
                 else:
                     self.toolbar.add_button(command.button, command.tooltip(), command.run, side=side,
-                                            style=command.style)
+                                            style=command.style, icon_name=command.icon)
         self.bind_shortcuts([(command.key, command.does, command.run) for command in commands if command.key])
 
     def add_menus(self, commands, check_updates, settings, search, quit_app, open_path):

@@ -8,7 +8,7 @@ from marklatex.markup import completion
 from marklatex.views.fonts import add_app_fonts
 from marklatex.views.repaint import quiet_scrollbar
 from marklatex.views.text_places import Places
-from marklatex.views.theme import ACCENT_TEXT, MUTED, SELECTED, SYNTAX, TEXT, code_family, mode
+from marklatex.views.theme import ACCENT_TEXT, MUTED, SELECTED, SYNTAX, TEXT, code_family, mode, slim
 
 EMPTY_MESSAGE = "Open a note from the list, or press + New."
 LIST_KEYS = {"Up", "Down", "Return", "Tab", "Escape", "Shift_L", "Shift_R", "Control_L", "Control_R",
@@ -38,7 +38,7 @@ class Editor(ctk.CTkFrame):
         # The scrollbar is told where the text is when it scrolls: tell the numbers too.
         # (CTkTextbox keeps its tkinter Text and scrollbar in _textbox and _y_scrollbar.)
         self.inner = self.textbox._textbox
-        quiet_scrollbar(self.textbox._y_scrollbar)          # (see views/repaint.py)
+        slim(quiet_scrollbar(self.textbox._y_scrollbar))          # (see views/repaint.py)
         quiet_scrollbar(self.textbox._x_scrollbar)          # (there even when lines wrap)
         self.inner.configure(yscrollcommand=self.scrolled)
         self.inner.configure(spacing1=2, spacing3=2)        # a little air between the lines

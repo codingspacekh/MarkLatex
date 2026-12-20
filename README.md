@@ -85,7 +85,9 @@ diagrams: it loads the Mermaid library from the internet when you open it. Every
 else a diagram shows as its text. The preview's font can be changed in Settings.
 A table wider than the preview wraps its long cells onto more lines, like a web page.
 
-The ☰ button (`Ctrl+\`) hides the list of notes, for more room to write.
+The sidebar button (`Ctrl+\`) folds the list of notes into a narrow strip, for more room to write; the
+strip keeps the logo and the New note, Open and Search buttons. Every icon button names what it does when
+the mouse rests on it.
 Drag the bar between the editor and the preview to give one of them more room;
 double-click it to make them the same width again.
 

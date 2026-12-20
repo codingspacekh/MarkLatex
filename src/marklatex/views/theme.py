@@ -36,19 +36,12 @@ LINE = ("#e1e0ea", "#2a2a34")              # thin lines between parts
 TEXT = ("#1c1b29", "#e6e6f0")
 MUTED = ("#6b6a80", "#9a99ae")
 DANGER = ("#c62f3c", "#ff7b84")            # Delete
+SCROLL = ("#dcdbe6", "#33323f")            # scrollbars: light, out of the way ...
+SCROLL_HOVER = ("#b7b6c9", "#4c4b5e")      # ... and a little darker under the mouse
 PILL = ("#ffffff", "#3b3a4c")              # the chosen one of Notes | Search | Samples
 DIVIDER = LINE                             # the bar between the editor and the preview
 DIVIDER_HOVER = ("#b9b6e8", "#4b4790")
 QUIET = {"fg_color": "transparent", "text_color": TEXT, "hover_color": HOVER, "anchor": "w"}
-# A drop-down menu (CTkOptionMenu) that looks like a quiet box, not a bright button.
-# dynamic_resizing=False keeps it the same width whatever is chosen.
-DROPDOWN = {
-    "fg_color": SURFACE, "text_color": TEXT,
-    "button_color": SURFACE, "button_hover_color": HOVER,
-    "dropdown_fg_color": SURFACE, "dropdown_hover_color": SELECTED,
-    "dropdown_text_color": TEXT, "corner_radius": 8, "dynamic_resizing": False,
-}
-
 # The app's own fonts (assets/fonts, added for this app by views/fonts.py). If they
 # can't be added, "" is the system's font and MONO its typewriter font.
 UI_FONT = "Source Sans 3"                  # menus, buttons, lists: easy to read, and the PDF's font
@@ -69,6 +62,12 @@ def ui_font(size: int = 14, weight: str = "normal", slant: str = "roman") -> ctk
 
 def brand_font(size: int = 18) -> ctk.CTkFont:
     return ctk.CTkFont(family=FONTS["brand"] or FONTS["ui"], size=size, weight="bold")
+
+
+def slim(scrollbar):  # type: ignore[no-untyped-def]
+    """A thinner scrollbar (its bar 6 pixels wide), in the light scrollbar colours."""
+    scrollbar.configure(width=12, border_spacing=3, button_color=SCROLL, button_hover_color=SCROLL_HOVER)
+    return scrollbar
 
 
 def code_family() -> str:
@@ -94,7 +93,9 @@ def install_theme() -> None:
         theme[name].update(fg_color=list(SURFACE), border_color=list(LINE), border_width=1, corner_radius=8)
     theme["CTkTextbox"].update(fg_color=list(SURFACE), text_color=list(TEXT))
     theme["CTkLabel"]["text_color"] = list(TEXT)
-    theme["CTkScrollbar"].update(button_color=list(LINE), button_hover_color=list(DIVIDER_HOVER))
+    theme["CTkScrollbar"].update(button_color=list(SCROLL), button_hover_color=list(SCROLL_HOVER))
+    theme["CTkTextbox"].update(scrollbar_button_color=list(SCROLL),
+                               scrollbar_button_hover_color=list(SCROLL_HOVER))
     # Notes | Search | Samples: the chosen one is a white pill on a grey track
     theme["CTkSegmentedButton"].update(
         fg_color=list(LINE), selected_color=list(PILL), selected_hover_color=list(PILL),

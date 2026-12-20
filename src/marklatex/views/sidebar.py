@@ -1,26 +1,33 @@
+import sys
+
 import customtkinter as ctk
 from PIL import Image
 
 from marklatex.config import APP_NAME
 from marklatex.views import dialogs
+from marklatex.views.dropdown import Dropdown
 from marklatex.views.icon import ICON_PNG
+from marklatex.views.icons import icon
 from marklatex.views.repaint import quiet_scrollbar
 from marklatex.views.search_panel import SearchPanel
 from marklatex.views.theme import (
     DANGER,
-    DROPDOWN,
     HOVER,
     LINE,
     MUTED,
+    ON_ACCENT,
     QUIET,
     SELECTED,
     SIDEBAR,
     TEXT,
     brand_font,
+    slim,
     ui_font,
 )
+from marklatex.views.tooltip import tip
 
-# a button that is only its words and a thin frame: Open, Pin, Rename ...
+KEY = "Cmd" if sys.platform == "darwin" else "Ctrl"
+# a button that is only its icon and a thin frame: Open
 OUTLINE = {"fg_color": "transparent", "hover_color": HOVER, "text_color": TEXT, "border_width": 1,
            "border_color": LINE, "corner_radius": 8}
 
@@ -37,25 +44,26 @@ class Sidebar(ctk.CTkFrame):
         self.presenter = None                     # set by the app, see app.py
         self.files = None                         # the FilePresenter, for the Open button
         self.buttons = {}
+        self.rail = None                          # the narrow strip, while the list is hidden
         ctk.CTkFrame(self, width=1, corner_radius=0, fg_color=LINE).pack(side="right", fill="y")
 
-        # the app's name, with its icon
+        # the app's name, with its icon; New note and Open beside it
         brand = ctk.CTkFrame(self, fg_color="transparent")
-        brand.pack(fill="x", padx=16, pady=(16, 12))
+        brand.pack(fill="x", padx=(14, 12), pady=(16, 14))
         picture = Image.open(ICON_PNG)
         self.logo = ctk.CTkImage(picture, picture, size=(30, 30))
         ctk.CTkLabel(brand, text="", image=self.logo).pack(side="left")
-        ctk.CTkLabel(brand, text=APP_NAME, font=brand_font(19)).pack(side="left", padx=(9, 0))
-        top = ctk.CTkFrame(self, fg_color="transparent")
-        top.pack(fill="x", padx=12)
-        ctk.CTkButton(top, text="+  New note", height=34, font=ui_font(14, "bold"),
-                      command=lambda: self.presenter.new_note()).pack(side="left", fill="x", expand=True)
-        ctk.CTkButton(top, text="Open…", width=72, height=34, **OUTLINE,
-                      command=lambda: self.files.open_file()).pack(side="left", padx=(8, 0))
+        ctk.CTkLabel(brand, text=APP_NAME, font=brand_font(18)).pack(side="left", padx=(8, 0))
+        tip(ctk.CTkButton(brand, text="", image=icon("folder", 18), width=32, height=32, **OUTLINE,
+                          command=lambda: self.files.open_file()),
+            f"Open a Markdown file…  ({KEY}+O)").pack(side="right")
+        tip(ctk.CTkButton(brand, text="", image=icon("plus", 18, ON_ACCENT), width=32, height=32,
+                          corner_radius=8, command=lambda: self.presenter.new_note()),
+            f"New note  ({KEY}+N)").pack(side="right", padx=(0, 6))
         self.mode = ctk.CTkSegmentedButton(self, values=["Notes", "Search", "Samples"], height=32,
                                            command=self.switch_mode)
         self.mode.set("Notes")
-        self.mode.pack(fill="x", padx=12, pady=(14, 0))
+        self.mode.pack(fill="x", padx=12)
         self.count = ctk.CTkLabel(self, text="", anchor="w", text_color=MUTED, font=ui_font(12))
         self.count.pack(fill="x", padx=16, pady=(6, 0))
 
@@ -64,11 +72,10 @@ class Sidebar(ctk.CTkFrame):
         self.pages.pack(fill="both", expand=True, pady=4)
         self.notes_page = ctk.CTkFrame(self.pages, fg_color="transparent")
         self.tag_labels = {}                       # "#school (2)" -> "school"
-        self.tag_menu = ctk.CTkOptionMenu(self.notes_page, values=[ALL_NOTES], height=30,
-                                          **DROPDOWN, command=self.on_tag_menu)
+        self.tag_menu = Dropdown(self.notes_page, values=[ALL_NOTES], command=self.on_tag_menu)
         self.tag_menu.pack(fill="x", padx=12, pady=(4, 0))
         self.list = ctk.CTkScrollableFrame(self.notes_page, fg_color="transparent")
-        quiet_scrollbar(self.list._scrollbar)              # (see views/repaint.py)
+        slim(quiet_scrollbar(self.list._scrollbar))              # (see views/repaint.py)
         self.list.pack(fill="both", expand=True, padx=6, pady=4)
         self.search = SearchPanel(self.pages)
         self.samples_page = ctk.CTkFrame(self.pages, fg_color="transparent")
@@ -77,21 +84,25 @@ class Sidebar(ctk.CTkFrame):
                      text_color=MUTED, anchor="w", justify="left", wraplength=220
                      ).pack(fill="x", padx=12, pady=(4, 0))
         self.samples_list = ctk.CTkScrollableFrame(self.samples_page, fg_color="transparent")
-        quiet_scrollbar(self.samples_list._scrollbar)
+        slim(quiet_scrollbar(self.samples_list._scrollbar))
         self.samples_list.pack(fill="both", expand=True, padx=4, pady=4)
         self.switch_mode("Notes")
 
+        # the note's buttons, and the folder the notes are in
         actions = ctk.CTkFrame(self.notes_page, fg_color="transparent")
-        actions.pack(fill="x", padx=12)
-        ctk.CTkButton(actions, text="★ Pin", width=64, height=30, **OUTLINE,
-                      command=lambda: self.presenter.toggle_pin()).pack(side="left")
-        ctk.CTkButton(actions, text="Rename", width=74, height=30, **OUTLINE,
-                      command=lambda: self.presenter.rename_note()).pack(side="left", padx=6)
-        ctk.CTkButton(actions, text="Delete", width=64, height=30, **dict(OUTLINE, text_color=DANGER),
-                      command=lambda: self.presenter.delete_note()).pack(side="right")
-        self.folder = ctk.CTkButton(self.notes_page, text="", height=28, **dict(QUIET, text_color=MUTED),
+        actions.pack(fill="x", padx=10, pady=(2, 12))
+        for name, colour, words, does in (
+                ("trash", DANGER, "Delete this note", lambda: self.presenter.delete_note()),
+                ("pencil", TEXT, "Rename this note", lambda: self.presenter.rename_note()),
+                ("star", TEXT, "Pin it to the top, or unpin it", lambda: self.presenter.toggle_pin())):
+            tip(ctk.CTkButton(actions, text="", image=icon(name, 17, colour), width=30, height=30,
+                              **dict(QUIET, anchor="center"), corner_radius=8, command=does),
+                words).pack(side="right", padx=(2, 0))
+        self.folder = ctk.CTkButton(actions, text="", height=30, image=icon("folder", 16, MUTED),
+                                    compound="left", **dict(QUIET, text_color=MUTED), corner_radius=8,
                                     font=ui_font(12), command=lambda: self.presenter.change_folder())
-        self.folder.pack(fill="x", padx=10, pady=(6, 12))
+        tip(self.folder, "Where the notes are: click to choose another folder")
+        self.folder.pack(side="left", fill="x", expand=True)
 
     def switch_mode(self, mode):
         self.mode.set(mode)
@@ -110,14 +121,22 @@ class Sidebar(ctk.CTkFrame):
         self.switch_mode("Search")
 
     def set_visible(self, visible):
+        """Hidden, the list of notes leaves a narrow strip in its place: the logo, and
+        icons to bring the list back, start a note, open a file or search."""
+        if self.rail is None:
+            self.rail = Rail(self.master, self)
+            self.rail.grid(row=0, column=0, rowspan=4, sticky="ns")
+            self.rail.grid_remove()
         if visible:
+            self.rail.grid_remove()
             self.grid()                       # grid() again remembers the old place
         else:
             self.grid_remove()
+            self.rail.grid()
 
     # ---------- called by the presenter: showing things ----------
     def show_folder(self, name):
-        self.folder.configure(text=f"Folder: {name}   ·   change")
+        self.folder.configure(text=f" {name}")
 
     def on_tag_menu(self, label):
         self.presenter.tag_chosen(self.tag_labels.get(label))   # None for ALL_NOTES
@@ -186,3 +205,34 @@ class Sidebar(ctk.CTkFrame):
 
     def ask_folder(self):
         return dialogs.ask_folder(self.winfo_toplevel())
+
+
+class Rail(ctk.CTkFrame):
+    """The sidebar, collapsed: a narrow strip with the app's logo and its main icons."""
+
+    WIDTH = 56
+
+    def __init__(self, parent, sidebar):
+        super().__init__(parent, width=self.WIDTH, corner_radius=0, fg_color=SIDEBAR)
+        self.pack_propagate(False)
+        self.sidebar = sidebar
+        ctk.CTkFrame(self, width=1, corner_radius=0, fg_color=LINE).pack(side="right", fill="y")
+        logo = ctk.CTkLabel(self, text="", image=sidebar.logo, cursor="hand2")
+        logo.pack(pady=(16, 14))
+        logo.bind("<Button-1>", lambda event: self.presenter().toggle_sidebar())
+        tip(logo, f"{APP_NAME}: show the list of notes")
+        for name, words, does in (
+                ("sidebar", f"Show the list of notes  ({KEY}+\\)", lambda: self.presenter().toggle_sidebar()),
+                ("plus", f"New note  ({KEY}+N)", lambda: self.presenter().new_note()),
+                ("folder", f"Open a Markdown file…  ({KEY}+O)", lambda: sidebar.files.open_file()),
+                ("search", f"Search all notes  ({KEY}+F)", lambda: self.presenter().search())):
+            if name == "plus":                    # the main thing to do: in the accent colour
+                button = ctk.CTkButton(self, text="", image=icon(name, 18, ON_ACCENT), width=36, height=36,
+                                       corner_radius=8, command=does)
+            else:
+                button = ctk.CTkButton(self, text="", image=icon(name, 18), width=36, height=36,
+                                       **dict(QUIET, anchor="center"), corner_radius=8, command=does)
+            tip(button, words).pack(pady=3)
+
+    def presenter(self):
+        return self.sidebar.presenter

@@ -1,17 +1,11 @@
 """The preview puts in again only the runs that changed. Here, after each edit, it must
 look exactly like a preview that showed the new text from the start."""
 import re
-import tkinter as tk
 import unittest
 
 from marklatex.markup.note import read_note
 from marklatex.markup.rich_text import block_runs
-
-try:
-    ROOT = tk.Tk()
-    ROOT.withdraw()
-except tk.TclError:                                   # no screen (a server)
-    ROOT = None
+from tests.screen import ROOT
 
 if ROOT is not None:
     from marklatex.views import preview as preview_module

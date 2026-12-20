@@ -3,7 +3,8 @@ from tkinter import font as tkfont
 import customtkinter as ctk
 
 from marklatex.models.settings import APPEARANCES, MAX_FONT_SIZE, MIN_FONT_SIZE
-from marklatex.views.theme import DROPDOWN, MUTED, PREVIEW_FONTS, QUIET, SIDEBAR, SYSTEM_FONT
+from marklatex.views.dropdown import Dropdown
+from marklatex.views.theme import MUTED, PREVIEW_FONTS, QUIET, SIDEBAR, SYSTEM_FONT
 
 SWITCHES = [("autosave", "Save by itself while I type", ""),     # (setting, its words, a hint)
             ("line_numbers", "Line numbers", ""),
@@ -43,7 +44,7 @@ class SettingsPanel(ctk.CTkFrame):
         self.heading("Preview font")
         installed = set(tkfont.families(self))
         self.fonts = [SYSTEM_FONT] + [family for family in PREVIEW_FONTS if family in installed]
-        self.family = ctk.CTkOptionMenu(self, values=self.fonts, command=self.font_chosen, **DROPDOWN)
+        self.family = Dropdown(self, values=self.fonts, command=self.font_chosen)
         self.family.pack(fill="x", padx=16)
 
         self.switches = {}

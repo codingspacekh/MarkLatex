@@ -26,7 +26,7 @@ from marklatex.markup.rich_text import FONT, Run, Table
 from marklatex.markup.table_layout import lay_out
 from marklatex.views.fonts import add_app_fonts, tk_family
 from marklatex.views.repaint import quiet_scrollbar
-from marklatex.views.theme import FONTS, PREVIEW, code_family, is_dark, mode
+from marklatex.views.theme import FONTS, PREVIEW, code_family, is_dark, mode, slim
 
 EMPTY_MESSAGE = "The preview shows up here."
 MAX_PICTURE = (480, 360)
@@ -73,7 +73,7 @@ class Preview(ctk.CTkFrame):
         self.job = None                      # a waiting lay_out_again()
         self.text = tk.Text(self, wrap="word", borderwidth=0, highlightthickness=0,
                             padx=PADDING, pady=16, cursor="arrow")
-        scrollbar = quiet_scrollbar(ctk.CTkScrollbar(self, command=self.text.yview))
+        scrollbar = slim(quiet_scrollbar(ctk.CTkScrollbar(self, command=self.text.yview)))
         self.text.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
         self.text.pack(side="left", fill="both", expand=True)
