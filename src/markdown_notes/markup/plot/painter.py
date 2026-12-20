@@ -152,8 +152,13 @@ class Painter:
         names = dict(word.split("=", 1) for word in item.words if "=" in word)
         if "numbers" in item.words:
             self.axis_numbers(item)
-        self.axes.annotate(names.get("x", ""), (right, 0), xytext=(0, -5), textcoords="offset points",
-                           ha="right", va="top", style="italic")
+        if "numbers" in item.words:                          # past the arrow's tip: under it, it
+            self.axes.annotate(names.get("x", ""), (right, 0), xytext=(5, 0),   # would sit on the
+                               textcoords="offset points", ha="left", va="center",   # last number
+                               style="italic")
+        else:
+            self.axes.annotate(names.get("x", ""), (right, 0), xytext=(0, -5), textcoords="offset points",
+                               ha="right", va="top", style="italic")
         self.axes.annotate(names.get("y", ""), (0, top), xytext=(4, 0), textcoords="offset points",
                            ha="left", va="top", style="italic")
 

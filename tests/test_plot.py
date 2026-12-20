@@ -109,6 +109,13 @@ class MoreShapesTest(unittest.TestCase):
         label = next(text for text in painter.axes.texts if text.get_text() == "end")
         self.assertEqual(label.xy, (4, 2))
 
+    def test_a_numbered_x_axis_has_its_name_past_the_arrow(self):
+        for words, side in (("", "right"), (", numbers", "left")):   # under the arrow, it would
+            with self.subTest(words=words):                         # sit on the last number
+                painter = painted(f'axes: x "time / s", y "v"{words}\ncurve: y = x for x from 0 to 5')
+                name = next(text for text in painter.axes.texts if text.get_text() == "time / s")
+                self.assertEqual(name.get_horizontalalignment(), side)
+
 
 def painted(source: str) -> "plot.Painter":
     from matplotlib.figure import Figure

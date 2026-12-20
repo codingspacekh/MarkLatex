@@ -23,8 +23,9 @@ text, formulas, drawings and documents, with example papers to copy.
 
 The **Samples** tab in the sidebar lists whole documents made with the app: cheat sheets
 for Cambridge 9702 Physics and 9709 Mathematics and the IMO, a geometry lesson (in one
-and two columns), a Khmer physics cheat sheet, and Bac II maths papers in Khmer. Click
-one and a copy opens among your notes as "Sample - ...", to read, change or export.
+and two columns), a chemistry worksheet, a Khmer physics cheat sheet, and Bac II maths
+papers in Khmer. Click one and a copy opens among your notes as "Sample - ...", to read,
+change or export.
 A note of that name is never written over, so your changes to a copy are kept.
 
 ## Writing: line numbers and suggestions
