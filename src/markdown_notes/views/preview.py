@@ -190,6 +190,14 @@ class Preview(ctk.CTkFrame):
             "gap_below": dict(spacing3=12),
             "bold": dict(font=font(bold=True)),
             "italic": dict(font=font(italic=True)),
+            "strike": dict(overstrike=True),              # ~~gone~~
+            "sub": dict(font=font(0.7), offset=-round(size * 0.25)),     # H~2~O
+            "sup": dict(font=font(0.7), offset=round(size * 0.45)),      # x^2^, a footnote's number
+            "mark": dict(),                               # ==marked== (yellow: apply_colors)
+            "kbd": dict(font=(MONO, -(size - 2))),        # <kbd>Ctrl</kbd>
+            "footnote": dict(), "footnote_rule": dict(spacing1=18),
+            "dt": dict(font=font(bold=True), spacing1=4),  # a definition list's word,
+            "dd": dict(font=font(), lmargin1=24, lmargin2=24, spacing3=6),   # and its meaning
             "small": dict(font=font(0.85)),              # ::: small (grey: apply_colors)
             "small_bold": dict(font=font(0.85, bold=True)),
             "small_italic": dict(font=font(0.85, italic=True)),
@@ -260,6 +268,9 @@ class Preview(ctk.CTkFrame):
         for tag in ("code", "codeblock", "h1_code", "h2_code", "h3_code"):
             self.text.tag_configure(tag, background=colors["code_background"])
         self.text.tag_configure("code_margin", lmargincolor=colors["background"])
+        self.text.tag_configure("mark", background="#5c4d00" if is_dark() else "#fff3a3")
+        self.text.tag_configure("kbd", background=colors["code_background"])
+        self.text.tag_configure("footnote", foreground=colors["link"])
         dark = is_dark()
         for name in BAND_COLORS:
             for tag, (back, words) in ((f"band_{name}", band_colors(name, dark)),

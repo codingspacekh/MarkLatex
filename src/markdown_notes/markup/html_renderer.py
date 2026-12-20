@@ -9,7 +9,9 @@ from urllib.parse import quote
 
 from markdown_notes.markup import plot
 from markdown_notes.markup.numbering import CSS_KINDS, style_parts
-from markdown_notes.markup.parser import Block, parse, parse_inline
+from markdown_notes.markup.parser import Block, parse, parse_inline, task
+
+INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup": "sup"}
 
 
 def inline_html(text: str) -> str:
@@ -39,6 +41,11 @@ def inline_html(text: str) -> str:
             parts.append(f'<span class="font" style="font-family: {family}, var(--fonts)">{words}</span>')
         elif span.kind == "image":
             parts.append(f'<img alt="{escape(span.text)}" src="{escape(span.target)}" />')
+        elif span.kind in INLINE_TAGS:                    # ~~gone~~ ==marked== H~2~O x^2^ <kbd>
+            parts.append(f"<{INLINE_TAGS[span.kind]}>{words}</{INLINE_TAGS[span.kind]}>")
+        elif span.kind == "footnote":                     # [^1]: its number, a link to its words
+            parts.append(f'<sup class="footnote-ref"><a href="#fn-{words}" id="fnref-{words}">'
+                         f"{words}</a></sup>")
         elif span.kind == "fill":                         # {fill}: a dotted line to write on
             length = f' style="width: {span.target}"' if span.target else ""
             parts.append(f'<span class="fill{" fixed" if span.target else ""}"{length}></span>')
@@ -142,10 +149,33 @@ def block_html(block: Block) -> str:
         return f"<blockquote>\n{inside}\n</blockquote>"
     if block.kind in ("list", "numbered"):
         tag = "ul" if block.kind == "list" else "ol"
-        items = "\n".join(f"<li>{inline_html(item)}{nested_html(block.nested.get(number, []))}</li>"
-                          for number, item in enumerate(block.items))
-        return f"<{tag}{list_attributes(block)}>\n{items}\n</{tag}>"
+        items = "\n".join(item_html(block, number, item) for number, item in enumerate(block.items))
+        tasks = any(task(item)[0] is not None for item in block.items)
+        classes = ' class="contains-task-list"' if tasks else ""
+        return f"<{tag}{list_attributes(block)}{classes}>\n{items}\n</{tag}>"
+    if block.kind == "definitions":                       # Catalyst / : speeds up a reaction
+        rows = "\n".join((f"<dt>{inline_html(word)}</dt>\n" if word else "")
+                         + f"<dd>{inline_html(meaning)}</dd>" for word, meaning in block.rows)
+        return f"<dl>\n{rows}\n</dl>"
+    if block.kind == "footnotes":                         # at the note's end, numbered
+        notes = "\n".join(f'<li id="fn-{number}">{inline_html(words)} '
+                          f'<a href="#fnref-{number}" class="footnote-back">↩</a></li>'
+                          for number, words in enumerate(block.items, start=1))
+        return f"<section class=\"footnotes\">\n<hr />\n<ol>\n{notes}\n</ol>\n</section>"
     return f"<p>{inline_html(block.text)}</p>"
+
+
+def item_html(block: Block, number: int, item: str) -> str:
+    """One <li>: a checkbox first for - [ ] and - [x] (as GitHub writes it), and its own
+    number if the list's numbers skip (an answer key's 1. 7. 12.)."""
+    ticked, words = task(item)
+    box = kind = ""
+    if ticked is not None:
+        box = ('<input type="checkbox" class="task-list-item-checkbox" disabled'
+               + (" checked" if ticked else "") + " /> ")
+        kind = ' class="task-list-item"'
+    value = f' value="{block.numbers[number]}"' if number < len(block.numbers) else ""
+    return f"<li{kind}{value}>{box}{inline_html(words)}{nested_html(block.nested.get(number, []))}</li>"
 
 
 def list_attributes(block: Block) -> str:

@@ -37,6 +37,9 @@ class Piece:
     breaks: bool = False                                  # the line ends after it (a line ending in \)
     family: str = ""                                      # its font, if not the words' own
     dots: bool = False                                    # {fill}: a dotted line to write on
+    scale: float = 1.0                                    # its letters' size: 0.7 for H~2~O, x^2^
+    rise: float = 0.0                                     # mm above the line (below: less than 0)
+    strike: bool = False                                  # ~~a line through it~~
     stretch: bool = False                                 # ... taking what is left of its line
 
 
@@ -55,12 +58,19 @@ BADGE_PAD = 1.2                                           # mm of colour on each
 FILL_LEAST = 12.0                                         # mm: a {fill} is never shorter
 
 
+MARK_COLOR = (255, 243, 163)                              # ==marked==: pale yellow behind it
+SCRIPT = 0.7                                              # H~2~O, x^2^, a footnote's number: smaller
+RISES = {"sup": 0.36, "footnote": 0.36, "sub": -0.14}     # ... and up or down, in em
+
+
 def joins(piece: Piece, after: Piece) -> bool:
     """True if the next piece is more of the same word, cut only where a line may
     break (Khmer words): it is drawn together with this one."""
     return (piece.soft and not piece.space and not piece.png and not after.png and not after.lead
-            and (piece.style, piece.color, piece.link, piece.fill, piece.family) ==
-            (after.style, after.color, after.link, after.fill, after.family))
+            and (piece.style, piece.color, piece.link, piece.fill, piece.family, piece.scale, piece.rise,
+             piece.strike) ==
+            (after.style, after.color, after.link, after.fill, after.family, after.scale, after.rise,
+             after.strike))
 
 
 def stretched(line: list[Piece], width: float) -> list[Piece]:
@@ -87,6 +97,7 @@ class Words:
         # the Khmer letters' font, if they have their own (font: Georgia in a Khmer note)
         self.khmer = self.fonts.khmer_heading if self.family == self.fonts.heading else self.fonts.khmer
         self.letters: dict[tuple[str, str], Collection[int]] = {}   # (family, style) -> its letters
+        self.scale = 1.0                                  # the size of the letters being measured
 
     def pieces(self, text: str, style: str = "", color: tuple[int, int, int] = TEXT_COLOR) -> list[Piece]:
         """The text cut into words and formulas. style is for all of it: "B" in a table's
@@ -113,7 +124,8 @@ class Words:
                     continue
                 span = Span("code", f"${span.text}$")      # can't be drawn: its LaTeX
             letters = style + {"bold": "B", "italic": "I", "link": "U", "badge": "B"}.get(span.kind, "")
-            kind = "code" if span.kind == "code" else "".join(sorted(set(letters), key="BIU".index))
+            kind = "code" if span.kind in ("code", "kbd") else "".join(sorted(set(letters), key="BIU".index))
+            self.scale = SCRIPT if span.kind in RISES else 1.0
             link = span.target if span.kind == "link" else ""
             own = ""                                       # [សាលា]{font="Moul"}: its font
             if span.kind == "font":
@@ -134,17 +146,23 @@ class Words:
                     upright = kind.replace("I", "") if has_khmer(khmer_word) else kind   # words. Khmer is
                     for part, part_style, family in self.by_font(khmer_word, upright, own):  # never
                         self.font(part_style, family)                                      # slanted
-                        found.append(Piece(pdf.get_string_width(part), 0, 0.75 * self.em, 0.25 * self.em,
+                        rise = RISES.get(span.kind, 0.0) * self.em
+                        found.append(Piece(pdf.get_string_width(part), 0,
+                                           0.75 * self.em * self.scale + max(rise, 0),
+                                           0.25 * self.em * self.scale + max(-rise, 0),
                                            part, part_style, b"", LINK_BLUE if link else color, link,
-                                           family=family))
+                                           family=family, scale=self.scale, rise=rise,
+                                           strike=span.kind == "strike"))
                     found[-1].soft = True
                 found[-1].soft = False
                 found[-1].space = space
                 self.font(kind, own)
-            if span.kind in ("code", "badge") and len(found) > first:   # a box behind it
-                words_color, back = ((color, CODE_BACKGROUND) if span.kind == "code"
+            self.scale = 1.0
+            if span.kind in ("code", "kbd", "badge", "mark") and len(found) > first:   # a box behind it
+                words_color, back = ((color, CODE_BACKGROUND) if span.kind in ("code", "kbd")
+                                     else (color, MARK_COLOR) if span.kind == "mark"
                                      else tuple(rgb(c) for c in badge_colors(span.target)))
-                pad = CODE_PAD if span.kind == "code" else BADGE_PAD
+                pad = BADGE_PAD if span.kind == "badge" else CODE_PAD
                 for piece in found[first:]:
                     piece.fill = back
                     piece.color = words_color if span.kind == "badge" else piece.color
@@ -182,13 +200,14 @@ class Words:
             self.letters[family, style] = set(font.cmap) if isinstance(font, TTFFont) else set()
         return self.letters[family, style]
 
-    def font(self, style: str, family: str = "") -> None:
+    def font(self, style: str, family: str = "", scale: float | None = None) -> None:
+        size = self.size * (self.scale if scale is None else scale)
         if style == "fallback":
-            self.pdf.set_font(self.fonts.fallback, "", self.size)
+            self.pdf.set_font(self.fonts.fallback, "", size)
         elif style == "code":
-            self.pdf.set_font(self.fonts.code, "", self.size * CODE_SCALE)
+            self.pdf.set_font(self.fonts.code, "", size * CODE_SCALE)
         else:
-            self.pdf.set_font(family or self.family, style, self.size)
+            self.pdf.set_font(family or self.family, style, size)
 
     @staticmethod
     def width(pieces: list[Piece]) -> float:
@@ -250,13 +269,19 @@ class Words:
                 pdf.image(io.BytesIO(piece.png), x=x, y=baseline - piece.above, w=piece.width,
                           h=piece.above + piece.below)
             elif not (number and joins(line[number - 1], piece)):   # drawn with the piece before
-                self.font(piece.style, piece.family)
+                self.font(piece.style, piece.family, piece.scale)
                 pdf.set_text_color(*piece.color)
                 text, last = piece.text, number
                 while last + 1 < len(line) and joins(line[last], line[last + 1]):   # a word's
                     last += 1                              # syllables, drawn as one
                     text += line[last].text
-                self.put(text, x + piece.lead, baseline)
+                self.put(text, x + piece.lead, baseline - piece.rise)
+            if piece.strike:                               # ~~gone~~: a line through it (and the
+                more = piece.space if number + 1 < len(line) and line[number + 1].strike else 0
+                pdf.set_draw_color(*piece.color)          # space, if the next word is struck too)
+                pdf.set_line_width(max(0.2, 0.06 * self.em))
+                pdf.line(x, baseline - 0.27 * self.em, x + piece.width + more, baseline - 0.27 * self.em)
+                pdf.set_line_width(0.2)
             if piece.link:
                 pdf.link(x, baseline - piece.above, piece.width, piece.above + piece.below, piece.link)
             x += piece.width + piece.space

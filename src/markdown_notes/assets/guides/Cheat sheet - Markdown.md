@@ -21,6 +21,11 @@ More: [[Cheat sheet - Math]] for formulas, [[Cheat sheet - Drawings]] for graphs
 | `[OK]{.green}` | a badge: [OK]{.green} |
 | `$x^2$` | a formula: $x^2$ |
 | `\$5` | a dollar sign: \$5 |
+| `~~old~~` | struck out: ~~old~~ |
+| `==key words==` | marked in yellow: ==key words== |
+| `H~2~O` `x^2^` | small and low, small and high: H~2~O, x^2^ |
+| `<kbd>Ctrl</kbd>` | a key: <kbd>Ctrl</kbd> |
+| `a fact[^1]` | a footnote's number[^1]; its words go on a line of their own, anywhere: `[^1]: The source.` |
 | `<!-- a note to me -->` | nothing: a comment only shows in the editor |
 
 Code in a sentence goes between two back-ticks (the key left of 1): `print("hi")`.
@@ -75,7 +80,23 @@ A numbered list counts the way its first item does:
 | `ក.` `១.` | Khmer letters, Khmer digits |
 | `3.` | starts at 3 |
 
-To-do lists (`- [ ] job`) show their brackets as they are.
+Numbers that jump, like an answer key's `1.` `7.` `12.`, stay as written.
+
+```markdown
+- [ ] a box to tick
+- [x] a ticked box
+
+Catalyst
+: speeds up a reaction without being used up.
+```
+
+- [ ] a box to tick
+- [x] a ticked box
+
+Catalyst
+: speeds up a reaction without being used up.
+
+[^1]: Footnotes come together at the end of the note, numbered in the order they come.
 
 ## Links, notes and tags
 

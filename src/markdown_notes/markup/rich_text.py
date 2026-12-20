@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from markdown_notes.markup import plot
 from markdown_notes.markup.alerts import heading_look
 from markdown_notes.markup.numbering import list_marker
-from markdown_notes.markup.parser import Block, fill_length, parse, parse_inline
+from markdown_notes.markup.parser import Block, fill_length, parse, parse_inline, task
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
 FONT = "font:"                  # a tag like "font:Moul": these words in the font Moul
@@ -67,6 +67,8 @@ def inline_runs(text: str, base: str) -> list[Run]:
             runs.append(Run(f" {span.text} ", (base, "badge", f"badge_{span.target}")))
         elif span.kind == "font":                        # [សាលា]{font="Moul"}: the view finds
             runs.append(Run(span.text, (base, FONT + span.target)))   # the font (FONT in front)
+        elif span.kind == "footnote":                    # [^1]: its number, small and up
+            runs.append(Run(span.text, (base, "sup", "footnote")))
         elif span.kind == "fill":                        # {fill}: dots. The preview can't stretch
             runs.append(Run(fill_dots(span.target), (base, "muted")))   # them to the line's end
         else:                                            # bold, italic, code, link
@@ -224,12 +226,30 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
         elif block.kind in ("list", "numbered"):
             for number, item in enumerate(block.items, start=1):
                 marker = "•  " if block.kind == "list" else f"{list_marker(block, number)}  "
+                ticked, item = task(item)
+                if ticked is not None:                   # - [ ] / - [x]: a box, ticked or not
+                    box = "☑" if ticked else "☐"
+                    marker = f"{box}  " if block.kind == "list" else f"{marker}{box} "
                 runs.append(Run(marker, ("li", "marker")))
                 inner = block.nested.get(number - 1, [])
                 if item or not inner or inner[0].kind not in ("list", "numbered"):
                     runs += inline_runs(item, "li")
                     runs.append(Run("\n", ("li",)))
                 runs += [deeper(run) for run in block_runs(inner)]     # (VI. ក. ...: on its line)
+        elif block.kind == "definitions":                # the word in bold, its meaning under it
+            for word, meaning in block.rows:
+                if word:
+                    runs += [Run(run.text, (*run.tags, "bold"), run.target)
+                             for run in inline_runs(word, "dt")]
+                    runs.append(Run("\n", ("dt",)))
+                runs += inline_runs(meaning, "dd")
+                runs.append(Run("\n", ("dd",)))
+        elif block.kind == "footnotes":                  # at the end: a short line, then them
+            runs.append(Run("―――――\n", ("footnote_rule", "small")))
+            for number, words in enumerate(block.items, start=1):
+                runs.append(Run(f"{number}.  ", ("li", "small", "marker")))
+                runs += [small(run) for run in inline_runs(words, "li")]
+                runs.append(Run("\n", ("li", "small")))
         elif block.kind == "quote":
             runs += quote_runs(block)
         elif block.kind == "frame":                      # ::: frame: like a box with no title,

@@ -87,6 +87,13 @@ FRAME_CSS = ("  .frame { border: 1px solid #d0d7de; padding: 4px 18px; margin: 1
              "      bottom left, bottom left, bottom right, bottom right; }")
 BADGE_CSS = "\n".join(
     ["  .badge { font-size: 0.8em; font-weight: 600; padding: 1px 7px; border-radius: 4px; }",
+     "  kbd { font: 0.85em var(--mono, monospace); padding: 1px 5px; border: 1px solid #c9d1d9;"
+     " border-bottom-width: 2px; border-radius: 4px; background: #f6f8fa; }",
+     "  mark { background: #fff3a3; padding: 0 2px; }",
+     "  .task-list-item { list-style: none; } .task-list-item input { margin: 0 0.4em 0 -1.4em; }",
+     "  dt { font-weight: 700; margin-top: 8px; } dd { margin: 2px 0 6px 1.6em; }",
+     "  .footnotes { font-size: 0.85em; color: #57606a; margin-top: 32px; }",
+     "  .footnotes hr { width: 30%; margin-left: 0; } .footnote-back { text-decoration: none; }",
      "  .band { padding: 4px 12px; border: none; border-radius: 4px; }",
      "  .grid { display: flex; flex-wrap: wrap; gap: 4px 1.5em; margin: 8px 0 16px; break-inside: avoid; }",
      "  .grid > div { flex: 0 1 auto; min-width: var(--share); }",

@@ -66,6 +66,16 @@ LINE_BREAK = "\u2028"
 # what is left of it, like LaTeX's \\dotfill). {fill 4cm}: one 4 cm long (cm, mm or em).
 FILL = r"\{fill(?:\s+(?P<fill_width>\d+(?:\.\d+)?(?:cm|mm|em)))?\}"
 
+# [^1]: a footnote's mark (its words are at the note's end: see footnotes). The other
+# marks, the way GitHub and Pandoc write them: ~~struck out~~, H~2~O, x^2^, ==marked==,
+# and <kbd>Ctrl</kbd> for a key. A ~ or ^ pair holds no spaces (so "about ~5 people" stays).
+FOOTNOTE_REF = r"\[\^(?P<footnote>[^\]\s]+)\]"
+STRIKE = r"~~(?P<strike_text>[^~\n]+?)~~"
+SUB = r"(?<![~\w\\])~(?P<sub_text>[^~\s]+)~(?!~)|(?<=\w)~(?P<sub_after>[^~\s]+)~(?!~)"
+SUP = r"\^(?P<sup_text>[^\^\s\[\]]+)\^"
+MARK = r"==(?P<mark_text>[^=\s](?:[^=\n]*[^=\s])?)=="
+KBD = r"<kbd>(?P<kbd_text>[^<\n]+)</kbd>"
+
 INLINE = re.compile(
     r"(?P<line_break>\u2028[ \t\n]*)"
     r"|(?P<code>`(?P<code_text>[^`]+)`)"
@@ -73,11 +83,17 @@ INLINE = re.compile(
     rf"|(?P<math>{MATH})"
     rf"|(?P<paren>{PAREN_MATH})"
     rf"|(?P<wikilink>{WIKILINK})"
+    rf"|(?P<footnote_ref>{FOOTNOTE_REF})"
     r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
     rf"|(?P<font>{FONT_SPAN})"
     rf"|(?P<badge>{BADGE})"
     rf"|(?P<fill>{FILL})"
     r"|(?P<link>\[(?P<label>[^\]]+)\]\((?P<href>[^)\s]+)\))"
+    rf"|(?P<strike>{STRIKE})"
+    rf"|(?P<mark>{MARK})"
+    rf"|(?P<kbd>{KBD})"
+    rf"|(?P<sub>{SUB})"
+    rf"|(?P<sup>{SUP})"
     r"|(?P<bold>\*\*(?P<bold_text>[^*]+?)\*\*)"
     r"|(?P<italic>(?<![*\w])\*(?P<italic_text>[^*\s][^*]*?)\*(?!\*))"
     rf"|(?P<tag>{TAG})"
@@ -87,7 +103,9 @@ INLINE = re.compile(
 @dataclass
 class Block:
     kind: str                   # heading, paragraph, list, numbered, quote, code, rule, table, math,
-                                # frame (::: frame: a box around its blocks)
+                                # frame (::: frame: a box around its blocks), footnotes (the
+                                # note's footnotes, at its end: items, numbered 1, 2, 3),
+                                # definitions (rows of [word, meaning])
     text: str = ""              # the words (for code: the code itself; for math: the LaTeX)
     level: int = 0              # 1 to 6, for headings
     items: list[str] = field(default_factory=list)  # for list and numbered
@@ -105,6 +123,8 @@ class Block:
                                 # for a table, "headless" (its header row was empty); for a
                                 # frame, its colour
     start: int = 1              # for a numbered list: its first number (II. starts at 2)
+    numbers: list[int] = field(default_factory=list)   # for a numbered list whose numbers skip,
+                                # like an answer key's 1. 7. 12.: each item's own number
     plain: bool = False         # for a table: no header and no lines (a ::: grid)
     small: bool = False         # inside ::: small: small grey words, like a note under a figure
 
@@ -113,7 +133,8 @@ class Block:
 class Span:
     kind: str                   # text, bold, italic, code, math, link, image, wikilink, tag, badge, font,
                                 # fill ({fill}: its target is its length, like "4cm", or "" for
-                                # the rest of the line)
+                                # the rest of the line), strike, mark, kbd, sub, sup, footnote (its
+                                # text is its number)
     text: str                   # what is shown (for an image: the alt text)
     target: str = ""            # where a link goes, or the image file, a badge's colour, a font
 
@@ -322,6 +343,7 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
     if first := NUMBERED.match(lines[i]):                     # I. II. ..., ក. ខ. ...: see numbering.py
         (style, start), bracket = style_and_number(first[1]), first[2].replace(".", "")
     items: list[str] = []
+    written: list[int] = []                                  # each item's number, as written
     nested: dict[int, list[Block]] = {}
     while i < len(lines) and (lines[i].strip() or items and goes_on(lines, i, base)):
         if indent(lines[i]) >= base + 2 and items or not lines[i].strip():   # under the item above
@@ -340,6 +362,8 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
         elif (match := pattern.match(lines[i])) and (pattern is BULLET
                                                      or style_and_number(match[1], style)[0] == style):
             words = match[match.re.groups]                  # its words: the last group
+            if pattern is NUMBERED:
+                written.append(style_and_number(match[1], style)[1])
             if pattern is NUMBERED and starts_list(words):  # VI. ក. Solve ...: a list on the item's
                 items.append("")                            # line. It is read as if "ក. Solve ..."
                 lines[i] = " " * match.start(match.re.groups) + words   # were on the next line,
@@ -352,7 +376,12 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
     if pattern is BULLET:
         return Block("list", items=items, nested=nested), i
     kind = ("" if style == "1" else style) + bracket                 # "", "I", "a)" ...
-    return Block("numbered", items=items, nested=nested, style=kind, start=start), i
+    # Numbers that go up by one are counted from the first, like Markdown (1. 1. 1. is 1 2 3
+    # too). Numbers that jump ahead, like an answer key's 1. 7. 12., are kept as written.
+    jumps = len(written) == len(items) and any(later > earlier + 1 for earlier, later
+                                                 in zip(written, written[1:], strict=False))
+    return Block("numbered", items=items, nested=nested, style=kind, start=start,
+                 numbers=written if jumps else []), i
 
 
 def parse(text: str) -> list[Block]:
@@ -363,12 +392,59 @@ def parse(text: str) -> list[Block]:
 
 def parse_body(settings: dict[str, str], body: str) -> list[Block]:
     """The blocks of a note whose settings are split off already (note.read_note)."""
+    body, notes = footnotes(body)
     blocks = parse_blocks(body)
+    if notes:
+        blocks.append(Block("footnotes", items=notes))
     if formulas_left(settings):
         for block in every_block(blocks):
             if block.kind == "math":
                 block.style = "left"
     return blocks
+
+
+FOOTNOTE_TEXT = re.compile(r"^\[\^([^\]\s]+)\]:[ \t]?(.*)$")      # [^1]: the footnote's words
+
+
+def footnotes(body: str) -> tuple[str, list[str]]:
+    """Footnotes, like GitHub's: "see this[^1]", and anywhere in the note a line
+    "[^1]: what it says" (lines under it moved in by 2 spaces go on with it).
+
+    The lines with their words are taken out, and they come back at the note's end
+    in a "footnotes" block, numbered 1, 2, 3 in the order the note first points to
+    them, whatever their names were ([^note] too). The marks become those numbers.
+    A footnote nothing points to is left out."""
+    texts: dict[str, str] = {}
+    kept: list[str] = []
+    lines, i, fenced = body.split("\n"), 0, False
+    while i < len(lines):
+        line = lines[i]
+        if is_fence(line):
+            fenced = not fenced
+        if not fenced and (found := FOOTNOTE_TEXT.match(line)):
+            words = [found[2].strip()]
+            i += 1
+            while i < len(lines) and lines[i].strip() and indent(lines[i]) >= 2:
+                words.append(lines[i].strip())
+                i += 1
+            texts[found[1]] = " ".join(words)
+            continue
+        kept.append(line)
+        i += 1
+    if not texts:
+        return body, []
+    numbers: dict[str, int] = {}
+
+    def number(found: re.Match[str]) -> str:
+        if found[1] not in texts:
+            return found[0]                               # no words for it: left as it is
+        numbers.setdefault(found[1], len(numbers) + 1)
+        return f"[^{numbers[found[1]]}]"
+
+    parts = CODE.split("\n".join(kept))                   # (not in code: the odd parts)
+    body = "".join(part if odd % 2 else re.sub(FOOTNOTE_REF, number, part)
+                   for odd, part in enumerate(parts))
+    return body, [texts[name] for name in sorted(numbers, key=numbers.__getitem__)]
 
 
 def every_block(blocks: list[Block]) -> list[Block]:
@@ -441,6 +517,9 @@ def parse_blocks(text: str) -> list[Block]:
         elif is_table_start(lines, i):
             block, i = parse_table(lines, i)
             blocks.append(block)
+        elif i + 1 < len(lines) and DEFINITION_LINE.match(lines[i + 1]):
+            block, i = parse_definitions(lines, i)        # a word, then ": what it means"
+            blocks.append(block)
         else:                                              # a paragraph: lines until a gap
             words = [with_break(line)]
             i += 1
@@ -450,6 +529,49 @@ def parse_blocks(text: str) -> list[Block]:
                 i += 1
             blocks.append(Block("paragraph", "\n".join(words).rstrip(LINE_BREAK)))
     return blocks
+
+
+DEFINITION_LINE = re.compile(r"^:[ \t]+(.*)$")              # ": what the word above means"
+
+
+def parse_definitions(lines: list[str], i: int) -> tuple[Block, int]:
+    """A definition list (Pandoc's): a word or words on one line, and what they mean
+    on the next, after ": ". More lines moved in go on with the meaning, and more words
+    may follow, with or without an empty line between.
+
+        Catalyst
+        : speeds up a reaction without being used up.
+
+    rows: [[the word, what it means], ...]; a second meaning has "" for its word."""
+    rows: list[list[str]] = []
+    while i + 1 < len(lines) and lines[i].strip() and DEFINITION_LINE.match(lines[i + 1]):
+        term, i = lines[i].strip(), i + 1
+        while i < len(lines) and (found := DEFINITION_LINE.match(lines[i])):
+            meaning = [with_break(found[1])]
+            i += 1
+            while i < len(lines) and lines[i].strip() and indent(lines[i]) >= 2:
+                meaning.append(with_break(lines[i]))
+                i += 1
+            rows.append([term, "\n".join(meaning).rstrip(LINE_BREAK)])
+            term = ""
+        j = i
+        while j < len(lines) and not lines[j].strip():
+            j += 1                                         # an empty line, then another word?
+        if j + 1 < len(lines) and DEFINITION_LINE.match(lines[j + 1]) and not starts_block(lines[j]):
+            i = j
+    return Block("definitions", rows=rows), i
+
+
+TASK = re.compile(r"^\[([ xX])\][ \t]+")                    # - [ ] to do,  - [x] done
+
+
+def task(item: str) -> tuple[bool | None, str]:
+    """A list item that is a checkbox, like GitHub's: (ticked?, its words). (None,
+    the item) for any other item."""
+    found = TASK.match(item)
+    if found is None:
+        return None, item
+    return found[1] != " ", item[found.end():]
 
 
 def with_break(line: str) -> str:
@@ -498,6 +620,18 @@ def parse_inline(text: str) -> list[Span]:
             spans.append(Span("badge", match["badge_text"], match["badge_color"].lower()))
         elif match["fill"]:
             spans.append(Span("fill", "", match["fill_width"] or ""))
+        elif match["footnote_ref"]:                       # [^2]: its number (see footnotes)
+            spans.append(Span("footnote", match["footnote"]))
+        elif match["strike"]:
+            spans += styled("strike", match["strike_text"])
+        elif match["mark"]:
+            spans += styled("mark", match["mark_text"])
+        elif match["kbd"]:
+            spans.append(Span("kbd", match["kbd_text"]))
+        elif match["sub"]:
+            spans.append(Span("sub", match["sub_text"] or match["sub_after"]))
+        elif match["sup"]:
+            spans.append(Span("sup", match["sup_text"]))
         elif match["bold"]:
             spans += styled("bold", match["bold_text"])
         else:

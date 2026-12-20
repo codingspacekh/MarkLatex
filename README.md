@@ -219,6 +219,16 @@ An arc over letters, `\arc{AB}` (or `\overset{\frown}{AB}`), is as wide as they 
 formula can be in the title of a box: `> [!IMPORTANT] Pythagoras: $a^2 + b^2 = c^2$`,
 and in bold words: `**so $x = 2$**`.
 
+Chemical equations are written the mhchem way: `$\ce{2H2 + O2 -> 2H2O}$`. In `\ce{}`
+the numbers after an element or a bracket go down (`Fe2(SO4)3`), a number in front stays
+(`4Fe`), charges go up (`Ag+`, `SO4^2-`, `Fe^{3+}`), `(aq)` `(s)` `(l)` `(g)` are states,
+` v ` and ` ^ ` are a precipitate (↓) and a gas (↑), `*` is a hydrate's dot (`CuSO4*5H2O`),
+`^{14}_{6}C` is an isotope, and `->`, `<-`, `<->` and `<=>` (⇌) are the arrows, with words
+over and under them: `->[MnO2]`, `->[heat][Fe]`. `\xrightarrow{MnO_2}` (and
+`\xleftarrow`, with `[words under]` too) is an arrow as long as the words over it.
+This is the useful part of mhchem, not all of it; the app turns it into plain LaTeX,
+so the preview, PDF, web page and LaTeX export all draw it.
+
 `\boxed{x = 2}` draws a box round an answer; `\fbox{The answer: $x = 2$}` holds words,
 with maths between $ signs (on lines of its own, in `$$`). The short ways LaTeX allows work too: `\frac12`, `\sqrt3`,
 `x^\frac12`. `\big(`, `\Big(`, `\bigg(` and `\Bigg(` make a pair of brackets bigger, and
@@ -289,6 +299,32 @@ between them: `III.` after a formula carries on from III. (A paragraph that star
 A question's parts can start on its own line: `VI. ក. Solve ...`, with `ខ. ...` moved
 in under it on the next line, lined up with `ក.`. A drawing with `place: right` in a
 list item goes beside the words after it there too.
+
+Numbers that jump ahead stay as written, so an answer key can go `1.` `7.` `12.`
+(numbers that go up by one, or repeat like `1.` `1.` `1.`, are counted 1 2 3, like Markdown).
+
+`- [ ] job` and `- [x] job` are boxes to tick, like GitHub's (in a numbered list too).
+A definition list, like Pandoc's, is a word on one line and what it means on the next,
+after `: `:
+
+    Catalyst
+    : speeds up a reaction without being used up.
+
+## Words: struck out, marked, small, keys and footnotes
+
+| You write | You get |
+|:----------|:--------|
+| `~~old~~` | struck out |
+| `==key words==` | marked in yellow |
+| `H~2~O`, `x^2^` | small and low, small and high (Pandoc's way; no spaces between the marks) |
+| `<kbd>Ctrl</kbd>` | a key on the keyboard |
+| `a fact[^1]` and, on a line of its own, `[^1]: The source.` | a footnote |
+
+Footnotes are numbered 1, 2, 3 in the order the note first points to them, whatever
+their names (`[^source]` works too), and come together at the end of the note: in the
+preview, the web page (with links both ways) and the PDF. The LaTeX export makes each a
+real `\footnote`, at the foot of its page. Lines under a footnote moved in by 2 spaces
+go on with it.
 
 ## Quotes and tips boxes
 

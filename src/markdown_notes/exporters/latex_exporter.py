@@ -34,7 +34,7 @@ from markdown_notes.markup.front_matter import (
 from markdown_notes.markup.khmer import KHMER_PHRASE, has_khmer
 from markdown_notes.markup.note import Note, note_fonts
 from markdown_notes.markup.numbering import list_marker, style_parts
-from markdown_notes.markup.parser import Block, is_web_address, parse_inline
+from markdown_notes.markup.parser import Block, is_web_address, parse_inline, task
 from markdown_notes.models.note_store import write_text_file
 
 # Characters that mean something to LaTeX, and how to write them as plain letters.
@@ -113,10 +113,12 @@ class LatexWriter:
         self.font_commands: dict[str, str] = {}            # [words]{font="Moul"}: "Moul" -> \notefontA
         self.font_lines: list[str] = []                    # ... and its \newfontfamily in the preamble
         self.split_khmer = False                           # Khmer letters in a font of their own
+        self.footnotes: list[str] = []                     # the note's footnotes: [^1] is the first
 
     # ---------- the whole document
     def document(self, note: Note) -> str:
         self.settings, title = note.settings, note.title
+        self.footnotes = next((block.items for block in note.blocks if block.kind == "footnotes"), [])
         body = self.blocks(note.blocks)
         margins = self.margins(title)                      # (before the preamble: it adds packages)
         preamble = self.preamble(title, note.khmer)        # (it decides split_khmer)
@@ -136,7 +138,8 @@ class LatexWriter:
                  r"\usepackage{xcolor}",
                  r"\usepackage{enumitem}",
                  r"\usepackage{array}"]
-        lines += [rf"\usepackage{{{name}}}" for name in sorted(self.packages)]
+        options = {"ulem": "[normalem]"}                  # ulem: \sout, but \emph stays italic
+        lines += [rf"\usepackage{options.get(name, '')}{{{name}}}" for name in sorted(self.packages)]
         lines.append(r"\usepackage[hidelinks]{hyperref}")
         lines += self.note_fonts(khmer)
         if left:
@@ -359,6 +362,11 @@ class LatexWriter:
             return "\\noindent\\rule{\\linewidth}{0.4pt}\n\n"
         if block.kind == "pagebreak":
             return "\\newpage\n\n"
+        if block.kind == "footnotes":                      # each is a \footnote{} where it is marked
+            return ""
+        if block.kind == "definitions":                    # Catalyst / : speeds up a reaction
+            rows = [f"\\item[{self.inline(word)}] {self.inline(meaning)}" for word, meaning in block.rows]
+            return "\\begin{description}\n" + "\n".join(rows) + "\n\\end{description}\n\n"
         if block.kind == "code" and block.language == "plot":
             return self.drawing(block.text)
         if block.kind == "code":
@@ -402,8 +410,12 @@ class LatexWriter:
         lines = [f"\\begin{{{environment}}}{options}"]
         self.depth += 1
         for number, item in enumerate(block.items, start=1):
-            khmer = block.kind == "numbered" and not options
-            head = f"\\item[{list_marker(block, number)}]" if khmer else r"\item"
+            own = block.kind == "numbered" and (not options or bool(block.numbers))   # Khmer, or 1. 7.
+            head = f"\\item[{list_marker(block, number)}]" if own else r"\item"
+            ticked, item = task(item)
+            if ticked is not None:                         # - [ ] / - [x]: a box, ticked or not
+                self.packages.add("amssymb")
+                head = r"\item[$\boxtimes$]" if ticked else r"\item[$\square$]"
             lines.append(f"{head} {self.inline(item)}")
             for inner in block.nested.get(number - 1, []):   # under the item: a new paragraph
                 if inner.kind not in ("list", "numbered", "math"):   # (a list goes straight on,
@@ -508,6 +520,21 @@ class LatexWriter:
             elif span.kind == "font":                      # [សាលា]{font="Moul"}
                 command = self.font_command(span.target, has_khmer(span.text))
                 parts.append(f"{command}{{{words}}}" if command else words)
+            elif span.kind == "strike":                    # ~~gone~~
+                self.packages.add("ulem")
+                parts.append(rf"\sout{{{words}}}")
+            elif span.kind == "mark":                      # ==marked==
+                parts.append(rf"\colorbox{{{self.colour('#fff3a3')}}}{{{words}}}")
+            elif span.kind == "kbd":                       # <kbd>Ctrl</kbd>
+                parts.append(rf"\fbox{{\footnotesize\texttt{{{words}}}}}")
+            elif span.kind == "sub":                       # H~2~O
+                parts.append(rf"\textsubscript{{{words}}}")
+            elif span.kind == "sup":                       # x^2^
+                parts.append(rf"\textsuperscript{{{words}}}")
+            elif span.kind == "footnote":                  # [^1]: LaTeX puts it at the page's foot
+                number = int(span.text) if span.text.isdigit() else 0
+                text = self.footnotes[number - 1] if 0 < number <= len(self.footnotes) else span.text
+                parts.append(rf"\footnote{{{self.inline(text)}}}")
             elif span.kind == "badge":                     # [EASY]{.green}
                 strong, pale = badge_colors(span.target)
                 parts.append(rf"\colorbox{{{self.colour(pale)}}}{{\textcolor{{{self.colour(strong)}}}"
