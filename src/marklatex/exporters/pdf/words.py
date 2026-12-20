@@ -10,6 +10,7 @@ from fpdf import FPDF
 from fpdf.fonts import TTFFont
 
 from marklatex.exporters.pdf.fonts import fonts, note_font, safe
+from marklatex.exporters.pdf.searchable import hidden_latex
 from marklatex.exporters.pdf.style import CODE_BACKGROUND, DPI, LINK_BLUE, MM, TEXT_COLOR, rgb
 from marklatex.markup import formula
 from marklatex.markup.alerts import badge_colors
@@ -41,6 +42,7 @@ class Piece:
     rise: float = 0.0                                     # mm above the line (below: less than 0)
     strike: bool = False                                  # ~~a line through it~~
     stretch: bool = False                                 # ... taking what is left of its line
+    latex: str = ""                                       # a formula's LaTeX (searchable.py)
 
 
 WORD = re.compile(r"\S+\s*|\s+")                          # a word with the spaces after it
@@ -120,7 +122,7 @@ class Words:
                 if drawn is not None:
                     width, height, depth = (pixels / DPI * MM
                                             for pixels in (drawn.width, drawn.height, drawn.depth))
-                    found.append(Piece(width, 0, height - depth, depth, png=drawn.png))
+                    found.append(Piece(width, 0, height - depth, depth, png=drawn.png, latex=span.text))
                     continue
                 span = Span("code", f"${span.text}$")      # can't be drawn: its LaTeX
             letters = style + {"bold": "B", "italic": "I", "link": "U", "badge": "B"}.get(span.kind, "")
@@ -268,6 +270,8 @@ class Words:
             elif piece.png:
                 pdf.image(io.BytesIO(piece.png), x=x, y=baseline - piece.above, w=piece.width,
                           h=piece.above + piece.below)
+                hidden_latex(pdf, piece.latex, x, baseline - piece.above, piece.width,
+                             piece.above + piece.below)
             elif not (number and joins(line[number - 1], piece)):   # drawn with the piece before
                 self.font(piece.style, piece.family, piece.scale)
                 pdf.set_text_color(*piece.color)

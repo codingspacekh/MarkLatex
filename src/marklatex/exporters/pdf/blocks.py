@@ -18,6 +18,7 @@ from marklatex.exporters.pdf.page import (
     next_area,
     page_breaks,
 )
+from marklatex.exporters.pdf.searchable import hidden_latex
 from marklatex.exporters.pdf.style import (
     ACCENT,
     BULLET,
@@ -609,6 +610,7 @@ class BlockWriter:
             inset = 0 if self.in_item else LEFT_FORMULA    # under a list item: under its words
             x = pdf.l_margin + self.indent + (min(inset, max(0, space)) if left else max(0, space) / 2)
             pdf.image(io.BytesIO(drawn.png), x=x, y=top, w=width, h=height)
+            hidden_latex(pdf, latex, x, top, width, height)
             pdf.set_y(top + height)
         if number:
             below = pdf.get_y()

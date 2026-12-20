@@ -55,7 +55,8 @@ class LayersTest(unittest.TestCase):
     be read (and changed) knowing only what comes before it, and no import goes
     round in a circle."""
     PACKAGES = {
-        "exporters.pdf": ["style", "fonts", "page", "words", "tables", "margins", "blocks", "exporter"],
+        "exporters.pdf": ["style", "fonts", "searchable", "page", "words", "tables", "margins", "blocks",
+                          "exporter"],
         "markup.plot": ["expressions", "parts", "geometry", "reader", "measure", "painter", "drawing"],
     }
 
