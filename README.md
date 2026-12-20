@@ -16,6 +16,17 @@ You can also open any Markdown file on your computer with Open (Ctrl+O), or by n
 It opens in a tab like a note, and saving writes it back where it came from.
 To save a note as a .md file somewhere else, with its pictures, use the MD button.
 
+## Cheat sheets and samples
+
+The **?** button adds the cheat sheets to your notes: short notes that show how to write
+text, formulas, drawings and documents, with example papers to copy.
+
+The **Samples** tab in the sidebar lists whole documents made with the app: cheat sheets
+for Cambridge 9702 Physics and 9709 Mathematics and the IMO, a geometry lesson (in one
+and two columns), a Khmer physics cheat sheet, and Bac II maths papers in Khmer. Click
+one and a copy opens among your notes as "Sample - ...", to read, change or export.
+A note of that name is never written over, so your changes to a copy are kept.
+
 ## Writing: line numbers and suggestions
 
 The editor numbers its lines (a long line that wraps keeps one number), and the
@@ -517,6 +528,6 @@ All three run on Windows, macOS and Linux for every push (see .github/workflows/
         presenters/         the middle: react to the views, use the models, update the views
             ports.py        what the presenters need from each view (checked by a test)
             later.py        "wait for a pause in typing", for the preview, search, autosave
-        assets/             the app icon, fonts and word list
+        assets/             the app icon, fonts, word list, cheat sheets (guides/) and samples
     tests/                  unittest checks
     tools/make_icon.py      draws the app icon: run it again after changing the drawing

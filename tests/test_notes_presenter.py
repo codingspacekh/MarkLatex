@@ -41,6 +41,21 @@ class NotesPresenterTest(unittest.TestCase):
         self.assertIn("Apple", self.sidebar.notes)                # the user's notes stay
         self.assertEqual(self.workspace.active.name, "Cheat sheet - Markdown")
 
+    def test_the_samples_tab_lists_every_sample(self):
+        self.assertIn("Geometry lesson", self.sidebar.samples)
+        self.assertIn("Bac II maths paper 1", self.sidebar.samples)
+
+    def test_a_sample_opens_as_a_copy_among_the_notes(self):
+        self.presenter.open_sample("Geometry lesson")
+        self.assertIn("Sample - Geometry lesson", self.sidebar.notes)
+        self.assertEqual(self.workspace.active.name, "Sample - Geometry lesson")
+        self.assertIsNone(self.workspace.active.path)          # a note, not the app's own file
+
+    def test_a_changed_copy_of_a_sample_is_kept(self):
+        self.store.write("Sample - Geometry lesson", "my own changes")
+        self.presenter.open_sample("Geometry lesson")
+        self.assertEqual(self.workspace.active.text, "my own changes")
+
     def test_hide_and_show_the_sidebar(self):
         self.assertTrue(self.sidebar.visible)
         self.presenter.toggle_sidebar()

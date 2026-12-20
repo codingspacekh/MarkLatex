@@ -23,6 +23,9 @@ class FakeSidebar:
         self.tags = tag_counts
         self.selected_tag = selected
 
+    def show_samples(self, samples):
+        self.samples = [sample.name for sample in samples]
+
     def select(self, name):
         self.selected = name
 

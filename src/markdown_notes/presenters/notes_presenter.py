@@ -1,6 +1,6 @@
 from markdown_notes.models.note_index import NoteIndex, current_texts
 from markdown_notes.models.note_store import NoteError, check_name
-from markdown_notes.models.starter_notes import FIRST_GUIDE, add_guides
+from markdown_notes.models.starter_notes import FIRST_GUIDE, add_guides, add_sample, samples
 
 
 class NotesPresenter:
@@ -34,6 +34,7 @@ class NotesPresenter:
 
     def start(self):
         self.sidebar.set_visible(self.settings.show_sidebar)
+        self.sidebar.show_samples(samples())
         self.refresh()
 
     def toggle_sidebar(self):
@@ -122,6 +123,19 @@ class NotesPresenter:
         if added:
             self.refresh()
         self.open(FIRST_GUIDE)
+
+    def open_sample(self, name):
+        """A sample in the Samples tab was clicked: open its copy among the notes,
+        copying it in the first time. The copy is the user's to change; the sample
+        itself stays as it came, so it can be copied again after the copy is deleted."""
+        try:
+            note, copied = add_sample(self.store, name)
+        except OSError as error:
+            self.sidebar.show_error(f'Could not copy the sample "{name}": {error}')
+            return
+        if copied:
+            self.refresh()
+        self.open(note)
 
     def open(self, name):
         if self.workspace.find(name) is not None:

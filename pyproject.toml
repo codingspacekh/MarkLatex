@@ -34,7 +34,8 @@ where = ["src"]                                     # the code lives in src/
 markdown_notes = ["assets/*.png", "assets/*.ico",   # the app icon, installed with the code
                   "assets/fonts/*",                 # and the PDF's fonts
                   "assets/words/*",                 # and the Khmer word list
-                  "assets/guides/*"]                # and the cheat sheets
+                  "assets/guides/*",                # and the cheat sheets
+                  "assets/samples/*"]               # and the sample documents
 
 [tool.ruff]                                         # the linter: ruff check .
 line-length = 110

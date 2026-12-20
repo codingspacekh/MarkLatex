@@ -1,6 +1,10 @@
-"""A few notes to start with, so the app isn't empty the first time it opens, and
-the cheat sheets: notes that show how to write text, formulas, drawings and documents."""
-from markdown_notes.assets import GUIDES
+"""A few notes to start with, so the app isn't empty the first time it opens,
+the cheat sheets: notes that show how to write text, formulas, drawings and documents,
+and the samples: whole documents made with the app, to look at and copy from."""
+from dataclasses import dataclass
+
+from markdown_notes.assets import GUIDES, SAMPLES
+from markdown_notes.markup.front_matter import split_front_matter
 from markdown_notes.models.note_store import NoteStore
 
 FIRST_GUIDE = "Cheat sheet - Markdown"     # the one the ? button opens
@@ -85,3 +89,41 @@ def create_starter_notes(store: NoteStore) -> int:
     for name, text in STARTER_NOTES.items():
         store.write(name, text)
     return len(STARTER_NOTES) + len(add_guides(store))
+
+
+SAMPLE_PREFIX = "Sample - "     # a sample's copy in the notes folder: "Sample - Geometry lesson"
+
+
+@dataclass(frozen=True)
+class Sample:
+    name: str                   # its name in the Samples tab, like "Geometry lesson"
+    title: str                  # its own title (front matter), which may be in Khmer
+
+    @property
+    def note(self) -> str:
+        """The name of its copy among the notes."""
+        return SAMPLE_PREFIX + self.name
+
+
+def samples() -> list[Sample]:
+    """The sample documents that come with the app, A to Z."""
+    found = []
+    for path in sorted(SAMPLES.glob("*.md")):
+        settings, _ = split_front_matter(path.read_text(encoding="utf-8"))
+        found.append(Sample(path.stem, settings.get("title", "")))
+    return found
+
+
+def sample_text(name: str) -> str:
+    return (SAMPLES / f"{name}.md").read_text(encoding="utf-8")
+
+
+def add_sample(store: NoteStore, name: str) -> tuple[str, bool]:
+    """Copy a sample into the notes, unless a note of its name is there already (the
+    user's copy, perhaps changed: never written over). Gives the note's name, and
+    whether it was copied just now."""
+    note = SAMPLE_PREFIX + name
+    if store.exists(note):
+        return note, False
+    store.write(note, sample_text(name))
+    return note, True

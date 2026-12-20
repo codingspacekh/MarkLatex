@@ -135,5 +135,21 @@ class PdfTest(unittest.TestCase):
         self.assertLessEqual(right, page.rect.width - left + 1)   # and none ran into the margin
 
 
+class PhantomTest(unittest.TestCase):
+    """\\phantom{\\text{គេមាន}} lines a row up under a Khmer word: it becomes a space as wide
+    as the word, since mathtext can't measure Khmer."""
+
+    def test_khmer_in_a_phantom_becomes_a_space(self):
+        from markdown_notes.markup.formula import hidden_khmer
+        latex = hidden_khmer(r"&\text{គេមាន } x \\ &\phantom{\text{គេមាន }} y")
+        self.assertIn(r"&\text{គេមាន } x", latex)                 # the word that is drawn stays
+        self.assertRegex(latex, r"\\phantom\{\\hspace\{[1-9][0-9.]*\}\} y")
+
+    def test_other_phantoms_are_left_alone(self):
+        from markdown_notes.markup.formula import hidden_khmer
+        self.assertEqual(hidden_khmer(r"\phantom{x^{2}} y"), r"\phantom{x^{2}} y")
+        self.assertEqual(hidden_khmer(r"\text{ក} \phantom{\{x\}}"), r"\text{ក} \phantom{\{x\}}")
+
+
 if __name__ == "__main__":
     unittest.main()
