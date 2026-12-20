@@ -515,9 +515,8 @@ def laid_out(latex: str, prop, dpi: int) -> Layout | None:  # type: ignore[no-un
         image = numpy.zeros((math.ceil(bottom - top), math.ceil(right - left)), numpy.uint8)
         shifted = _mathtext.ship(box, (-left, -top))
         for x, y, info in shifted.glyphs:
-            # (matplotlib before 3.11 wants its own FT2Image: TypeError, and None below)
-            info.font.draw_glyph_to_bitmap(image, int(x), int(y - info.metrics.iceberg),  # type: ignore[arg-type]
-                                           info.glyph, antialiased=True)
+            info.font.draw_glyph_to_bitmap(image, int(x), int(y - info.metrics.iceberg), info.glyph,
+                                           antialiased=True)
         for x, y, width, height in shifted.rects:
             thick = max(int(height) - 1, 0)
             row = int(y + height / 2 - 0.5) if thick == 0 else int(y)

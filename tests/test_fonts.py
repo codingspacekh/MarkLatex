@@ -134,7 +134,7 @@ class ExportTest(FolderTest):
             import pymupdf
         except ImportError:
             self.skipTest("needs pymupdf")
-        with pymupdf.open(self.export("pdf", text)) as document:
+        with pymupdf.open(stream=Path(self.export("pdf", text)).read_bytes()) as document:
             return " ".join(font[3] for page in document for font in page.get_fonts())
 
     def test_pdf_has_the_chosen_fonts(self):

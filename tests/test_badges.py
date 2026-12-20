@@ -145,7 +145,7 @@ class PdfTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         path = Path(folder.name) / "note.pdf"
         EXPORTERS["pdf"].export("Note", text, folder.name, path)
-        return pymupdf.open(path)
+        return pymupdf.open(stream=Path(path).read_bytes())
 
     def test_a_badge_shows_its_words_only(self):
         note = "Example [HARD]{.red}\n\n> [!EXAMPLE] Example 4 [EASY]{.green}\n> Go."

@@ -101,7 +101,7 @@ class PagesInThePdfTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         path = Path(folder.name) / "note.pdf"
         EXPORTERS["pdf"].export("Note", text, folder.name, path)
-        document = pymupdf.open(path)
+        document = pymupdf.open(stream=Path(path).read_bytes())
         self.title = document.metadata["title"]
         return [page.get_text() for page in document]
 
@@ -249,7 +249,7 @@ class BesideTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "wide.pdf"
             EXPORTERS["pdf"].export("Wide", text, folder, path)
-            page = pymupdf.open(path)[0]
+            page = pymupdf.open(stream=Path(path).read_bytes())[0]
             drawing = page.get_image_info()[0]["bbox"]
             after = page.search_for("after.")[0]
         self.assertGreater(after.y0, drawing[3])            # under the drawing, not over it
@@ -286,7 +286,7 @@ class KeepTogetherTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         path = Path(folder.name) / "keep.pdf"
         EXPORTERS["pdf"].export("Keep", text, folder.name, path)
-        return pymupdf.open(path)
+        return pymupdf.open(stream=Path(path).read_bytes())
 
     def test_wherever_the_page_ends(self):
         for filler in range(14, 30):                      # the question starts lower each time
@@ -346,7 +346,7 @@ class CodeBoxTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         path = Path(folder.name) / "code.pdf"
         EXPORTERS["pdf"].export("Code", text, folder.name, path)
-        return pymupdf.open(path)
+        return pymupdf.open(stream=Path(path).read_bytes())
 
     def test_a_box_moved_behind_says_its_colour(self):
         """fpdf leaves out a colour that is already the current one; moved to the top of

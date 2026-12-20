@@ -474,7 +474,7 @@ class ColumnsTest(unittest.TestCase):
             for name, settings in (("plain", ""), ("compact", "---\ncolumns: 2\nfont-size: 9\n---\n")):
                 path = Path(folder) / f"{name}.pdf"
                 EXPORTERS["pdf"].export("Long", settings + note, folder, path)
-                with pymupdf.open(path) as document:
+                with pymupdf.open(stream=Path(path).read_bytes()) as document:
                     pages[name] = len(document)
                     self.assertAlmostEqual(document[0].rect.width, 595.3, delta=0.5)   # A4
                     self.assertIn("Paragraph 0", document[0].get_text())

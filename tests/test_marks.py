@@ -114,7 +114,7 @@ class OutputTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         path = Path(folder.name) / "note.pdf"
         EXPORTERS["pdf"].export("Note", NOTE, folder.name, path)
-        text = pymupdf.open(path)[0].get_text()
+        text = pymupdf.open(stream=Path(path).read_bytes())[0].get_text()
         for part in ("☐", "☑", "7.", "Catalyst", "Because", "Ctrl"):
             with self.subTest(part=part):
                 self.assertIn(part, text)

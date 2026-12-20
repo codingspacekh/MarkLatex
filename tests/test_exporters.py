@@ -137,7 +137,7 @@ class ExporterTest(unittest.TestCase):
             import pymupdf
         except ImportError:
             self.skipTest("pymupdf isn't installed")
-        text = pymupdf.open(path)[0].get_text()
+        text = pymupdf.open(stream=Path(path).read_bytes())[0].get_text()
         self.assertIn("2026–27, “quoted” … — done", text)
         self.assertNotIn("?", text)                                      # the bullet too
 

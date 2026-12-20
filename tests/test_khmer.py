@@ -102,7 +102,7 @@ class PdfTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         path = Path(folder.name) / "note.pdf"
         EXPORTERS["pdf"].export("Note", text, folder.name, path)
-        return pymupdf.open(path)
+        return pymupdf.open(stream=Path(path).read_bytes())
 
     def fonts(self, document: "pymupdf.Document") -> str:
         return " ".join(font[3] for page in document for font in page.get_fonts())

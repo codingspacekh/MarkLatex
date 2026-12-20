@@ -13,13 +13,13 @@ description = "Write notes, worksheets and exams in Markdown and LaTeX; export t
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [{ name = "CodingSpaceKH" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "customtkinter>=5.2,<7",  # <7: a new major version may change what the views rely on
     "pillow",                # shows pictures in the preview
     "fpdf2",                 # export to PDF
     "uharfbuzz",             # lets fpdf2 "shape" Khmer: put its letters in the right places
-    "matplotlib>=3.8",       # draws $formulas$ for the preview and the PDF
+    "matplotlib>=3.11",      # draws $formulas$ for the preview and the PDF
     "fonttools",             # reads a font file's name (a note's own fonts: font_finder.py)
 ]
 
@@ -56,7 +56,7 @@ src = ["src", "tests"]
 select = ["E", "W", "F", "B", "I"]
 
 [tool.mypy]                                         # the type checker: mypy
-python_version = "3.10"
+python_version = "3.11"
 mypy_path = "src"
 # The plain-Python core has type hints. Views and presenters don't (yet).
 packages = ["marklatex.models", "marklatex.markup", "marklatex.exporters"]

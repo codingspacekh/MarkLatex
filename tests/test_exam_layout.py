@@ -71,7 +71,7 @@ class LineBreakTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         path = Path(folder.name) / "note.pdf"
         EXPORTERS["pdf"].export("Note", text, folder.name, path)
-        document = pymupdf.open(path)
+        document = pymupdf.open(stream=Path(path).read_bytes())
         self.addCleanup(document.close)
         return document[0]
 
