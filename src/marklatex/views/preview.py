@@ -1,7 +1,9 @@
 import io
 import re
+import time
 import tkinter as tk
 import webbrowser
+from collections import deque
 from tkinter import font as tkfont
 
 import customtkinter as ctk
@@ -31,6 +33,8 @@ MAX_PICTURE = (480, 360)
 PADDING = 24                    # pixels between the preview's edge and its text
 RESIZE_DELAY = 120              # ms to wait after a resize before laying tables out again
 FILL = "fill"                   # a mark: where the next piece goes in (it moves along after it)
+FIRST_PIECE = 0.25              # seconds: the top of a long note is drawn before anything else ...
+PIECE = 0.05                    # ... then the rest a little at a time, so the window stays usable
 
 
 class Preview(ctk.CTkFrame):
@@ -56,7 +60,11 @@ class Preview(ctk.CTkFrame):
         self.note_fonts = ("", "")           # the note's own font: and khmer-font:, if any
         self.notes_folder = None             # where its fonts folder may be
         self.font_tags = {}                  # (family, font) -> a tag with that font
-        self.runs = None                     # what is shown now
+        self.runs = None                     # what is shown now (while filling: the part done)
+        self.wanted = None                   # what is to be shown: runs, once filling is done
+        self.waiting = deque()               # the runs still to go in at FILL ...
+        self.at = 0                          # ... the first of them is runs[at] when it is in
+        self.filling = None                  # the after() job that puts the next piece in
         self.lengths = []                    # how many places in the Text each of the runs takes
         self.made = []                       # the tags made for each of the runs (links, tables ...)
         self.making = []                     # ... for the one being put in now
@@ -297,7 +305,13 @@ class Preview(ctk.CTkFrame):
         """While you type, most runs are the same as last time. Only the ones from the
         first change to the last are taken out and put in again: a long note isn't
         built again for each pause in typing. everything=True puts every run in again:
-        after the font, the colours or the width changed, which change them all."""
+        after the font, the colours or the width changed, which change them all.
+
+        A long note with many formulas and drawings takes seconds to draw, so it goes
+        in a piece at a time (fill): the top first, and the window keeps working in
+        between. If the note changes before that is done, self.runs is the part that
+        is in, so this carries on from there."""
+        self.stop_filling()
         khmer = any(has_khmer(run.text) for run in all_runs(runs))
         if khmer != self.khmer:                  # a note in Khmer, or no longer: its font changes
             self.khmer = khmer
@@ -305,7 +319,7 @@ class Preview(ctk.CTkFrame):
             everything = True
         old = [] if everything or self.runs is None else self.runs
         same_start, same_end = unchanged_ends(old, runs)
-        self.runs = runs                         # kept, to lay the tables out again later
+        self.wanted = runs                       # kept, to lay the tables out again later
         if old and same_start == len(old) == len(runs):
             return                               # nothing changed
         top = self.text.yview()[0]
@@ -323,14 +337,45 @@ class Preview(ctk.CTkFrame):
         self.forget_tags(self.made[gone])
         self.text.mark_set(FILL, start)
         self.text.mark_gravity(FILL, "right")
-        lengths, made = [], []
-        for run in runs[same_start:len(runs) - same_end]:
-            lengths.append(self.insert_one(run))
-            made.append(self.making)
-        self.lengths[gone], self.made[gone] = lengths, made
+        del self.lengths[gone], self.made[gone]
+        self.runs = old[:gone.start] + old[gone.stop:]           # what is in the Text now
+        self.waiting = deque(runs[same_start:len(runs) - same_end])
+        self.at = same_start
+        if old or top == 0:
+            self.fill(FIRST_PIECE)               # the rest comes a piece at a time
+        else:
+            self.finish()                        # all again, scrolled down: keep the place
+            self.text.yview_moveto(top)
+
+    def fill(self, seconds=PIECE):
+        """Put runs in at FILL for about this long; the rest after the window has had a turn."""
+        self.filling = None
+        until = time.perf_counter() + seconds
+        self.text.configure(state="normal")
+        while self.waiting:
+            run = self.waiting.popleft()
+            length = self.insert_one(run)
+            self.runs.insert(self.at, run)
+            self.lengths.insert(self.at, length)
+            self.made.insert(self.at, self.making)
+            self.at += 1
+            if time.perf_counter() > until:
+                break
         self.text.configure(state="disabled")
-        if not old:
-            self.text.yview_moveto(top)          # keep the scroll position while typing
+        if self.waiting:
+            self.filling = self.after(1, self.fill)
+
+    def finish(self):
+        """Put every waiting run in now."""
+        self.stop_filling(keep=True)
+        self.fill(float("inf"))
+
+    def stop_filling(self, keep=False):
+        if self.filling is not None:
+            self.after_cancel(self.filling)
+            self.filling = None
+        if not keep:
+            self.waiting = deque()
 
     def insert_one(self, run):
         """Put one run in at FILL. Gives how many places in the Text it took."""
@@ -463,14 +508,14 @@ class Preview(ctk.CTkFrame):
     def lay_out_again(self):
         self.job = None
         # Tables, numbered equations and drawings depend on how wide the preview is.
-        if self.runs and any(isinstance(run, Table) or "equation" in run.tags or "plot" in run.tags
-                             for run in self.runs):
-            self.put_in(self.runs, everything=True)
+        if self.wanted and any(isinstance(run, Table) or "equation" in run.tags or "plot" in run.tags
+                               for run in self.wanted):
+            self.put_in(self.wanted, everything=True)
 
     def redraw(self):
         """Show the same runs again, after the colours or the font changed."""
-        if self.runs:
-            self.put_in(self.runs, everything=True)
+        if self.wanted:
+            self.put_in(self.wanted, everything=True)
 
     # ---------- formulas ----------
     def picture_for(self, run):
@@ -609,7 +654,8 @@ class Preview(ctk.CTkFrame):
         return self.pictures[path]
 
     def clear(self):
-        self.runs = None
+        self.stop_filling()
+        self.runs = self.wanted = None
         self.text.configure(state="normal")
         self.text.delete("1.0", "end")
         self.text.insert("1.0", EMPTY_MESSAGE, ("p", "muted"))
