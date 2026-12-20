@@ -110,6 +110,32 @@ class ExportListTest(unittest.TestCase):
 
 
 @unittest.skipIf(ROOT is None, "needs a screen")
+class NameBoxTest(unittest.TestCase):
+
+    def test_new_note_and_rename_open_in_the_middle_of_the_app(self):
+        import tkinter
+
+        from marklatex.views.dialogs import TextDialog
+        app = ctk.CTkToplevel(ROOT)
+        tkinter.Wm.wm_geometry(app, "900x600+40+60")      # not in the middle of the screen
+        app.update()
+        try:
+            for title, name in (("New note", "Untitled"), ("Rename note", "Welcome")):
+                with self.subTest(title):
+                    dialog = TextDialog(app, title, "Note name:", name)
+                    box = dialog.window
+                    box.update()
+                    self.assertAlmostEqual(box.winfo_x() + box.winfo_width() / 2,
+                                           app.winfo_x() + app.winfo_width() / 2, delta=2)
+                    self.assertAlmostEqual(box.winfo_y() + box.winfo_height() / 2,
+                                           app.winfo_y() + app.winfo_height() / 2, delta=2)
+                    self.assertEqual(dialog.entry.get(), name)
+                    box.destroy()
+        finally:
+            app.destroy()
+
+
+@unittest.skipIf(ROOT is None, "needs a screen")
 class RailTest(unittest.TestCase):
 
     def test_hiding_the_sidebar_leaves_the_logo_strip(self):

@@ -24,13 +24,22 @@ def small_window(parent, title):
     return window
 
 
-def center_on_screen(window):
-    """Put the window in the middle of the screen, and show it. (Tk's own geometry,
+def center_on_screen(window, over=None):
+    """Put the window in the middle of the screen, or of the window over (the app's),
+    and show it. It stays on the screen if over is near an edge. (Tk's own geometry,
     not CustomTkinter's: that one would scale the place as well as the size.)"""
     window.update_idletasks()
     width, height = window.winfo_reqwidth(), window.winfo_reqheight()
-    x = max(0, (window.winfo_screenwidth() - width) // 2)
-    y = max(0, (window.winfo_screenheight() - height) // 2)
+    screen_width, screen_height = window.winfo_screenwidth(), window.winfo_screenheight()
+    if over is None:
+        x, y = (screen_width - width) // 2, (screen_height - height) // 2
+    else:
+        # From over's outer corner (winfo_x/y: its title bar's top), as geometry places
+        # this one: both have a title bar, so the two cancel and it sits in the middle.
+        x = over.winfo_x() + (over.winfo_width() - width) // 2
+        y = over.winfo_y() + (over.winfo_height() - height) // 2
+    x = max(0, min(x, screen_width - width))
+    y = max(0, min(y, screen_height - height))
     tkinter.Wm.wm_geometry(window, f"+{x}+{y}")
     window.deiconify()
     window.lift()
@@ -40,7 +49,7 @@ def center_on_screen(window):
 
 class TextDialog:
     """Asks for one line of text (a new note's name, a new name), in the middle of the
-    screen. answer is None if the user pressed Cancel."""
+    app's window. answer is None if the user pressed Cancel."""
 
     def __init__(self, parent, title, label, initial=""):
         self.window = window = small_window(parent, title)
@@ -62,7 +71,7 @@ class TextDialog:
                       command=window.destroy).pack(side="right", padx=8)
 
         window.bind("<Return>", lambda event: self.ok())
-        center_on_screen(window)
+        center_on_screen(window, over=parent.winfo_toplevel())
         window.after(100, self.entry.focus_set)
 
     def ok(self):
