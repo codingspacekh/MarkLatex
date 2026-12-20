@@ -28,7 +28,7 @@ class SearchableTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "note.pdf"
         EXPORTERS["pdf"].export("Note", NOTE, folder.name, self.path)
-        self.page = pymupdf.open(self.path)[0]
+        self.page = pymupdf.open(stream=self.path.read_bytes(), filetype="pdf")[0]   # (Windows: not open)
 
     def test_every_formula_is_found(self):
         for latex in ("z^2+4z+16=0", "\\int_0^1 \\sqrt{x}\\,dx = \\frac{2}{3}", "x^2", "\\frac{9}{1}"):

@@ -105,7 +105,7 @@ class ContentsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "note.pdf"
             EXPORTERS["pdf"].export("Note", note, folder, path)
-            document = pymupdf.open(path)
+            document = pymupdf.open(stream=path.read_bytes(), filetype="pdf")   # (Windows: not left open)
             first = document[0].get_text()
             outline = document.get_toc()
             links = [link["page"] for link in document[0].get_links()]
