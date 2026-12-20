@@ -70,6 +70,7 @@ sum=sum_{‸}^{}|sum  prod=prod_{‸}^{}|product  int=int_{‸}^{}|integral  lim
 infty|infinity  to|arrow to  times|×  cdot|·  div|÷  pm|±  le|≤  ge|≥  neq|≠  approx|≈
 text=text{‸}|words in a formula  boxed=boxed{‸}|a box round it  vec=vec{‸}|vector
 overrightarrow=overrightarrow{‸}|vector AB  left(=left( ‸ \right)|tall brackets
+ce=ce{‸}|a chemical equation: 2H2 + O2 -> 2H2O  xrightarrow=xrightarrow{‸}|an arrow with words over it
 left[=left[ ‸ \right]|tall brackets  left\{=left\{ ‸ \right.|a system
 begin{cases}=begin{cases} ‸ \\ \end{cases}|cases  begin{pmatrix}=begin{pmatrix} ‸ & \\ & \end{pmatrix}|matrix
 begin{vmatrix}=begin{vmatrix} ‸ & \\ & \end{vmatrix}|determinant

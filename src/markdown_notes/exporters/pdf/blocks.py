@@ -37,7 +37,7 @@ from markdown_notes.markup import formula, plot
 from markdown_notes.markup.alerts import alert_colors, badge_colors, heading_look
 from markdown_notes.markup.html_renderer import block_html
 from markdown_notes.markup.numbering import list_marker
-from markdown_notes.markup.parser import Block, parse_inline
+from markdown_notes.markup.parser import Block, parse_inline, task
 
 
 def existing_file(image_path: Path) -> str | None:
@@ -99,7 +99,8 @@ def sized(source: str, pdf: FPDF) -> float:
     return scale if re.search(r"^\s*width\s*:", source, re.MULTILINE | re.IGNORECASE) else 1.0
 
 
-HERE = ("math", "table", "quote", "frame", "rule", "code", "pagebreak")   # always drawn_here
+HERE = ("math", "table", "quote", "frame", "rule", "code", "pagebreak",   # always drawn_here
+        "definitions", "footnotes")
 
 
 def drawn_here(block: Block) -> bool:
@@ -190,6 +191,23 @@ class BlockWriter:
                 next_area(pdf)                 # no room for its first lines: no empty box here
             self.boxed(lambda: self.code_lines(block.text), fill=CODE_BACKGROUND)
             pdf.ln(LINE * 0.6)
+        elif block.kind == "definitions":                  # the word in bold, its meaning under it
+            for word, meaning in block.rows:
+                if word:
+                    self.lines([bold_words(word)], indent=self.indent, italic=self.italic)
+                self.lines([meaning], indent=self.indent + 8, italic=self.italic)
+                pdf.ln(LINE * 0.2)
+            pdf.ln(LINE * 0.3)
+        elif block.kind == "footnotes":                    # at the end: a short line, then them
+            pdf.ln(LINE * 0.6)
+            pdf.set_draw_color(*RULE_COLOR)
+            pdf.line(pdf.l_margin + self.indent, pdf.get_y(), pdf.l_margin + self.indent + 40, pdf.get_y())
+            pdf.set_draw_color(0)
+            pdf.ln(LINE * 0.3)
+            size, line = self.size, self.line
+            self.size, self.line = SIZE * SMALL, LINE * SMALL
+            self.lines(block.items, indent=self.indent + 6, marker=lambda n: f"{n}. ")
+            self.size, self.line = size, line
         elif block.kind == "rule":                         # a light line across the page
             pdf.ln(LINE * 0.6)
             pdf.set_draw_color(*RULE_COLOR)
@@ -238,9 +256,14 @@ class BlockWriter:
             self.lines([block.text], indent=self.indent, italic=self.italic)
         else:
             numbered = block.kind == "numbered"
+            ticks = {n: ticked for n, (ticked, _) in enumerate(map(task, block.items), start=1)}
             def marker(n: int) -> str:
-                return f"{list_marker(block, n)} " if numbered else f"{BULLET} "
+                box = "" if ticks.get(n) is None else ("☑ " if ticks[n] else "☐ ")   # - [ ], - [x]
+                if box and not numbered:
+                    return box
+                return f"{list_marker(block, n)} {box}" if numbered else f"{BULLET} "
             for number, item in enumerate(block.items, start=1):
+                item = task(item)[1]
                 measure = Words(pdf, self.size, gap=0)     # how wide its marker is: "III. "
                 room = measure.width(measure.pieces(marker(number))) + pdf.get_string_width(" ")
                 inner_blocks = block.nested.get(number - 1, [])

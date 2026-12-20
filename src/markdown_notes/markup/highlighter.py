@@ -13,9 +13,12 @@ from markdown_notes.markup.parser import (
     FENCED_CODE,
     FILL,
     FONT_SPAN,
+    FOOTNOTE_REF,
+    MARK,
     MATH,
     PAGE_BREAK,
     PAREN_MATH,
+    STRIKE,
     TAG,
     WIKILINK,
 )
@@ -32,6 +35,10 @@ RULES = [
     ("link", re.compile(BADGE)),                                    # [EASY]{.green}
     ("link", re.compile(FONT_SPAN)),                                # [words]{font="Moul"}
     ("link", re.compile(FILL)),                                     # {fill}
+    ("link", re.compile(FOOTNOTE_REF)),                             # [^1]
+    ("italic", re.compile(STRIKE)),                                 # ~~gone~~
+    ("bold", re.compile(MARK)),                                     # ==marked==
+    ("list", re.compile(r"^:[ \t]", M)),                           # : a definition's meaning
     ("tag", re.compile(TAG)),                                       # #school
     ("wikilink", re.compile(WIKILINK)),                             # [[Another note]]
     ("math", re.compile(MATH)),                                     # $x^2$

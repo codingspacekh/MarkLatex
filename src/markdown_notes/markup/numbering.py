@@ -111,6 +111,7 @@ def marker(style: str, number: int) -> str:
 class NumberedList(Protocol):                       # a parser Block: its style and start
     style: str
     start: int
+    numbers: list[int]                              # its items' own numbers, if they skip
 
 
 def list_marker(block: NumberedList, number: int) -> str:
@@ -118,7 +119,8 @@ def list_marker(block: NumberedList, number: int) -> str:
     bracket: "IV.", "ខ.", "3)". A block's style is its kind, then ")" for a bracket:
     "a)" is a) b) c); "" is 1. 2. 3."""
     kind, bracket = style_parts(block.style)
-    return marker(kind, block.start + number - 1) + (")" if bracket else ".")
+    own = block.numbers[number - 1] if number <= len(block.numbers) else block.start + number - 1
+    return marker(kind, own) + (")" if bracket else ".")
 
 
 def style_parts(style: str) -> tuple[str, bool]:
