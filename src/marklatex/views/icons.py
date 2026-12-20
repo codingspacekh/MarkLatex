@@ -196,6 +196,14 @@ def chevron(pen):
     pen.line((6, 9), (12, 15), (18, 9))
 
 
+def back(pen):
+    pen.line((15, 6), (9, 12), (15, 18))
+
+
+def forward(pen):
+    pen.line((9, 6), (15, 12), (9, 18))
+
+
 def check(pen):
     pen.line((5, 12.5), (10, 17.5), (19, 7))
 
@@ -209,7 +217,8 @@ DRAWINGS = {"sidebar": sidebar, "link": link, "picture": picture, "logo": logo, 
             "help": help_icon, "settings": settings, "eye": eye, "export": export, "search": search,
             "pdf": pdf, "globe": globe, "sigma": sigma, "markdown": markdown,
             "plus": plus, "folder": folder, "star": star, "pencil": pencil, "trash": trash, "list": bullets,
-            "quote": quote, "code": code, "chevron": chevron, "check": check, "close": close}
+            "quote": quote, "code": code, "chevron": chevron, "back": back, "forward": forward,
+            "check": check, "close": close}
 
 
 @lru_cache(maxsize=None)

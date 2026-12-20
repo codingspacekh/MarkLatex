@@ -220,6 +220,64 @@ class TabTest(unittest.TestCase):
 
 
 @unittest.skipIf(ROOT is None, "needs a screen")
+class ManyTabsTest(unittest.TestCase):
+    """More tabs than room: the row scrolls sideways, and the chosen tab is in view."""
+
+    def setUp(self):
+        import tkinter
+
+        from marklatex.views.tab_bar import TabBar
+        self.window = ctk.CTkToplevel(ROOT)
+        tkinter.Wm.wm_geometry(self.window, "600x60+40+60")
+        self.bar = TabBar(self.window)
+        self.bar.pack(fill="x")
+        self.names = [f"Note {number}" for number in range(10)]
+        for name in self.names:
+            self.bar.add_tab(name)
+        self.window.update()
+        self.bar.fit()
+        self.window.update()
+
+    def tearDown(self):
+        self.window.destroy()
+
+    def seen(self, name):
+        frame = self.bar.tabs[name][0]
+        left = self.bar.canvas.canvasx(0)
+        right = left + self.bar.canvas.winfo_width()
+        return left <= frame.winfo_x() and frame.winfo_x() + frame.winfo_width() <= right
+
+    def test_the_chosen_tab_scrolls_into_view(self):
+        self.assertGreater(self.bar.overflow(), 0)
+        self.assertTrue(self.bar.arrows.winfo_ismapped())         # ‹ › show
+        self.assertFalse(self.seen("Note 9"))
+        self.bar.select("Note 9")
+        self.bar.show("Note 9")
+        self.assertTrue(self.seen("Note 9"))
+        self.bar.select("Note 0")
+        self.bar.show("Note 0")
+        self.assertTrue(self.seen("Note 0"))
+
+    def test_the_wheel_and_the_arrows_scroll(self):
+        start = self.bar.canvas.canvasx(0)
+        self.bar.scroll_by(150)
+        self.assertGreater(self.bar.canvas.canvasx(0), start)
+        moved = self.bar.canvas.canvasx(0)
+        self.bar.on_wheel(type("Event", (), {"num": 5, "delta": 0})())     # one step on (Linux's way)
+        self.assertGreater(self.bar.canvas.canvasx(0), moved)
+
+    def test_with_room_again_the_arrows_go(self):
+        self.bar.scroll_by(200)
+        for name in self.names[2:]:
+            self.bar.remove_tab(name)
+        self.window.update()
+        self.bar.fit()
+        self.assertEqual(self.bar.overflow(), 0)
+        self.assertFalse(self.bar.arrows.winfo_ismapped())
+        self.assertEqual(self.bar.canvas.canvasx(0), 0)            # back at the start
+
+
+@unittest.skipIf(ROOT is None, "needs a screen")
 class RailTest(unittest.TestCase):
 
     def test_hiding_the_sidebar_leaves_the_logo_strip(self):
