@@ -39,8 +39,9 @@ class FakeSidebar:
         self.offered_name = initial
         return self.names_to_type.pop(0) if self.names_to_type else None
 
-    def confirm(self, question):
+    def confirm(self, question, action="Yes"):
         self.question = question
+        self.action = action
         return self.confirm_answer
 
     def show_error(self, message):

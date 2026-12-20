@@ -188,7 +188,7 @@ class NotesPresenter:
         name = self.note_on_screen("delete", "deleted")
         if name is None:
             return
-        if not self.sidebar.confirm(f'Delete "{name}"? This can\'t be undone.'):
+        if not self.sidebar.confirm(f'Delete "{name}"? This can\'t be undone.', action="Delete"):
             return
         try:
             self.store.delete(name)

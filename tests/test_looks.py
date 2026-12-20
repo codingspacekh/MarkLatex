@@ -136,6 +136,61 @@ class NameBoxTest(unittest.TestCase):
 
 
 @unittest.skipIf(ROOT is None, "needs a screen")
+class QuestionTest(unittest.TestCase):
+    """Delete's question, Save changes? and History: in the middle of the app's window."""
+
+    def setUp(self):
+        import tkinter
+        self.app = ctk.CTkToplevel(ROOT)
+        tkinter.Wm.wm_geometry(self.app, "900x600+40+60")
+        self.app.update()
+
+    def tearDown(self):
+        self.app.destroy()
+
+    def assert_in_the_middle(self, box):
+        box.update()
+        self.assertAlmostEqual(box.winfo_x() + box.winfo_width() / 2,
+                               self.app.winfo_x() + self.app.winfo_width() / 2, delta=2)
+        self.assertAlmostEqual(box.winfo_y() + box.winfo_height() / 2,
+                               self.app.winfo_y() + self.app.winfo_height() / 2, delta=2)
+
+    def test_delete_asks_with_a_red_delete_button(self):
+        from marklatex.views.dialogs import DANGER_FILL, ChoiceDialog
+        dialog = ChoiceDialog(self.app, "Delete note", 'Delete "Welcome"?',
+                              [("Cancel", False, "second"), ("Delete", True, "danger")], cancel=False)
+        self.assert_in_the_middle(dialog.window)
+        buttons = {widget.cget("text"): widget for widget in everything(dialog.window)
+                   if isinstance(widget, ctk.CTkButton)}
+        self.assertEqual(set(buttons), {"Cancel", "Delete"})
+        self.assertEqual(tuple(buttons["Delete"].cget("fg_color")), DANGER_FILL)
+        buttons["Delete"].invoke()
+        self.assertIs(dialog.answer, True)
+
+    def test_escape_cancels(self):
+        from marklatex.views.dialogs import ChoiceDialog
+        dialog = ChoiceDialog(self.app, "Save changes?", "Save them first?",
+                              [("Don't save", "discard", "second"), ("Cancel", "cancel", "second"),
+                               ("Save", "save", "primary")], cancel="cancel")
+        dialog.window.event_generate("<Escape>")
+        self.assertEqual(dialog.answer, "cancel")
+
+    def test_history_opens_in_the_middle(self):
+        from types import SimpleNamespace
+
+        from marklatex.views.history_dialog import HistoryDialog
+        versions = [SimpleNamespace(label="Today, 10:42"), SimpleNamespace(label="Yesterday, 16:03")]
+        restored = []
+        presenter = SimpleNamespace(text_of=lambda version: version.label, restore=restored.append)
+        dialog = HistoryDialog(self.app, "Welcome", versions, presenter)
+        self.assert_in_the_middle(dialog)
+        dialog.choose(versions[1])
+        self.assertEqual(dialog.text.get("1.0", "end-1c"), "Yesterday, 16:03")
+        dialog.restore()
+        self.assertEqual(restored, [versions[1]])
+
+
+@unittest.skipIf(ROOT is None, "needs a screen")
 class RailTest(unittest.TestCase):
 
     def test_hiding_the_sidebar_leaves_the_logo_strip(self):

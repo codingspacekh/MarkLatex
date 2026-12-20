@@ -107,6 +107,7 @@ class NotesPresenterTest(unittest.TestCase):
         self.sidebar.confirm_answer = False
         self.presenter.delete_note()
         self.assertTrue(self.store.exists("Apple"))
+        self.assertEqual(self.sidebar.action, "Delete")             # the button says what it does
         self.sidebar.confirm_answer = True
         self.presenter.delete_note()
         self.assertFalse(self.store.exists("Apple"))

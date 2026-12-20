@@ -197,8 +197,8 @@ class Sidebar(ctk.CTkFrame):
     def ask_name(self, title, initial):
         return dialogs.ask_text(self.winfo_toplevel(), title, "Note name:", initial)
 
-    def confirm(self, question):
-        return dialogs.confirm(self.winfo_toplevel(), question)
+    def confirm(self, question, action="Yes"):
+        return dialogs.confirm(self.winfo_toplevel(), question, action)
 
     def show_error(self, message):
         dialogs.show_error(self.winfo_toplevel(), message)
