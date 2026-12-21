@@ -11,7 +11,7 @@ from PIL import Image
 
 from marklatex.exporters.base import Exporter
 from marklatex.exporters.pdf.contents import keep_pages, start_section
-from marklatex.exporters.pdf.fonts import fonts, safe
+from marklatex.exporters.pdf.fonts import fonts, safe, width_of
 from marklatex.exporters.pdf.page import (
     NotesPDF,
     at_page_top,
@@ -302,7 +302,7 @@ class BlockWriter:
             for number, item in enumerate(block.items, start=1):
                 item = task(item)[1]
                 measure = Words(pdf, self.size, gap=0)     # how wide its marker is: "III. "
-                room = measure.width(measure.pieces(marker(number))) + pdf.get_string_width(" ")
+                room = measure.width(measure.pieces(marker(number))) + width_of(pdf, " ")
                 inner_blocks = block.nested.get(number - 1, [])
                 if self.lead:                              # VI. ក. ...: this list is on the line
                     lead, back = self.lead                 # of the item it is in, after its number
@@ -544,7 +544,7 @@ class BlockWriter:
         size = self.size * CODE_SCALE
         height = size / pdf.k * 1.45
         pdf.set_font(fonts(pdf).code, "", size)
-        letter = pdf.get_string_width("M")                # every letter of the code font is this wide
+        letter = width_of(pdf, "M")                # every letter of the code font is this wide
         fits = max(10, int((pdf.epw - self.indent - 8) / letter))   # letters a line
         words = Words(pdf, self.size, gap=0)
         pdf.ln(2.5)
@@ -560,7 +560,7 @@ class BlockWriter:
             for part, style, family in words.by_font(chunk, "code"):   # ⁻ or Khmer: a font that has it
                 words.font(style, family)
                 words.put(safe(part, pdf), x, top + height * 0.72)
-                x += len(part) * letter if style == "code" else pdf.get_string_width(part)
+                x += len(part) * letter if style == "code" else width_of(pdf, part)
             pdf.set_y(top + height)
         words.font("code")
         pdf.ln(2.5)
@@ -593,7 +593,7 @@ class BlockWriter:
             if marker:
                 bullet = marker(number).startswith(BULLET)        # a bullet is in the accent colour
                 mark = words.pieces(marker(number), color=ACCENT if bullet else color)
-            room = words.width(mark) + (pdf.get_string_width(" ") if mark else 0)
+            room = words.width(mark) + (width_of(pdf, " ") if mark else 0)
             rest = words.pieces(text, "I" if italic else "", color)
             while rest:                                   # (the marker goes before the first line)
                 left_over = self.wrapped_lines(words, rest, indent, room, mark, center, underline, color)
@@ -688,7 +688,7 @@ class BlockWriter:
         for number, baseline in zip(numbers, baselines, strict=True):
             if number:
                 words = f"({number})"
-                pdf.text(pdf.l_margin + pdf.epw - pdf.get_string_width(words), baseline, words)
+                pdf.text(pdf.l_margin + pdf.epw - width_of(pdf, words), baseline, words)
 
 
 CORNER = 5.0            # mm: how long a ::: frame's coloured corners are

@@ -3,13 +3,14 @@
 import dataclasses
 import io
 import re
+import weakref
 from collections.abc import Collection
 from dataclasses import dataclass
 
 from fpdf import FPDF
 from fpdf.fonts import TTFFont
 
-from marklatex.exporters.pdf.fonts import fonts, note_font, safe
+from marklatex.exporters.pdf.fonts import fonts, note_font, safe, width_of
 from marklatex.exporters.pdf.searchable import hidden_latex
 from marklatex.exporters.pdf.style import CODE_BACKGROUND, DPI, LINK_BLUE, MM, TEXT_COLOR, rgb
 from marklatex.markup import formula
@@ -86,6 +87,11 @@ def stretched(line: list[Piece], width: float) -> list[Piece]:
             for piece in line]
 
 
+# A PDF's texts cut into pieces, and the font each leaves set (None: no font set)
+PIECES: "weakref.WeakKeyDictionary[FPDF, dict[tuple, tuple[list[Piece], tuple | None]]]" = \
+    weakref.WeakKeyDictionary()
+
+
 class Words:
     """Lays words and formulas out in lines by hand. fpdf2's write() wraps words
     itself, but gives every line the same height, so a tall formula would run into
@@ -100,10 +106,28 @@ class Words:
         self.khmer = self.fonts.khmer_heading if self.family == self.fonts.heading else self.fonts.khmer
         self.letters: dict[tuple[str, str], Collection[int]] = {}   # (family, style) -> its letters
         self.scale = 1.0                                  # the size of the letters being measured
+        self.fonts_set = 0                                # how many times font() has set one
 
     def pieces(self, text: str, style: str = "", color: tuple[int, int, int] = TEXT_COLOR) -> list[Piece]:
         """The text cut into words and formulas. style is for all of it: "B" in a table's
-        header, "I" in a quote."""
+        header, "I" in a quote. Remembered: a paragraph is measured to see if it fits,
+        then drawn (nothing changes a piece once it is made, so they can be shared). The
+        font is left as cutting it leaves it (a list's marker, then a space in its font)."""
+        pdf = self.pdf
+        known = PIECES.setdefault(pdf, {})
+        look = (text, style, color, self.size, self.family, self.khmer)
+        if look not in known:
+            fonts_set = self.fonts_set
+            found = self.cut(text, style, color)
+            left = (pdf.font_family, pdf.font_style + "U" * pdf.underline, pdf.font_size_pt) \
+                if self.fonts_set != fonts_set else None
+            known[look] = (found, left)
+        found, left = known[look]
+        if left is not None:
+            pdf.set_font(*left)
+        return list(found)
+
+    def cut(self, text: str, style: str, color: tuple[int, int, int]) -> list[Piece]:
         pdf = self.pdf
         found: list[Piece] = []
         for span in parse_inline(text.replace("\n", " ").replace("\t", " ")):
@@ -138,7 +162,7 @@ class Words:
             first = len(found)
             for word in WORD.findall(words):
                 bare = safe(word.rstrip(), pdf)
-                space = pdf.get_string_width(" ") * (len(word) - len(word.rstrip()))
+                space = width_of(pdf, " ") * (len(word) - len(word.rstrip()))
                 if not bare:                               # just spaces: they go after the last piece
                     if found:
                         found[-1].space += space
@@ -149,7 +173,7 @@ class Words:
                     for part, part_style, family in self.by_font(khmer_word, upright, own):  # never
                         self.font(part_style, family)                                      # slanted
                         rise = RISES.get(span.kind, 0.0) * self.em
-                        found.append(Piece(pdf.get_string_width(part), 0,
+                        found.append(Piece(width_of(pdf, part), 0,
                                            0.75 * self.em * self.scale + max(rise, 0),
                                            0.25 * self.em * self.scale + max(-rise, 0),
                                            part, part_style, b"", LINK_BLUE if link else color, link,
@@ -203,6 +227,7 @@ class Words:
         return self.letters[family, style]
 
     def font(self, style: str, family: str = "", scale: float | None = None) -> None:
+        self.fonts_set += 1
         size = self.size * (self.scale if scale is None else scale)
         if style == "fallback":
             self.pdf.set_font(self.fonts.fallback, "", size)

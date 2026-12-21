@@ -13,7 +13,7 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from fpdf.outline import OutlineSection
 
-from marklatex.exporters.pdf.fonts import fonts, safe
+from marklatex.exporters.pdf.fonts import fonts, safe, width_of
 from marklatex.exporters.pdf.page import NotesPDF
 from marklatex.exporters.pdf.style import LINE, MUTED, SIZE, TEXT_COLOR
 from marklatex.markup.parser import parse_inline
@@ -93,18 +93,18 @@ def entry(pdf: FPDF, section: OutlineSection, depth: int, numbering: Callable[[i
     number = safe(numbering(section.page_number), pdf)
     pdf.set_font(names.text, "B" if depth == 0 else "", SIZE)
     left = pdf.l_margin + depth * INDENT
-    number_width = pdf.get_string_width(number)
+    number_width = width_of(pdf, number)
     room = pdf.l_margin + pdf.epw - number_width - 6 - left
     words = section.name
-    while words and pdf.get_string_width(words) > room:             # too long: cut, with …
+    while words and width_of(pdf, words) > room:             # too long: cut, with …
         words = words[:-2].rstrip() + "…"
     pdf.set_xy(left, pdf.get_y())
-    width = pdf.get_string_width(words) + 1
+    width = width_of(pdf, words) + 1
     pdf.cell(width, ENTRY, words, link=link, new_x=XPos.RIGHT, new_y=YPos.TOP)
     pdf.set_text_color(*MUTED)
     pdf.set_font(names.text, "", SIZE)
     dots_from, dots_to = pdf.get_x() + 1, pdf.l_margin + pdf.epw - number_width - 2
-    dot = pdf.get_string_width(". ")
+    dot = width_of(pdf, ". ")
     if dots_to > dots_from + dot:
         count = int((dots_to - dots_from) / dot)
         pdf.set_x(dots_to - count * dot)

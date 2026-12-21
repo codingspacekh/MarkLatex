@@ -4,6 +4,7 @@ import dataclasses
 import logging
 import re
 import unicodedata
+import weakref
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -139,6 +140,21 @@ def load_app_fonts(pdf: FPDF, khmer: bool) -> Fonts:
 def fonts(pdf: FPDF) -> Fonts:
     """The fonts put into this PDF (a NotesPDF's typefaces), or fpdf2's own."""
     return getattr(pdf, "typefaces", BUILT_IN)
+
+
+WIDTHS: "weakref.WeakKeyDictionary[FPDF, dict[tuple, float]]" = weakref.WeakKeyDictionary()
+
+
+def width_of(pdf: FPDF, text: str) -> float:
+    """pdf.get_string_width(text), remembered for each font, style and size. fpdf2 runs
+    the whole Unicode bidi algorithm each time it measures (with text shaping on: for
+    Khmer), and a note measures the same words and spaces thousands of times."""
+    known = WIDTHS.setdefault(pdf, {})
+    look = (pdf.font_family, pdf.font_style, pdf.font_size_pt, pdf.font_stretching, pdf.char_spacing, text)
+    width = known.get(look)
+    if width is None:
+        width = known[look] = pdf.get_string_width(text)
+    return width
 
 
 def safe(text: str, pdf: FPDF | None = None) -> str:

@@ -1,10 +1,12 @@
 """The pages: NotesPDF (columns, room beside a drawing, the compact layout) and
 the rules for where a page or column ends."""
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
 from fpdf import FPDF
+from fpdf.enums import TextDirection
 
 from marklatex.exporters.pdf.fonts import BUILT_IN
 from marklatex.exporters.pdf.style import SIZE
@@ -20,6 +22,16 @@ def layout(settings: dict[str, str]) -> tuple[int, float]:
     (SIZE), then shrunk (NotesPDF.shrink)."""
     size = font_size(settings) or SIZE
     return columns(settings), round(min(max(size / SIZE, 0.5), 1.5), 3)
+
+
+RIGHT_TO_LEFT = {"R", "AL", "AN", "RLE", "RLO", "RLI", "LRE", "LRO", "LRI", "FSI", "PDF", "PDI"}
+
+
+def left_to_right(text: str) -> bool:
+    """True if the text has no right-to-left letters (Arabic, Hebrew ...) and no bidi
+    controls: all of it goes left to right."""
+    return text.isascii() or not any(unicodedata.bidirectional(letter) in RIGHT_TO_LEFT
+                                     for letter in set(text))
 
 
 class NotesPDF(FPDF):
@@ -40,6 +52,20 @@ class NotesPDF(FPDF):
         self.notes_folder: str | Path | None = None  # where a note's own fonts may be
         # A drawing with words beside it: (page, column, its bottom, the margins before)
         self.beside: tuple[int, int, float, float, float] | None = None
+
+    def _preload_bidirectional_text(self, text, markdown, _initial_emphasis=None):  # type: ignore[no-untyped-def]
+        """fpdf2's own (with text shaping on, for Khmer) runs the Unicode bidi algorithm on
+        every word it measures or writes, building an object for each letter: most of the
+        time a Khmer note takes. Text with no right-to-left letters always comes out of it
+        as one left-to-right piece (checked against every note the app has), so that is
+        given straight away. Anything else, or an fpdf2 without these, goes the usual way."""
+        shaping, styles = self.text_shaping, getattr(self, "_preload_font_styles", None)
+        if not shaping or styles is None or shaping.get("direction") or not left_to_right(text):
+            return super()._preload_bidirectional_text(text, markdown, _initial_emphasis)
+        shaping["paragraph_direction"] = shaping["fragment_direction"] = TextDirection.LTR
+        emphasis = _initial_emphasis or ("B" in self.font_style, "I" in self.font_style,
+                                         self.strikethrough, self.underline)
+        return tuple(styles(text, markdown, _initial_emphasis=emphasis))
 
     def make_room(self, side: str, width: float, bottom: float) -> None:
         """Words go beside a drawing, width wide, until they get below bottom."""
