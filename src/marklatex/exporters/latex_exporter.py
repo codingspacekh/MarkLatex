@@ -214,8 +214,8 @@ class LatexWriter:
                  r"\usepackage[margin=2cm]{geometry}",
                  r"\usepackage{amsmath}",
                  r"\usepackage{fontspec}",
-                 r"\usepackage[mathrm=sym]{unicode-math}",    # maths that can hold any letter
-                                                              # (\mathrm{k\Omega}: its own upright Ω)
+                 r"\usepackage[mathrm=sym, mathbf=sym, mathit=sym]{unicode-math}",   # maths that can
+                 # hold any letter: \mathrm{k\Omega}, \mathbf{\Delta} in its own letters, not the text font's
                  r"\usepackage{graphicx}",
                  r"\usepackage{xcolor}",
                  r"\usepackage{enumitem}",
