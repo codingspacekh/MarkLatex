@@ -1,4 +1,13 @@
 {
+  "1.0.6": [
+    "Drawings: curves of t, (cos t, sin t), polar curves, r = 1 + cos θ, and equations like x^2 + y^2 = 4",
+    "fill: y >= x^2, x + y <= 4 shades a region, as in linear programming",
+    "Bar charts (bars: Mon 12, Tue 15) and histograms (histogram: 0 to 10: 4, with density)",
+    "Probability trees: tree: R 3/8 (R 2/7, B 5/7), B 5/8 (R 3/7, B 4/7), products",
+    "More circuit parts: lamp, switch, ammeter, voltmeter, diode, LED, capacitor, coil, battery, fuse, motor and earth",
+    "Solids with their hidden edges dashed: box, cube, prism, pyramid, cone, cylinder and sphere; and surfaces, z = ...",
+    "The little marks along a graph's axes stay small on a graph much wider than it is tall"
+  ],
   "1.0.5": [
     "LaTeX's own \\begin{align}, gather and multline: a number for each row, \\nonumber, \\label and \\intertext",
     "Units as in siunitx: \\SI{9.81}{\\metre\\per\\second\\squared}, \\si, \\num{6.02e23} and \\ang",
