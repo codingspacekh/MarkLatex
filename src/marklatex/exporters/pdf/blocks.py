@@ -177,7 +177,8 @@ class BlockWriter:
                 pdf.add_page()
             return
         if block.kind == "math":
-            self.display(block.text, block.number, left=block.style == "left")
+            self.display(block.text, block.number, left=block.style == "left", rows=block.row_numbers,
+                         on_last_row=block.environment == "multline")
         elif block.kind == "table":
             TableWriter(pdf, self.indent).write(block)
         elif block.kind == "quote":
@@ -591,9 +592,12 @@ class BlockWriter:
             pdf.set_y(top + height)
         return []
 
-    def display(self, latex: str, number: str = "", left: bool = False) -> None:
+    def display(self, latex: str, number: str = "", left: bool = False, rows: list[str] | None = None,
+                on_last_row: bool = False) -> None:
         """A formula on its own line, in the middle of the column (or, left, a little in
-        from its left side), and its equation number, if it has one, at the right: (1)."""
+        from its left side), and its equation number, if it has one, at the right: (1).
+        Lines of equations (align) have a number for each row (rows), level with it; a
+        multline's one number is level with its last row (on_last_row)."""
         pdf = self.pdf
         drawn = display_formula(latex, pdf)
         pdf.ln(LINE * FORMULA_GAP)
@@ -616,6 +620,15 @@ class BlockWriter:
             pdf.image(io.BytesIO(drawn.png), x=x, y=top, w=width, h=height)
             hidden_latex(pdf, latex, x, top, width, height)
             pdf.set_y(top + height)
+            numbers = rows or ([""] * (len(drawn.rows) - 1) + [number] if on_last_row and number else [])
+            if numbers and len(numbers) == len(drawn.rows):
+                self.row_numbers(numbers, [top + baseline * height / drawn.height
+                                           for _, baseline, _ in drawn.rows])
+                number = ""
+            elif rows:                                     # (rows it couldn't find: in the middle)
+                number = number or ", ".join(row for row in rows if row)
+        if drawn is None:                                  # not drawn: all its numbers
+            number = number or ", ".join(row for row in rows or [] if row)
         if number:
             below = pdf.get_y()
             pdf.set_font(fonts(pdf).text, size=SIZE)
@@ -623,6 +636,15 @@ class BlockWriter:
             pdf.cell(pdf.epw, LINE, f"({number})", align="R")
             pdf.set_xy(pdf.l_margin, below)
         pdf.ln(LINE * FORMULA_GAP)
+
+    def row_numbers(self, numbers: list[str], baselines: list[float]) -> None:
+        """(1), (2) ... at the right, each on its row's baseline (mm from the page's top)."""
+        pdf = self.pdf
+        pdf.set_font(fonts(pdf).text, size=SIZE)
+        for number, baseline in zip(numbers, baselines, strict=True):
+            if number:
+                words = f"({number})"
+                pdf.text(pdf.l_margin + pdf.epw - pdf.get_string_width(words), baseline, words)
 
 
 CORNER = 5.0            # mm: how long a ::: frame's coloured corners are

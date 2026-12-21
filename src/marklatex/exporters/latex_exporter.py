@@ -20,7 +20,7 @@ import matplotlib
 from marklatex import assets
 from marklatex.assets import KHMER, font_file
 from marklatex.exporters.base import Exporter
-from marklatex.markup import plot
+from marklatex.markup import equations, plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look
 from marklatex.markup.font_finder import APP_FONTS, find_font
 from marklatex.markup.front_matter import (
@@ -437,6 +437,9 @@ class LatexWriter:
             return self.inline(block.text) + "\n\n"
         if block.kind in ("list", "numbered"):
             return self.list(block)
+        if block.kind == "math" and block.environment:     # \begin{align} ...: as it was written
+            return maths(equations.written_out(block.text, block.environment, block.row_numbers,
+                                               block.number, web=False)) + "\n"
         if block.kind == "math":
             return display(block.text, block.number)
         if block.kind == "table":

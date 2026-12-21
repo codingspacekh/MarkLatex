@@ -8,7 +8,7 @@ from contextvars import ContextVar
 from html import escape
 from urllib.parse import quote
 
-from marklatex.markup import plot
+from marklatex.markup import equations, plot
 from marklatex.markup.numbering import CSS_KINDS, style_parts
 from marklatex.markup.parser import Block, every_block, parse, parse_inline, task
 from marklatex.markup.references import CONTENTS, heading_id
@@ -145,6 +145,11 @@ def block_html(block: Block) -> str:
         return f"<pre><code{language}>{code}\n</code></pre>"
     if block.kind == "table":
         return table_html(block)
+    if block.kind == "math" and block.environment:        # \begin{align}: a \tag on each row
+        left = " left" if block.style == "left" else ""
+        latex = equations.written_out(block.text, block.environment, block.row_numbers, block.number,
+                                      web=True)
+        return f'<div class="math display{left}">{escape(latex, quote=False)}</div>'
     if block.kind == "math":                              # KaTeX puts a \tag at the right side
         tag = f" \\tag{{{block.number}}}" if block.number else ""
         left = " left" if block.style == "left" else ""  # formulas: left

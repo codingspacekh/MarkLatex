@@ -249,6 +249,8 @@ In a sign row, `||` (two bars) means no value there, and `frame` on a line of it
 | `\frac{\cancel{(x-1)}(x+1)}{\cancel{(x-1)}}` | $\frac{\cancel{(x-1)}(x+1)}{\cancel{(x-1)}}$ |
 | `a \stackrel{?}{=} b` | $a \stackrel{?}{=} b$ |
 | `\sideset{}{'}\sum_{n} a_n` | $\sideset{}{'}\sum_{n} a_n$ |
+| `x = 1 + \cfrac{1}{1 + \cfrac{1}{x}}` | $x = 1 + \cfrac{1}{1 + \cfrac{1}{x}}$ |
+| `a \not= b` `x \not\in A` | $a \not= b$ $x \not\in A$ |
 
 Write a command once, in any formula, and use it in every formula of the note:
 
@@ -271,6 +273,8 @@ Then `$x \in \R$`, `$\abs{x - 1}$` and `$\tr A$` give $x \in \R$, $\abs{x - 1}$ 
 | `\mathrm{2H_2 + O_2 \rightarrow 2H_2O}` | $\mathrm{2H_2 + O_2 \rightarrow 2H_2O}$ |
 | `\rightleftharpoons` | $\rightleftharpoons$ |
 | `R = 4.7\ \mathrm{k\Omega}` | $R = 4.7\ \mathrm{k\Omega}$ |
+| `R = \SI{4.7}{\kilo\ohm}` (siunitx) | $R = \SI{4.7}{\kilo\ohm}$ |
+| `g = \SI{9.81}{\metre\per\second\squared}` | $g = \SI{9.81}{\metre\per\second\squared}$ |
 
 > [!TIP] When a formula shows in red
 > The app couldn't read it. Look for a `{` without its `}`, a command spelled wrong (`\farc` for `\frac`), or `\left(` without its `\right)`.

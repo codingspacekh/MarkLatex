@@ -9,7 +9,7 @@ import dataclasses
 import re
 from dataclasses import dataclass, field
 
-from marklatex.markup import variation
+from marklatex.markup import equations, variation
 from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.chemistry import chemistry_latex
 from marklatex.markup.formula_base import sidesets
@@ -17,6 +17,7 @@ from marklatex.markup.front_matter import formulas_left, split_front_matter
 from marklatex.markup.macros import with_macros
 from marklatex.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
 from marklatex.markup.references import CONTENTS_LEVELS, TOC_LINE, has_references, with_references
+from marklatex.markup.units import with_units
 
 # "# Title #" may end with closing marks, but only after a space: "# Learn C#" keeps its "#".
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
@@ -27,7 +28,7 @@ PAGE_BREAK = re.compile(r"^[ \t]*\\(?:newpage|pagebreak|clearpage)[ \t]*$")   # 
 # A formula on its own lines starts with one of these and ends with its partner.
 # equation* before equation, because "\begin{equation*}" also starts with "\begin{equation".
 MATH_FENCES = [("$$", "$$"), (r"\[", r"\]"), (r"\begin{equation*}", r"\end{equation*}"),
-               (r"\begin{equation}", r"\end{equation}")]
+               (r"\begin{equation}", r"\end{equation}"), *equations.FENCES]
 TAG_COMMAND = re.compile(r"\\tag\*?\{([^{}]*)\}")        # \tag{A}: the equation's own number
 LABEL_COMMAND = re.compile(r"\\label\{([^{}]*)\}")
 NONUMBER_COMMAND = re.compile(r"\\(?:nonumber|notag)\b")
@@ -118,6 +119,10 @@ class Block:
     align: list[str] = field(default_factory=list)  # for table: "left", "center", "right" or ""
     number: str = ""            # for math: its equation number, like "1", or "" for none
     label: str = ""             # for math: the name \label{energy} gives it (references.py)
+    environment: str = ""       # for math: align, gather or multline, written on its own (equations.py)
+    row_numbers: list[str] = field(default_factory=list)   # for align and gather: each row's number,
+                                # or "" (then number is "": each row has its own)
+    row_labels: list[str] = field(default_factory=list)    # ... and each row's \label, or ""
     blocks: list["Block"] = field(default_factory=list)   # for quote and frame: the blocks inside
     alert: str = ""             # for quote: "note", "tip", "important", "warning", "caution" or ""
     title: str = ""             # for an alert: the words at its top, like "Tip"
@@ -243,6 +248,39 @@ def parse_math(lines: list[str], i: int) -> tuple[str, str, int] | None:
             return None                                    # a blank line: it never closed
         found.append(line)
     return None
+
+
+def lines_of_equations(latex: str, opening: str, count: int) -> tuple[list[Block], int]:
+    """\begin{align} ... \\end{align} (and gather, multline ...): one formula for each group of
+    rows (a \\intertext between two rows: its words come between them), each row numbered
+    like LaTeX does. Gives the blocks and the count of numbered equations so far."""
+    blocks = []
+    multline = equations.name_of(opening)[0] == "multline"
+    for group in equations.rows_of(latex, opening):
+        if isinstance(group, str):                         # \intertext{so}: words between rows
+            blocks.append(Block("paragraph", group))
+            continue
+        text = portable(equations.drawn_as(opening, group))
+        if multline:                                       # one long equation: one number
+            tag = next((row.tag for row in group if row.tag), "")
+            number = tag or (str(count + 1) if all(row.numbered for row in group) else "")
+            count += number == str(count + 1) and not tag
+            label = next((row.label for row in group if row.label), "")
+            blocks.append(Block("math", text, number=number, label=label, environment="multline"))
+            continue
+        numbers = []
+        for row in group:
+            if row.tag:
+                numbers.append(row.tag)
+            elif row.numbered:
+                count += 1
+                numbers.append(str(count))
+            else:
+                numbers.append("")
+        name = "gather" if equations.KINDS[equations.name_of(opening)[0]] == "gathered" else "align"
+        blocks.append(Block("math", text, environment=name, row_numbers=numbers,
+                            row_labels=[row.label for row in group]))
+    return blocks, count
 
 
 def equation_number(latex: str, opening: str, count: int) -> tuple[str, str, int]:
@@ -401,11 +439,14 @@ def parse(text: str) -> list[Block]:
 
 def parse_body(settings: dict[str, str], body: str) -> list[Block]:
     """The blocks of a note whose settings are split off already (note.read_note)."""
-    body, notes = footnotes(with_macros(body))
+    body, notes = footnotes(with_units(with_macros(body)))
     blocks = parse_blocks(body)
     if has_references(body) or any(has_references(note) for note in notes):
         numbers = {block.label: block.number for block in every_block(blocks)
                    if block.kind == "math" and block.label and block.number}
+        numbers.update((label, number) for block in every_block(blocks)    # a row of an align
+                       for label, number in zip(block.row_labels, block.row_numbers, strict=True)
+                       if label and number)
         body, notes = with_references(body, numbers), [with_references(note, numbers) for note in notes]
         blocks = parse_blocks(body)                        # (read again, with the numbers in)
     contents(blocks)
@@ -488,7 +529,7 @@ def parse_blocks(text: str) -> list[Block]:
     """Split Markdown text into blocks."""
     lines = without_comments(text.replace("\r\n", "\n")).split("\n")
     blocks = []
-    equations = 0                                          # numbered equations so far
+    equations_so_far = 0                                   # numbered equations so far
     i = 0
     while i < len(lines):
         line = lines[i]
@@ -510,10 +551,14 @@ def parse_blocks(text: str) -> list[Block]:
         elif TOC_LINE.match(line):                         # [TOC]: the table of contents
             blocks.append(Block("toc"))
             i += 1
+        elif (found := parse_math(lines, i)) and found[1] in equations.OPENINGS:
+            latex, opening, i = found                      # \begin{align} ... : lines of equations
+            more, equations_so_far = lines_of_equations(latex, opening, equations_so_far)
+            blocks += more
         elif found := parse_math(lines, i):
             latex, opening, i = found
             label = LABEL_COMMAND.search(latex)
-            latex, number, equations = equation_number(latex, opening, equations)
+            latex, number, equations_so_far = equation_number(latex, opening, equations_so_far)
             blocks.append(Block("math", portable(latex), number=number,   # \ce{..}: plain LaTeX
                                 label=label[1].strip() if label else ""))
         elif match := HEADING.match(line):

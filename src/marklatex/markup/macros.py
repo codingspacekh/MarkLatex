@@ -62,7 +62,8 @@ def with_macros(body: str) -> str:
 
 
 def formula_pieces(body: str) -> list[tuple[str, str]]:
-    """The text in pieces: ("math", a formula with its $ or \\[ ]), ("text", the rest)."""
+    """The text in pieces: ("math", a formula with its $ or \\[ ]), ("code", `code` and fenced
+    code blocks), ("text", the rest)."""
     pieces: list[tuple[str, str]] = []
     chunk: list[str] = []
     fence = ""
@@ -72,22 +73,21 @@ def formula_pieces(body: str) -> list[tuple[str, str]]:
         chunk.clear()
         at = 0
         for found in REGIONS.finditer(text):
-            if found["math"]:
-                pieces.append(("text", text[at:found.start()]))
-                pieces.append(("math", found[0]))
-                at = found.end()
+            pieces.append(("text", text[at:found.start()]))
+            pieces.append(("math" if found["math"] else "code", found[0]))
+            at = found.end()
         pieces.append(("text", text[at:]))
 
     for line in body.splitlines(keepends=True):
         opening = FENCE.match(line)
         if fence:
-            pieces.append(("text", line))
+            pieces.append(("code", line))
             if opening and opening[1][0] == fence[0] and len(opening[1]) >= len(fence):
                 fence = ""
         elif opening:
             flush()
             fence = opening[1]
-            pieces.append(("text", line))
+            pieces.append(("code", line))
         else:
             chunk.append(line)
     flush()

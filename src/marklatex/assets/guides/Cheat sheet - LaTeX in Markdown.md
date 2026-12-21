@@ -83,6 +83,22 @@ x &= 4
 \end{aligned}
 $$
 
+LaTeX's own environments work too, written on their own with no `$$`. `align` numbers each row; `\nonumber` leaves a row without, `\label{name}` names one for `\eqref{name}`, and `\intertext{words}` puts words between two rows. `gather` puts each row in the middle, and `multline` breaks one long equation over rows, with one number. A `*` (`align*`) means no numbers.
+
+```latex
+\begin{align}
+f(x) &= (x + 1)^2 \nonumber \\
+     &= x^2 + 2x + 1 \label{square}
+\end{align}
+```
+
+\begin{align}
+f(x) &= (x + 1)^2 \nonumber \\
+     &= x^2 + 2x + 1 \label{square}
+\end{align}
+
+By \eqref{square}, $f(0) = 1$.
+
 ## Cases and systems
 
 ```latex
@@ -123,6 +139,9 @@ $$
 |:----------|:--------|
 | `\text{if } x > 0` | $\text{if } x > 0$ |
 | `9.8\ \mathrm{m\,s^{-2}}` | $9.8\ \mathrm{m\,s^{-2}}$ |
+| `\SI{9.8}{\metre\per\second\squared}` (siunitx) | \SI{9.8}{\metre\per\second\squared} |
+| `\SI{3}{m/s}`, `\si{\kilo\ohm}`, `\SI{20}{\celsius}` | \SI{3}{m/s}, \si{\kilo\ohm}, \SI{20}{\celsius} |
+| `\num{6.02e23}`, `\ang{30}` | \num{6.02e23}, \ang{30} |
 | `\boxed{x = 4}` | $\boxed{x = 4}$ |
 | `\textbf{bold}` in maths | $\textbf{bold}$ |
 | `\vec{F}` `\overline{AB}` | $\vec{F}$ $\overline{AB}$ |

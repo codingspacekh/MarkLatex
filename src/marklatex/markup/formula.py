@@ -48,6 +48,7 @@ ALIASES = {
     r"\bigm": "", r"\Bigm": "", r"\biggm": "", r"\Biggm": "",
     r"\limits": "", r"\nolimits": "",            # (see SIDE_LIMITS)
     r"\stackrel": r"\overset", r"\hphantom": r"\phantom",
+    r"\cfrac": r"\dfrac", r"\bm": r"\boldsymbol",
 }
 # How many {arguments} a command takes. LaTeX lets one letter or one command go without
 # braces, \frac12 or \sqrt\pi; mathtext doesn't, so they are put in (with_braces).
@@ -60,7 +61,26 @@ ARGUMENTS = {
     "operatorname": 1, "boxed": 1, "fbox": 1,
     "stackrel": 2, "overset": 2, "underset": 2, "overbrace": 1, "underbrace": 1, "cancel": 1,
     "bcancel": 1, "xcancel": 1, "smash": 1, "hphantom": 1, "vphantom": 1, "phantom": 1,
+    "check": 1, "bm": 1,
 }
+# \not before a sign: mathtext strikes the letter before it instead, so the sign that is
+# already struck through is used. (Others keep \not.)
+NOT = {"=": r"\neq", "<": r"\nless", ">": r"\ngtr", r"\in": r"\notin", r"\le": r"\nleq",
+       r"\leq": r"\nleq", r"\ge": r"\ngeq", r"\geq": r"\ngeq", r"\subset": r"\nsubset",
+       r"\subseteq": r"\nsubseteq", r"\supset": r"\nsupset", r"\supseteq": r"\nsupseteq",
+       r"\sim": r"\nsim", r"\approx": r"\napprox", r"\equiv": r"\nequiv", r"\cong": r"\ncong",
+       r"\parallel": r"\nparallel", r"\mid": r"\nmid", r"\exists": r"\nexists"}
+NOT_SIGN = re.compile(r"\\not\s*(=|<|>|\\[a-zA-Z]+)")
+# \color{red} x and \textcolor{blue}{y}: a picture is drawn in one colour (the PDF's or
+# the preview's), so the colour is left out and the letters kept. (LaTeX and the web page
+# keep the colour.)
+COLOUR = re.compile(r"\\color\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}|\\textcolor\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}")
+CFRAC_SIDE = re.compile(r"\\cfrac\s*\[[lrc]\]")         # \cfrac[l]{1}{x}: where its top sits
+# \left( x \right): mathtext makes the brackets as tall as what is inside, and an x is
+# shorter than a bracket, so they come out small. An invisible ( inside keeps them at
+# least their own size (big_brackets puts a taller one in for \Big).
+LEFT_BRACKET = re.compile(r"(\\left\s*(?:\\[{}|]|\\(?:langle|lfloor|lceil|vert|Vert)(?![a-zA-Z])|[()\[\]|.]))"
+                          r"(?!\\rlap)")
 # Functions that LaTeX sets off with a thin space: 2 sin x, not 2sin x.
 FUNCTIONS = ("arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "sin", "cos", "tan", "cot", "sec",
              "csc", "ln", "log", "lg", "exp", "det", "gcd")
@@ -380,7 +400,11 @@ def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     """Our LaTeX in words mathtext knows. A formula on its own line (display) gets
     full-size fractions, like LaTeX's \\displaystyle, which mathtext doesn't have."""
     latex = chemistry_latex(latex)                    # \ce{2H2 + O2 -> 2H2O}: plain LaTeX first
+    latex = CFRAC_SIDE.sub(r"\\cfrac", COLOUR.sub("", latex))
+    latex = NOT_SIGN.sub(lambda found: NOT.get(found[1], found[0]), latex)
     latex = with_arcs(big_brackets(spaced(with_braces(hidden_khmer(latex)))), wide=wide_arcs)
+    latex = LEFT_BRACKET.sub(r"\1\\rlap{\\phantom{(}}", binomials(latex, display))
+    latex = re.sub(r"\\check(?![a-zA-Z])\s*\{", r"\\overset{\\vee}{", latex)
     latex = with_shapes(latex, wide=wide_arcs)
     display = display or r"\displaystyle" in latex
     if display:
@@ -406,6 +430,44 @@ def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     latex = DEGREE.sub(r"\\degree ", LONE_PLUS.sub("^{+}", LONE_MINUS.sub(r"^{\\minus}", latex)))
     latex = PMOD.sub(r"\\quad(\\mathrm{mod}\\ \1)", TEXT_COMMAND.sub(words, latex))
     return long_arrows(COMMAND.sub(swap, latex).strip())
+
+
+def binomials(latex: str, display: bool) -> str:
+    """\\binom{n}{k} in a formula on its own line, and \\dbinom anywhere: mathtext draws
+    them small, so they are a fraction with no line, at full size, between \\left( \\right).
+    (The arguments are in braces by now: with_braces.)"""
+    out, at = [], 0
+    for found in re.finditer(r"\\(d?binom)(?![a-zA-Z])", latex):
+        if found.start() < at or (found[1] == "binom" and not display):
+            continue
+        top_start = skip_spaces(latex, found.end())
+        if top_start >= len(latex) or latex[top_start] != "{":
+            continue
+        top_end = group_end(latex, top_start)
+        bottom_start = skip_spaces(latex, top_end)
+        if bottom_start >= len(latex) or latex[bottom_start] != "{":
+            continue
+        bottom_end = group_end(latex, bottom_start)
+        out += [latex[at:found.start()], r"\left(\genfrac{}{}{0}{0}",
+                latex[top_start:top_end], latex[bottom_start:bottom_end], r"\right)"]
+        at = bottom_end
+    return "".join(out) + latex[at:]
+
+
+def row_of(drawn: Formula, row: int) -> Formula | None:
+    """One row of lines of equations (align), cut out of its picture, as wide as the whole:
+    the preview shows each row on a line of its own, with its number. The cuts are half
+    way between the rows. None if it has no such row."""
+    if not 0 <= row < len(drawn.rows):
+        return None
+    top, baseline, bottom = drawn.rows[row]
+    above = 0 if row == 0 else (drawn.rows[row - 1][2] + top) // 2
+    below = drawn.height if row == len(drawn.rows) - 1 else (bottom + drawn.rows[row + 1][0]) // 2
+    with Image.open(io.BytesIO(drawn.png)) as picture:
+        piece = picture.crop((0, above, drawn.width, below))
+    png = io.BytesIO()
+    piece.save(png, format="PNG")
+    return Formula(png.getvalue(), piece.width, piece.height, below - baseline)
 
 
 LONG_ARROW = re.compile(r"\\x(right|left)arrow(?![a-zA-Z])")
@@ -481,7 +543,7 @@ CACHE: dict[str, Path | None] = {"folder": None}
 
 
 CACHE_LIMIT = 5000                          # pictures; a few hundred bytes each
-INK_VERSION = 7                             # one more when formulas are drawn differently
+INK_VERSION = 8                             # one more when formulas are drawn differently
 
 
 def use_cache_folder(folder: Path | None) -> None:

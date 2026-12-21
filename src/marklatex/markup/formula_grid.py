@@ -36,13 +36,18 @@ SHAPES = {"(": "(", ")": ")", "[": "[", "]": "]", r"\{": "{", r"\}": "}", "|": "
 # The left and right bracket of each kind of grid.
 BRACKETS = {"matrix": ("", ""), "pmatrix": ("(", ")"), "bmatrix": ("[", "]"),
             "Bmatrix": ("{", "}"), "vmatrix": ("|", "|"), "Vmatrix": ("||", "||"),
-            "cases": ("{", ""), "aligned": ("", ""), "array": ("", "")}
+            "cases": ("{", ""), "aligned": ("", ""), "array": ("", ""),
+            "split": ("", ""), "gathered": ("", ""), "multlined": ("", "")}
+# Lines of equations, each row of which can have its own number (parser.py: align, gather,
+# multline): full size, like $$, with more room between the rows. split is aligned's twin.
+LINES = ("aligned", "gathered", "multlined")
 
 # Sizes in em: 1 em is the font size.
 AXIS = 0.25          # the middle of a grid sits this far above the baseline, like a fraction bar
 STRUT = (0.85, 0.35)  # every row is at least this tall above and below its baseline
-ROW_GAP = {"aligned": 0.25, "cases": 0.15}      # more room between rows; others: 0.1
+ROW_GAP = {"aligned": 0.25, "gathered": 0.25, "multlined": 0.25, "cases": 0.15}   # others: 0.1
 COLUMN_GAP = 1.0
+MULTLINE_GAP = 2.0   # multline: how much further right its last row ends than its first starts
 BRACKET_GAP = 0.2    # between a bracket and the cells
 RULE = 0.04          # how thick an array's lines are (| in its columns, \hline)
 RULED_ROW_GAP = 0.45  # room between rows, with lines between them
@@ -54,6 +59,7 @@ class Piece:
     image: Image.Image
     ascent: int
     descent: int
+    rows: tuple[tuple[int, int, int], ...] = ()     # lines of equations: Formula.rows
 
 
 DrawPlain = Callable[[str, float, str, int, bool], Formula | None]
@@ -84,7 +90,7 @@ def draw(latex: str, size: float, color: str, dpi: int, display: bool,
     piece.image.save(picture, format="PNG", dpi=(dpi, dpi))
     png = picture.getvalue()
     width, height = png_size(png)
-    return Formula(png, width, height, piece.descent)
+    return Formula(png, width, height, piece.descent, piece.rows)
 
 
 @dataclass
@@ -312,7 +318,13 @@ def side_by_side(pieces: list[Piece]) -> Piece:
     for piece in pieces:
         canvas.alpha_composite(piece.image, (x, ascent - piece.ascent))
         x += piece.image.width
-    return Piece(canvas, ascent, descent)
+    lined = [piece for piece in pieces if piece.rows]
+    rows = moved(lined[0].rows, ascent - lined[0].ascent) if len(lined) == 1 else ()
+    return Piece(canvas, ascent, descent, rows)
+
+
+def moved(rows: tuple[tuple[int, int, int], ...], down: int) -> tuple[tuple[int, int, int], ...]:
+    return tuple((top + down, baseline + down, bottom + down) for top, baseline, bottom in rows)
 
 
 def column_align(kind: str, columns: str, count: int) -> list[str]:
@@ -322,6 +334,8 @@ def column_align(kind: str, columns: str, count: int) -> list[str]:
         return [letters[i] if i < len(letters) else "c" for i in range(count)]
     if kind == "aligned":                       # right of the &, then left: x &= 1 lines up the =
         return ["r" if i % 2 == 0 else "l" for i in range(count)]
+    if kind == "multlined":                     # the first row at the left (row_align)
+        return ["l"] * count
     if kind == "cases":
         return ["l"] * count
     return ["c"] * count
@@ -332,11 +346,12 @@ def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None)
     if found is None:
         return None
     kind, columns, body = found
+    kind = "aligned" if kind == "split" else kind
     rows, across = row_rules(split_cells(body))
     count = max(len(row) for row in rows)
     align = column_align(kind, columns, count)
     down = column_rules(columns)
-    display = kind == "aligned"                 # aligned is full size, like $$; the rest smaller
+    display = kind in LINES                     # lines of equations are full size, like $$; the rest smaller
     cells = []
     for row in rows:
         drawn_row = []
@@ -352,6 +367,8 @@ def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None)
 
     # How wide each column is, how tall each row is.
     widths = [max(row[i].image.width for row in cells) for i in range(count)]
+    if kind == "multlined" and len(cells) > 1:  # room for the first row to start left of the last
+        widths[0] += style.px(MULTLINE_GAP)
     strut_up, strut_down = style.px(STRUT[0]), style.px(STRUT[1])
     ascents = [max([strut_up] + [cell.ascent for cell in row]) for row in cells]
     descents = [max([strut_down] + [cell.descent for cell in row]) for row in cells]
@@ -368,17 +385,19 @@ def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None)
     table = Image.new("RGBA", (max(width, 1), max(height, 1)), (0, 0, 0, 0))
     lines_x, lines_y = {0: 0, count: width - 1}, {0: 0, len(rows): height - 1}
     y = top_pad
+    places = []                                 # each row's (top, baseline, bottom)
     for r, drawn_row in enumerate(cells):
         if r > 0:
             lines_y[r] = y - (row_gap + 1) // 2  # in the middle of the gap above the row
         baseline = y + ascents[r]
+        places.append((y, baseline, baseline + descents[r]))
         x = left_pad
         for i, cell in enumerate(drawn_row):
             if i > 0:
                 lines_x[i] = x + gaps[i] // 2
             x += gaps[i]
             room = widths[i] - cell.image.width
-            left = {"l": 0, "c": room // 2, "r": room}[align[i]]
+            left = {"l": 0, "c": room // 2, "r": room}[row_align(kind, r, len(rows), align[i])]
             if cell.image.width:
                 table.alpha_composite(cell.image, (x + left, baseline - cell.ascent))
             x += widths[i]
@@ -389,7 +408,17 @@ def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None)
     for i in down:
         pen.line((lines_x[i], 0, lines_x[i], height), fill=style.color, width=thick)
 
-    return with_brackets(table, brackets or BRACKETS[kind], style)
+    piece = with_brackets(table, brackets or BRACKETS[kind], style)
+    if kind in LINES and not (brackets and any(brackets)):
+        piece.rows = moved(tuple(places), (piece.image.height - table.height) // 2)
+    return piece
+
+
+def row_align(kind: str, row: int, rows: int, column: str) -> str:
+    """multline: its first row at the left, its last at the right, the others in the middle."""
+    if kind != "multlined" or rows == 1:
+        return column
+    return "l" if row == 0 else "r" if row == rows - 1 else "c"
 
 
 def column_gap(kind: str, i: int, style: Style) -> int:

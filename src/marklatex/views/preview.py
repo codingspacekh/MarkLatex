@@ -22,7 +22,7 @@ from marklatex.markup.alerts import (
     pale_band_colors,
 )
 from marklatex.markup.khmer import KHMER_RUN, has_khmer, word_breaks
-from marklatex.markup.rich_text import FONT, Run, Table
+from marklatex.markup.rich_text import FONT, ROW, Run, Table
 from marklatex.markup.table_layout import lay_out
 from marklatex.views.fonts import add_app_fonts, tk_family
 from marklatex.views.repaint import quiet_scrollbar
@@ -222,6 +222,10 @@ class Preview(ctk.CTkFrame):
             "math_block": dict(justify="center", spacing1=8, spacing3=12),
             # A numbered equation: its number goes to a tab stop at the right side (show_runs).
             "equation": dict(font=font(), spacing1=8, spacing3=12, wrap="none"),
+            # Lines of equations: a line for each row, with no gaps between them (they are cut
+            # out of one picture, with the room between the rows in it)
+            "row_first": dict(spacing3=0), "row_middle": dict(spacing1=0, spacing3=0),
+            "row_last": dict(spacing1=0),
             "math_error": dict(font=(code_family(), -(size - 1))),
             "math_left": dict(justify="left", lmargin1=30),    # formulas: left (wins: made later)
             "plot": dict(justify="center", spacing1=8, spacing3=12),
@@ -536,7 +540,9 @@ class Preview(ctk.CTkFrame):
         # LaTeX's letters are smaller than most fonts' at the same size, so formulas are
         # drawn 1.2 times bigger to match the words (GitHub's KaTeX uses 1.21).
         size = self.size * (1.35 if display else 1.2) * self.font_scale(base)
-        return self.formula_picture(run.text, size, color, display, font)
+        row = next((int(tag[len(ROW):]) for tag in run.tags                 # a row of an align
+                    if tag.startswith(ROW) and tag[len(ROW):].isdigit()), None)
+        return self.formula_picture(run.text, size, color, display, font, row)
 
     def formula_width(self, latex):
         """How wide a formula in a table cell will be drawn, so the table can make room."""
@@ -559,7 +565,8 @@ class Preview(ctk.CTkFrame):
         self.text.image_create(FILL, image=picture, align="center", padx=1)
         # Its block's style: centred on its own line, an alert's colour behind it ...
         # (Not a numbered equation's math_block: that one is placed by its margin, below.)
-        for tag in (run.tags if base != "equation" else (base,)):
+        for tag in (run.tags if base != "equation" else
+                    (base, *(tag for tag in run.tags if tag.startswith("row_") and not tag[4:].isdigit()))):
             self.text.tag_add(tag, start)
         if base == "equation":
             # Centring would also centre its number, so the line gets a left margin
@@ -591,10 +598,13 @@ class Preview(ctk.CTkFrame):
         scales = {"h1": 1.7, "h2": 1.35, "h3": 1.15, "caption": 0.85, "backlinks": 0.9}
         return scales.get(tag, 1.0)
 
-    def formula_picture(self, latex, size, color, display, font):
-        key = (latex, round(size), color, display)
+    def formula_picture(self, latex, size, color, display, font, row=None):
+        """The formula's picture; for row (a number), only that row of lines of equations."""
+        key = (latex, round(size), color, display, row)
         if key not in self.formulas:
             drawn = formula.draw(latex, round(size), color, display=display)
+            if drawn is not None and row is not None:
+                drawn = formula.row_of(drawn, row)
             self.formulas[key] = None if drawn is None else self.on_baseline(drawn, font)
         return self.formulas[key]
 

@@ -11,6 +11,9 @@ class Formula:
     width: int                  # in pixels
     height: int
     depth: int                  # how far it goes below the line the text sits on (like the 1 in x₁)
+    # Lines of equations (aligned, gathered ...): each row's (top, baseline, bottom) in
+    # pixels from the picture's top, for its equation number to sit level with it
+    rows: tuple[tuple[int, int, int], ...] = ()
 
 
 def group_end(latex: str, start: int, opening: str = "{", closing: str = "}") -> int:

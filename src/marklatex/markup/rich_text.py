@@ -13,7 +13,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from marklatex.markup import plot
+from marklatex.markup import equations, plot
 from marklatex.markup.alerts import heading_look
 from marklatex.markup.numbering import list_marker
 from marklatex.markup.parser import Block, fill_length, parse, parse_inline, task
@@ -182,6 +182,16 @@ def retag(run: Run | Table, names: dict[str, str]) -> Run | Table:
     return Run(run.text, (names.get(first, first), *rest), run.target)
 
 
+ROW = "row_"                    # a run's tag row_2: the third row of lines of equations
+
+
+def row_numbers(block: Block) -> list[str]:
+    """Each row's number for lines of equations that have numbers (align: its own; multline:
+    its one number on its last row), or [] to show the formula whole."""
+    if block.environment == "multline" and block.number:
+        return [""] * (equations.row_count(block.text) - 1) + [block.number]
+    return block.row_numbers if any(block.row_numbers) and len(block.row_numbers) > 1 else []
+
 def block_runs(blocks: list[Block]) -> list[Run | Table]:
     runs: list[Run | Table] = []
     for block in blocks:
@@ -205,6 +215,13 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                 runs.append(Run(DIAGRAM_CAPTION, ("caption",)))
             runs += with_gaps(block.text.split("\n"), ("codeblock",))
             runs.append(Run("\n", ("gap",)))            # so the next paragraph doesn't touch it
+        elif block.kind == "math" and (numbers := row_numbers(block)):   # align: a number for each row
+            left = ("math_left",) * (block.style == "left")
+            for row, row_number in enumerate(numbers):  # each row its own line: preview.py cuts
+                place = "row_first" if row == 0 else "row_last" if row == len(numbers) - 1 else "row_middle"
+                runs += [Run(block.text, ("equation", "math_block", *left, place, f"{ROW}{row}")),
+                         Run(f"\t({row_number})" if row_number else "\t", ("equation", place)),
+                         Run("\n", ("equation", place))]
         elif block.kind == "math" and block.number:     # numbered: in the middle, (1) at the right
             left = ("math_left",) * (block.style == "left")
             runs += [Run(block.text, ("equation", "math_block", *left)),
