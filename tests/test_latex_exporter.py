@@ -129,7 +129,7 @@ class LatexTest(unittest.TestCase):
         self.assertIn(r"\setcounter{page}{81}", tex)
         self.assertIn(r"\pagestyle{fancy}", tex)
         self.assertIn(r"\fancyhead[C]{Maths}", tex)
-        self.assertIn(r"\fancyfoot[C]{Page \thepage{} of \pageref*{LastPage}}".replace("{}", ""), tex)
+        self.assertIn(r"\fancyfoot[C]{Page \thepage{} of \pageref*{LastPage}}", tex)   # "Page 1 of 4"
         self.assertIn(r"\includegraphics[height=7mm]{exam-files/pictures/logo.png}", tex)
         self.assertIn(r"\thispagestyle{firstpage}", tex)
         last = text.replace("first-header:", "last-footer: The end")

@@ -377,7 +377,7 @@ class LatexWriter:
     def margin_words(self, text: str, values: dict[str, str]) -> str:
         """A header's words: {page} and {pages} are LaTeX's own, the rest filled in."""
         text = fill_in(text, {**values, "page": "\x00page\x00", "pages": "\x00pages\x00"})
-        words = self.inline(text).replace("\x00page\x00", r"\thepage")
+        words = self.inline(text).replace("\x00page\x00", r"\thepage{}")   # {}: a space after it stays
         return words.replace("\x00pages\x00", r"\pageref*{LastPage}")
 
     def rule(self, which: str, colour: str) -> str:
