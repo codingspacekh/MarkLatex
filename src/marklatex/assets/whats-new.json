@@ -1,4 +1,13 @@
 {
+  "1.0.5": [
+    "LaTeX's own \\begin{align}, gather and multline: a number for each row, \\nonumber, \\label and \\intertext",
+    "Units as in siunitx: \\SI{9.81}{\\metre\\per\\second\\squared}, \\si, \\num{6.02e23} and \\ang",
+    "\\cfrac, \\color, \\bm, \\check and \\not= in formulas; a full-size \\binom on its own line",
+    "Numbered sections with section-numbers: yes (or a chapter's number, like 3)",
+    "Captions: Figure: words under a picture, Table: words by a table, numbered; \\ref{name} points at sections, figures and tables",
+    "PDFs of notes in Khmer are made up to twice as fast",
+    "Search finds a note by its name: Ctrl+F, type part of the name, Enter opens it"
+  ],
   "1.0.4": [
     "A table of contents: [TOC] on a line of its own lists the headings, with page numbers and links in the PDF",
     "\\label{name} on a numbered equation, then \\eqref{name} writes (1) anywhere in the note, and \\ref{name} writes 1",
