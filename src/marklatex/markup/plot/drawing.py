@@ -95,7 +95,7 @@ TEXT_SIZE = 9.0                                            # points
 WIDTH = 5.0                                                # inches: a graph's width
 
 
-DRAWING_VERSION = 8       # change it when drawings change: old ones in the cache are then not used
+DRAWING_VERSION = 9       # change it when drawings change: old ones in the cache are then not used
 
 
 @lru_cache(maxsize=1)

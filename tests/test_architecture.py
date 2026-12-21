@@ -57,7 +57,8 @@ class LayersTest(unittest.TestCase):
     PACKAGES = {
         "exporters.pdf": ["style", "fonts", "searchable", "page", "contents", "words", "tables", "margins",
                           "blocks", "exporter"],
-        "markup.plot": ["expressions", "parts", "geometry", "reader", "measure", "painter", "drawing"],
+        "markup.plot": ["expressions", "parts", "geometry", "charts", "solids", "reader", "measure", "canvas",
+                        "circuits", "painter", "drawing"],
     }
 
     def test_parts_use_only_earlier_ones(self):

@@ -128,11 +128,26 @@ PLOT_LINES = {
     "panel": 'panel: "‸"', "marks": "marks: (‸0, 0) (1, 0)",
     "wire": "wire: (‸0, 0) (1, 0)", "resistor": "resistor: (‸0, 0) (1, 0)", "cell": "cell: (‸0, 0) (1, 0)",
     "arrows": "arrows: (‸0, 0) (4, 0), 5, down", "ring": "ring: (‸0, 0), 6",
+    "panels": "panels:‸",
+    "bars": "bars: ‸Mon 3, Tue 5, Wed 2", "histogram": "histogram: ‸0 to 10: 4, 10 to 20: 7",
+    "tree": "tree: ‸A 0.3 (B 0.6, B' 0.4), A' 0.7 (B 0.2, B' 0.8)",
+    "lamp": "lamp: (‸0, 0) (1, 0)", "diode": "diode: (‸0, 0) (1, 0)", "led": "led: (‸0, 0) (1, 0)",
+    "capacitor": "capacitor: (‸0, 0) (1, 0)", "switch": "switch: (‸0, 0) (1, 0)",
+    "ammeter": "ammeter: (‸0, 0) (1, 0)", "voltmeter": "voltmeter: (‸0, 0) (1, 0)",
+    "meter": 'meter: (‸0, 0) (1, 0) "G"', "inductor": "inductor: (‸0, 0) (1, 0)",
+    "battery": "battery: (‸0, 0) (1, 0)", "variable resistor": "variable resistor: (‸0, 0) (1, 0)",
+    "fuse": "fuse: (‸0, 0) (1, 0)", "motor": "motor: (‸0, 0) (1, 0)", "ground": "ground: (‸0, 0)",
+    "box": "box: (‸0, 0, 0) (2, 3, 1)", "cube": "cube: (‸0, 0, 0), side 2",
+    "prism": "prism: (‸0, 0, 0) (2, 0, 0) (0, 2, 0), height 3",
+    "pyramid": "pyramid: (‸0, 0, 0) (2, 0, 0) (2, 2, 0) (0, 2, 0) to (1, 1, 3)",
+    "cone": "cone: (‸0, 0) radius 1, height 2", "cylinder": "cylinder: (‸0, 0) radius 1, height 2",
+    "sphere": "sphere: (‸0, 0) radius 1",
+    "surface": "surface: z = ‸ for x from -2 to 2, y from -2 to 2",
 }
 PLOT_WORDS = (sorted(plot.FLAGS) + ["numbers", "equal", "both ends", *sorted(plot.SIDES)]
               + [name for name in plot.COLORS if name not in ("gray", "pale gray")])
 PLOT_PHRASES = {"label": 'label "‸"', "x from": "x from ‸ to ", "y from": "y from ‸ to ",
-                "radius": "radius ‸", "every": "every ‸"}
+                "radius": "radius ‸", "every": "every ‸", "side": "side ‸", "height": "height ‸"}
 VARIATION_LINES = [Suggestion("x", "x: ‸", "the values of x"),
                    Suggestion("f'(x)", "f'(x): ‸", "signs: +, 0, -"),
                    Suggestion("f(x)", "f(x): ‸", "values: high or low"),

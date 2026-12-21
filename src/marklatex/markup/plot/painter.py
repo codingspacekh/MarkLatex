@@ -1,65 +1,35 @@
 """Draws the Items of one panel onto a matplotlib figure."""
 import math
 
+from marklatex.markup.plot.canvas import Colours
+from marklatex.markup.plot.charts import outcome, placed
+from marklatex.markup.plot.circuits import CircuitPainter
 from marklatex.markup.plot.geometry import Point, arc_of, circle_of, radius
 from marklatex.markup.plot.measure import (
     arrows_length,
     axes_3d_ends,
     bounds,
     curve_points,
+    curve_runs,
     direction,
-    is_graph,
-    keeps_shape,
     nice_step,
     number_text,
     offset,
+    region,
     smooth,
     spread,
     toward,
-    y_scale,
 )
-from marklatex.markup.plot.parts import COLORS, MARKERS, Item, Panel, flat
+from marklatex.markup.plot.parts import MARKERS, Item, flat
+from marklatex.markup.plot.solids import solid_of
+
+__all__ = ["Colours", "Painter"]
 
 
-class Colours:
-    """Colour names to colours, for the light or the dark theme."""
-
-    def __init__(self, dark: bool, paper: str):
-        self.dark, self.paper = dark, paper
-        self.ink = "#dce4ee" if dark else "#1f2328"
-
-    def of(self, name: str, default: str = "black") -> str:
-        chosen = COLORS[name or default][1 if self.dark else 0]
-        return {"INK": self.ink, "PAPER": self.paper}.get(chosen, chosen)
-
-
-LAYERS = {"under": 0.5, "shape": 1.5, "mark": 2.5}      # fills, then lines and shapes, then marks
-
-
-class Painter:
-    """Draws one panel's items on a matplotlib Axes: one method for each kind.
-    Lines and shapes are layered in the order they are written: grid lines first
-    stay under a shaded triangle written after them."""
-
-    def __init__(self, axes, panel: Panel, colours: Colours):  # type: ignore[no-untyped-def]
-        self.axes, self.panel, self.colours = axes, panel, colours
-        self.legend = next((item for item in panel.items if item.kind == "legend"), None)
-        from matplotlib import rcParams
-        self.text_size = float(rcParams["font.size"])          # 9 points, or the block's font: 11
-        left, right, bottom, top = bounds(panel.items)
-        self.middle = ((left + right) / 2, (bottom + top) / 2)    # labels go away from it
-        self.span = max(right - left, top - bottom) or 1.0     # marks are sized from it
-        self.index = 0                                          # the item being drawn
-        self.captions: list[Item] = []                          # drawn last: under everything
-        graph = is_graph(panel)
-        pad_x = (right - left or 1) * (0.08 if graph else 0.04)
-        pad_y = (top - bottom or 1) * (0.12 if graph else 0.06)
-        self.view = (left - pad_x, right + pad_x, bottom - pad_y, top + pad_y)
-        axes.set_xlim(self.view[0], self.view[1])
-        axes.set_ylim(self.view[2], self.view[3])
-        axes.axis("off")
-        if keeps_shape(panel):
-            axes.set_aspect(y_scale(panel), adjustable="box")   # a circle stays round, a square square
+class Painter(CircuitPainter):
+    """Draws one panel's items on a matplotlib Axes: one method for each kind (the
+    circuit symbols are CircuitPainter's). Lines and shapes are layered in the order
+    they are written: grid lines first stay under a shaded triangle written after them."""
 
     def paint(self) -> None:
         for index, item in enumerate(self.panel.items):
@@ -81,66 +51,6 @@ class Painter:
         if self.panel.title:
             self.axes.text(0.5, below, self.panel.title, transform=self.axes.transAxes, ha="center",
                            va="top", fontweight="bold")
-
-    def lowest(self, texts: list | None = None) -> float:  # type: ignore[type-arg]
-        """Just under the lowest words (in axes units: 0 is the bottom of the drawing), so a
-        caption or title written there covers none of them."""
-        figure = self.axes.figure
-        if not hasattr(figure.canvas, "get_renderer"):    # a bare Figure: give it a canvas to measure on
-            from matplotlib.backends.backend_agg import FigureCanvasAgg
-            FigureCanvasAgg(figure)
-        renderer = figure.canvas.get_renderer()
-        self.axes.apply_aspect()
-        to_axes = self.axes.transAxes.inverted()
-        bottoms = [to_axes.transform((0, words.get_window_extent(renderer).y0))[1]
-                   for words in (self.axes.texts if texts is None else texts) if words.get_text()]
-        return min([0.0, *bottoms]) - 0.04
-
-    # ---------- helpers
-    def colour(self, item: Item) -> str:
-        return self.colours.of(item.color)
-
-    def z(self, layer: str) -> float:
-        """The layer, and inside it the order the lines were written in."""
-        return LAYERS[layer] + self.index * 1e-4
-
-    def away(self, at: Point, centre: Point | None = None) -> tuple[float, float]:
-        """The direction from the middle of the drawing (or centre) out to a point."""
-        centre = centre or self.middle
-        direction = (at[0] - centre[0], at[1] - centre[1])
-        return direction if math.hypot(*direction) > 1e-9 else (0, 1)
-
-    def line_style(self, item: Item) -> dict:  # type: ignore[type-arg]
-        style = {"color": self.colour(item), "linewidth": 2.2 if "thick" in item.flags else 1.4}
-        if "dashed" in item.flags:
-            style["linestyle"] = (0, (4, 3))
-        elif "dotted" in item.flags:
-            style["linestyle"] = (0, (1, 2))
-        return style
-
-    def label(self, text: str, at: Point, side: str, color: str, **more) -> None:  # type: ignore[no-untyped-def]
-        dx, dy, ha, va = offset(side)
-        self.axes.annotate(text, at, xytext=(dx, dy), textcoords="offset points", ha=ha, va=va, color=color,
-                           **more)
-
-    def arrow(self, a: Point, b: Point, style: dict, both: bool = False) -> None:  # type: ignore[type-arg]
-        self.axes.annotate("", xy=b, xytext=a, arrowprops=dict(
-            arrowstyle="<|-|>" if both else "-|>", color=style["color"], lw=style["linewidth"],
-            linestyle=style.get("linestyle", "-"), shrinkA=0, shrinkB=0, mutation_scale=9))
-
-    def segment_labels(self, item: Item, a: Point, b: Point) -> None:
-        """A line's labels: beside its middle, or at an end ("left", "right" on a
-        line across, or two labels)."""
-        across = abs(b[0] - a[0]) >= abs(b[1] - a[1])     # more across than up and down
-        for text, side in item.labels:
-            words = side.split()
-            if across and ("left" in words or "right" in words):     # at the end it names: a
-                end = min(a, b) if "left" in words else max(a, b)    # name beside a line's end
-            elif not across and ("above" in words or "below" in words):
-                end = min(a, b, key=lambda p: p[1]) if "below" in words else max(a, b, key=lambda p: p[1])
-            else:                                                     # beside its middle
-                end = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-            self.label(text, end, side or ("above" if across else "right"), self.colour(item))
 
     # ---------- the kinds
     def draw_axes(self, item: Item) -> None:
@@ -212,17 +122,22 @@ class Painter:
         left, right, bottom, top = bounds(self.panel.items)
         small = {"fontsize": self.text_size * 0.85, "color": self.colours.ink, "textcoords": "offset points"}
         mark = {"color": self.colours.ink, "lw": 0.8, "zorder": self.z("mark")}
-        size = 0.012 * self.span
+        # A mark's size, up (x's marks) and across (y's): a little of the bigger span, but
+        # no more than a little of its own, so on a graph 50 across and 0.7 up, x's marks
+        # aren't as tall as the graph.
+        tall = min(0.012 * self.span, 0.025 * (self.view[3] - self.view[2]))
+        wide = min(0.012 * self.span, 0.025 * (self.view[1] - self.view[0]))
         x_step = item.numbers[0] if item.numbers else nice_step(right - left)
         y_step = item.numbers[0] if item.numbers else nice_step(top - bottom)
+        named = any(item.kind == "bars" for item in self.panel.items)   # bars: their names go along x
         for k in range(math.ceil(left / x_step - 1e-9), math.floor(right / x_step + 1e-9) + 1):
-            if k:
-                self.axes.plot([k * x_step] * 2, [-size, size], **mark)
+            if k and not named:
+                self.axes.plot([k * x_step] * 2, [-tall, tall], **mark)
                 self.axes.annotate(number_text(k * x_step), (k * x_step, 0), xytext=(0, -3), ha="center",
                                    va="top", **small)
         for k in range(math.ceil(bottom / y_step - 1e-9), math.floor(top / y_step + 1e-9) + 1):
             if k:
-                self.axes.plot([-size, size], [k * y_step] * 2, **mark)
+                self.axes.plot([-wide, wide], [k * y_step] * 2, **mark)
                 self.axes.annotate(number_text(k * y_step), (0, k * y_step), xytext=(-3, 0), ha="right",
                                    va="center", **small)
         self.axes.annotate("0", (0, 0), xytext=(-3, -3), ha="right", va="top", **small)
@@ -242,10 +157,14 @@ class Painter:
     def draw_curve(self, item: Item) -> None:
         low, high = self.view[2], self.view[3]
         runs: list[list[Point]] = [[]]
-        for x, y in curve_points(item):                    # a gap where it has no value
-            if math.isfinite(y) and low - (high - low) * 5 < y < high + (high - low) * 5:
-                runs[-1].append((x, y))
-            elif runs[-1]:
+        near = (low - (high - low) * 5, high + (high - low) * 5)
+        for piece in curve_runs(item):
+            for x, y in piece:                             # a gap where it has no value
+                if math.isfinite(x) and math.isfinite(y) and near[0] < y < near[1]:
+                    runs[-1].append((x, y))
+                elif runs[-1]:
+                    runs.append([])
+            if runs[-1]:
                 runs.append([])
         runs = [run for run in runs if run]
         name = item.labels[0][0] if item.labels else None
@@ -253,7 +172,11 @@ class Painter:
             self.axes.plot([p[0] for p in run], [p[1] for p in run], label=name if number == 0 else None,
                            zorder=self.z("shape"), **self.line_style(item))
         if name and self.legend is None and runs:          # no legend: the name goes at its end
-            self.label(name, runs[-1][-1], item.labels[0][1] or "right", self.colour(item))
+            if item.along in ("t", "theta", "xy"):         # (a closed curve's end may be anywhere:
+                end = max((p for run in runs for p in run), key=lambda p: p[0] + p[1])   # its top right)
+                self.label(name, end, item.labels[0][1] or "above right", self.colour(item))
+            else:
+                self.label(name, runs[-1][-1], item.labels[0][1] or "right", self.colour(item))
 
     def draw_line(self, item: Item) -> None:
         a, b = item.points
@@ -324,24 +247,15 @@ class Painter:
                 if text and number < len(ps):
                     self.beside(text, ps[number], ps[(number + 1) % len(ps)], color, centre)
 
-    def beside(self, text: str, a: Point, b: Point, color: str, centre: Point | None = None,
-               side: str = "") -> None:
-        """Words beside the middle of the side ab: on the side away from the centre."""
-        middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-        if side:
-            dx, dy, ha, va = offset(side)
-        else:
-            normal = (-(b[1] - a[1]), b[0] - a[0])
-            out = self.away(middle, centre)
-            if normal[0] * out[0] + normal[1] * out[1] < 0:
-                normal = (-normal[0], -normal[1])
-            dx, dy, ha, va = toward(normal, 4)
-        self.axes.annotate(text, middle, xytext=(dx, dy), textcoords="offset points", ha=ha, va=va,
-                           color=color, zorder=3)
-
     def draw_fill(self, item: Item) -> None:
         from matplotlib.patches import Polygon
-        if item.lower:                                     # between y = ... and y = ...
+        if item.conditions:                                # y >= x^2, x + y <= 4: a region
+            self.draw_region(item)
+            return
+        if item.along in ("t", "theta"):                   # inside (cos t, sin t), r = ...
+            drawn = [(x, y) for x, y in curve_points(item) if math.isfinite(x) and math.isfinite(y)]
+            corners = drawn if item.along == "t" else [(0.0, 0.0), *drawn]   # r = ...: a slice from O
+        elif item.lower:                                   # between y = ... and y = ...
             upper = [(x, y) for x, y in curve_points(item) if math.isfinite(y)]
             lower = [(x, y) for x, y in curve_points(item, curve=item.lower) if math.isfinite(y)]
             corners = [*upper, *lower[::-1]]
@@ -353,6 +267,122 @@ class Painter:
         if not item.fill and not item.color and "hatched" not in item.flags:
             item.fill = "pale grey"
         self.draw_shape(item, Polygon(corners))
+
+    def draw_region(self, item: Item) -> None:
+        """fill: y >= x^2 - 2, x + y <= 4: where all of them are true, on the whole drawing."""
+        import numpy
+        left, right, bottom, top = self.view
+        xs, ys = numpy.meshgrid(numpy.linspace(left, right, 400), numpy.linspace(bottom, top, 400))
+        margins = region(item.conditions, xs, ys)
+        if not numpy.any(margins >= 0):
+            return
+        hatched = "hatched" in item.flags                  # (a hatched region's colour is its lines')
+        fill = item.fill or ("" if hatched else item.color or "pale grey")
+        shapes = self.axes.contourf(xs, ys, margins, levels=[0, max(float(numpy.nanmax(margins)), 0) + 1],
+                                    colors=[self.colours.of(fill)] if fill else "none",
+                                    hatches=["////"] if hatched else [None], zorder=self.z("under"))
+        if hatched:
+            colour = self.colours.of(item.color) if item.color else self.colours.ink
+            shapes.set_edgecolor(colour)
+            shapes.set_linewidth(0)
+            if hasattr(shapes, "set_hatch_linewidth"):
+                shapes.set_hatch_linewidth(0.8)
+
+    def draw_bars(self, item: Item) -> None:
+        """bars: Mon 3, Tue 5: a bar for each, its name under it (the first bars: line's),
+        and its height on top (values). A histogram's bars touch, each as wide as its class."""
+        from matplotlib.patches import Rectangle
+        hatched = "hatched" in item.flags
+        fill = item.fill or item.color or ("" if hatched else "pale blue")
+        edge = self.colours.of(item.color) if item.color else self.colours.ink
+        small = {"fontsize": self.text_size * 0.85, "textcoords": "offset points", "ha": "center",
+                 "color": self.colours.ink}
+        name = item.labels[0][0] if item.labels else None
+        inside = self.colours.of(fill) if fill else "none"
+        for number, (_, low, high, height) in enumerate(item.bars):
+            shape = Rectangle((low, 0), high - low, height, facecolor=inside, edgecolor=edge, linewidth=0.9,
+                              zorder=self.z("shape"), label=name if number == 0 else None)
+            self.hatch(item, shape)
+            self.axes.add_patch(shape)
+            if "values" in item.flags:
+                top = ((low + high) / 2, height)
+                self.axes.annotate(number_text(height), top, xytext=(0, 2), va="bottom", **small)
+        graph = any(other.kind == "axes" for other in self.panel.items)
+        if item.kind == "bars" and item is next(other for other in self.panel.items if other.kind == "bars"):
+            for number, (words, _, _, _) in enumerate(item.bars, start=1):
+                self.axes.annotate(words, (number, 0), xytext=(0, -3), va="top", **small)
+        if item.kind == "histogram" and not graph:         # no axes: the classes' ends under them
+            for end in sorted({end for _, low, high, _ in item.bars for end in (low, high)}):
+                self.axes.annotate(number_text(end), (end, 0), xytext=(0, -3), va="top", **small)
+        if not graph:                                      # no axes: a line along the bottom
+            left = min(low for _, low, _, _ in item.bars)
+            right = max(high for _, _, high, _ in item.bars)
+            spare = 0.3 if item.kind == "bars" else 0
+            self.axes.plot([left - spare, right + spare], [0, 0], color=self.colours.ink, lw=1.0,
+                           zorder=self.z("mark"))
+
+    draw_histogram = draw_bars
+
+    def draw_tree(self, item: Item) -> None:
+        """A probability tree: each branch a line, its chance beside it and where it goes
+        at its end; with products, each outcome's chance after it."""
+        colour = self.colour(item)
+        branches = placed(item.tree)
+        for branch in branches:
+            (x0, y0), (x1, y1) = branch.start, branch.at
+            self.axes.plot([x0, x1], [y0, y1], color=colour, lw=1.1, zorder=self.z("shape"))
+            middle = ((x0 + x1) / 2, (y0 + y1) / 2)
+            if branch.chance:
+                dx, dy, ha, va = offset("above" if y1 >= y0 else "below")
+                self.axes.annotate(branch.chance, middle, xytext=(dx, dy), textcoords="offset points", ha=ha,
+                                   va=va, color=self.colours.ink, fontsize=self.text_size * 0.9)
+        paper = {"boxstyle": "square,pad=0.25", "facecolor": self.colours.paper, "edgecolor": "none"}
+        for branch in branches:
+            name = self.axes.annotate(branch.name, branch.at, ha="center", va="center", bbox=paper,
+                                      color=self.colours.ink, zorder=3)
+            if branch.last and "products" in item.flags:
+                self.axes.annotate(outcome(branch), (1, 0.5), xycoords=name, xytext=(10, 0),
+                                   textcoords="offset points", ha="left", va="center", color=self.colours.ink,
+                                   fontsize=self.text_size * 0.9)
+
+    def draw_solid(self, item: Item) -> None:
+        """A box, prism, pyramid, cone, cylinder or sphere: its faces filled (fill ...),
+        then its edges, the hidden ones dashed."""
+        from matplotlib.patches import Polygon
+        solid = solid_of(item)
+        style = self.line_style(item)
+        if item.fill:
+            for points, light in solid.faces:
+                self.axes.add_patch(Polygon(points, facecolor=self.shaded(item.fill, light), edgecolor="none",
+                                            zorder=self.z("under")))
+        hidden = style | {"linestyle": (0, (4, 3)), "linewidth": style["linewidth"] * 0.8}
+        for points, seen in solid.lines:
+            look = style if seen else hidden
+            self.axes.plot([p[0] for p in points], [p[1] for p in points], solid_capstyle="round",
+                           zorder=self.z("shape"), **look)
+
+    draw_box = draw_cube = draw_prism = draw_pyramid = draw_solid
+    draw_cone = draw_cylinder = draw_sphere = draw_solid
+
+    def shaded(self, name: str, light: float) -> tuple[float, float, float]:
+        """The colour, darker the less light falls on it (toward the ink's colour)."""
+        from matplotlib.colors import to_rgb
+        colour, ink = to_rgb(self.colours.of(name)), to_rgb(self.colours.ink)
+        dark = (1 - light) * 0.45
+        r, g, b = (c * (1 - dark) + k * dark for c, k in zip(colour, ink, strict=True))
+        return r, g, b
+
+    def draw_surface(self, item: Item) -> None:
+        """surface: z = ... for x from a to b, y from c to d: little faces, the back ones
+        first, so the front ones hide them; shaded by the light on them (mesh: white)."""
+        from matplotlib.collections import PolyCollection
+        faces = solid_of(item).faces
+        mesh = "mesh" in item.flags
+        fill = item.fill or ("white" if mesh else "pale blue")
+        colours = [self.colours.of(fill) if mesh else self.shaded(fill, light) for _, light in faces]
+        edge = self.colours.of(item.color or ("black" if mesh else "blue"))
+        self.axes.add_collection(PolyCollection([points for points, _ in faces], facecolors=colours,
+                                                edgecolors=edge, linewidths=0.4, zorder=self.z("shape")))
 
     def draw_ellipse(self, item: Item) -> None:
         """ellipse: (0, 0) radius 2 by 3: 2 across, 3 up."""
@@ -525,43 +555,3 @@ class Painter:
         marker, hollow = MARKERS[item.marker or "dots"]
         self.axes.plot([s[0] for s in spots], [s[1] for s in spots], marker, color=color, ms=6, mew=1,
                        zorder=3, mfc=self.colours.of("pale grey") if hollow else color, linestyle="none")
-
-    def draw_resistor(self, item: Item) -> None:
-        """A circuit's resistor: a box on the wire from a to b."""
-        from matplotlib.patches import Rectangle
-        a, b = item.points
-        length, middle = math.dist(a, b), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-        long, wide = length * 0.8, length * 0.3
-        self.axes.add_patch(Rectangle((middle[0] - long / 2, middle[1] - wide / 2), long, wide, zorder=2,
-                                      angle=math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])),
-                                      rotation_point="center", facecolor=self.colours.paper,
-                                      edgecolor=self.colours.ink, lw=1.3))
-        # Its words start at the box's edge on their side, not at its middle (they would
-        # cover the box): half the box's size across and up, as it is turned.
-        turn = math.atan2(b[1] - a[1], b[0] - a[0])
-        reach_x = abs(math.cos(turn)) * long / 2 + abs(math.sin(turn)) * wide / 2
-        reach_y = abs(math.sin(turn)) * long / 2 + abs(math.cos(turn)) * wide / 2
-        for text, side in item.labels:
-            dx, dy, ha, va = offset(side or "right")
-            edge = (middle[0] + math.copysign(reach_x, dx) * (abs(dx) > 1e-9),
-                    middle[1] + math.copysign(reach_y, dy) * (abs(dy) > 1e-9))
-            self.axes.annotate(text, edge, xytext=(dx, dy), textcoords="offset points", ha=ha, va=va)
-
-    def draw_cell(self, item: Item) -> None:
-        """A circuit's cell (battery) on the wire from a to b: a long thin line and
-        a short thick one, across the wire."""
-        a, b = item.points
-        length, middle = math.dist(a, b), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-        along = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
-        across, gap = (-along[1], along[0]), length * 0.12
-        self.axes.plot([middle[0] - along[0] * gap * 1.5, middle[0] + along[0] * gap * 1.5],
-                       [middle[1] - along[1] * gap * 1.5, middle[1] + along[1] * gap * 1.5],
-                       color=self.colours.paper, lw=4, zorder=2)            # a gap in the wire
-        for shift, half, width in ((-gap, length * 0.45, 1.3), (gap, length * 0.22, 3.0)):
-            x, y = middle[0] + along[0] * shift, middle[1] + along[1] * shift
-            dx, dy = across[0] * half, across[1] * half
-            self.axes.plot([x - dx, x + dx], [y - dy, y + dy], color=self.colours.ink, lw=width, zorder=3,
-                           solid_capstyle="butt")
-        for text, side in item.labels:
-            dx, dy, ha, va = offset(side or "left")
-            self.axes.annotate(text, middle, xytext=(dx * 3, dy), textcoords="offset points", ha=ha, va=va)

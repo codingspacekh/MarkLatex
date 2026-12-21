@@ -64,6 +64,14 @@ class SuggestTest(unittest.TestCase):
         self.assertIsNone(labels("```plot\nA = (1, 2"))                    # a named point
         self.assertEqual(labels("```plot\naxes: x, y, x fr"), ["x from"])
 
+    def test_every_plot_line_has_a_start(self):
+        from marklatex.markup.completion import PLOT_LINES
+        from marklatex.markup.plot.parts import KINDS
+        self.assertEqual(set(KINDS), set(PLOT_LINES))
+        for kind, start in PLOT_LINES.items():
+            with self.subTest(kind):
+                self.assertTrue(start.startswith(kind + ":"))
+
     def test_variation(self):
         self.assertEqual(labels("```variation\nfr"), ["frame"])
         self.assertIsNone(labels("```variation\nx: 1, 2"))

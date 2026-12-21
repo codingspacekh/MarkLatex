@@ -24,8 +24,9 @@ After `y =`, write the formula the way you say it:
 | `sin(x)` `cos(2x)` `tan(x)` | radians; `sin(30°)` in degrees |
 | `e^x` `exp(-x/2)` `ln(x)` `log(x)` | $e^x$, $e^{-x/2}$, $\ln x$, $\log_{10} x$ |
 | `pi` `e` | $\pi$, $e$ |
+| `cos t` `sin 2θ` `ln x` | a function of one thing needs no brackets |
 
-Then `for x from a to b` says how much of it to draw.
+Then `for x from a to b` says how much of it to draw. Without it, `curve: y = x^2` goes across the whole graph (its `x from ... to`).
 
 ## Straight lines
 
@@ -277,6 +278,118 @@ panel: "f′(x) = 3x² − 3"
 axes: x "x", y "y", x from -2.5 to 2.5, y from -4 to 4
 curve: y = 3x^2 - 3 for x from -1.7 to 1.7, orange
 width: 8
+```
+
+## Curves of t, and polar curves
+
+A curve can go along $t$: give its $x$ and its $y$, `(x, y) for t from a to b`, or `x = ..., y = ... for t from a to b`. A polar curve is `r = ... for θ from a to b` (or `t`). Add `equal` to the axes, so a circle stays round. `fill:` fills inside a curve of t, and a polar slice from O.
+
+```text
+axes: x "x", y "y", equal, x from -2.5 to 2.5, y from -1.8 to 1.8
+curve: x = 2 cos t, y = sin t for t from 0 to 2pi, blue, label "ellipse"
+fill: r = 1 + cos θ for θ from 0 to pi/2, pale purple
+curve: r = 1 + cos θ for θ from 0 to 2pi, purple, label "cardioid"
+legend: right
+width: 7
+```
+
+```plot
+axes: x "x", y "y", equal, x from -2.5 to 2.5, y from -1.8 to 1.8
+curve: x = 2 cos t, y = sin t for t from 0 to 2pi, blue, label "ellipse"
+fill: r = 1 + cos θ for θ from 0 to pi/2, pale purple
+curve: r = 1 + cos θ for θ from 0 to 2pi, purple, label "cardioid"
+legend: right
+width: 7
+```
+
+## Curves like x² + y² = 4
+
+Write the equation, with $x$ and $y$ on either side: the curve goes wherever it is true on the graph, so give the axes' `x from` and `y from`.
+
+```text
+axes: x "x", y "y", equal, numbers, x from -3 to 3, y from -3 to 3
+curve: x^2 + y^2 = 4, blue, label "x² + y² = 4"
+curve: x^2/4 - y^2 = 1, orange, label "hyperbola"
+legend: right
+width: 7
+```
+
+```plot
+axes: x "x", y "y", equal, numbers, x from -3 to 3, y from -3 to 3
+curve: x^2 + y^2 = 4, blue, label "x² + y² = 4"
+curve: x^2/4 - y^2 = 1, orange, label "hyperbola"
+legend: right
+width: 7
+```
+
+## A region from inequalities
+
+`fill:` with `<`, `>`, `<=` or `>=` shades where all of them are true, as in linear programming. Draw the lines on top with `curve:`, `dashed` for a line that isn't in the region.
+
+```text
+axes: x "x", y "y", numbers, x from -0.5 to 5, y from -0.5 to 5
+fill: x + y <= 4, y <= 2x, y >= 0, pale green
+curve: y = 4 - x for x from -0.5 to 4.5, blue, label "x + y = 4"
+curve: y = 2x for x from -0.25 to 2.4, orange, dashed, label "y = 2x"
+legend: right
+width: 7
+```
+
+```plot
+axes: x "x", y "y", numbers, x from -0.5 to 5, y from -0.5 to 5
+fill: x + y <= 4, y <= 2x, y >= 0, pale green
+curve: y = 4 - x for x from -0.5 to 4.5, blue, label "x + y = 4"
+curve: y = 2x for x from -0.25 to 2.4, orange, dashed, label "y = 2x"
+legend: right
+width: 7
+```
+
+`hatched` shades with lines instead (`fill: y >= x^2, hatched, red`). A condition can use both sides of a number: `0 <= x <= 2`.
+
+## Bar charts and histograms
+
+`bars:` is each name and how tall it is. Two `bars:` lines share each place, side by side; `values` writes each height on top, and `label "..."` names them in the legend.
+
+```text
+axes: x "Day", y "Students", numbers
+bars: Mon 12, Tue 15, Wed 9, Thu 14, Fri 7, values, label "Week 1"
+bars: Mon 10, Tue 13, Wed 11, Thu 12, Fri 9, orange, label "Week 2"
+legend: right
+width: 8
+```
+
+```plot
+axes: x "Day", y "Students", numbers
+bars: Mon 12, Tue 15, Wed 9, Thu 14, Fri 7, values, label "Week 1"
+bars: Mon 10, Tue 13, Wed 11, Thu 12, Fri 9, orange, label "Week 2"
+legend: right
+width: 8
+```
+
+A histogram's bars touch, each as wide as its class: `10 to 20: 7` is the class from 10 to 20, with frequency 7. With `density`, each is as tall as its frequency density, frequency ÷ width, for classes of different widths.
+
+```text
+axes: x "Time (min)", y "Frequency density", numbers
+histogram: 0 to 10: 4, 10 to 20: 7, 20 to 40: 6, 40 to 50: 2, density
+width: 8
+```
+
+```plot
+axes: x "Time (min)", y "Frequency density", numbers
+histogram: 0 to 10: 4, 10 to 20: 7, 20 to 40: 6, 40 to 50: 2, density
+width: 8
+```
+
+## A probability tree
+
+Each branch is where it goes, its chance, then (in brackets) the branches after it. `products` writes each outcome's chance at its end: with fractions, as a fraction. Put a name with a space, or a formula like `"$\bar{A}$"`, in quotes.
+
+```text
+tree: R 3/8 (R 2/7, B 5/7), B 5/8 (R 3/7, B 4/7), products
+```
+
+```plot
+tree: R 3/8 (R 2/7, B 5/7), B 5/8 (R 3/7, B 4/7), products
 ```
 
 > [!TIP] When part of a graph is missing

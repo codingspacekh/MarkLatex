@@ -25,7 +25,7 @@ SIDES = {"left", "right", "above", "below"}
 
 
 FLAGS = {"dashed", "dotted", "thick", "bold", "big", "hollow", "smooth", "arrow", "italic", "double",
-         "hatched"}
+         "hatched", "closed", "values", "density", "products", "mesh"}
 
 
 MARKERS = {"squares": ("s", True), "dots": ("o", False), "crosses": ("x", False),   # (matplotlib's
@@ -35,10 +35,11 @@ MARKERS = {"squares": ("s", True), "dots": ("o", False), "crosses": ("x", False)
 PHRASES = {"both ends", "around", "error bars", "through", "inside"}
 
 
-NUMBERED = {"radius", "every", "from", "down", "up", "left", "right"}   # a word, then number(s)
+NUMBERED = {"radius", "every", "from", "down", "up", "left", "right",   # a word, then number(s)
+            "side", "height"}
 
 
-TEXT_KINDS = {"text", "caption", "panel", "marks", "grid", "ring"}     # their "..." is the thing itself
+TEXT_KINDS = {"text", "caption", "panel", "marks", "grid", "ring", "meter"}   # their "..." is the thing
 
 
 @dataclass
@@ -60,6 +61,21 @@ class Item:
     lower: str = ""                                        # fill: between y = ... and y = (this)
     label_color: str = ""                                  # a polygon's side lengths (sides "3" "4" "5")
     ranges: dict[str, tuple[float, float]] = field(default_factory=dict)   # axes: ..., x from -3 to 3
+    along: str = ""            # what a curve goes along: "x" (y = ...), "t" (x = ..., y = ...),
+                               # "theta" (r = ... for θ ...), "xy" (x^2 + y^2 = 4: where it is true)
+    space: list[tuple[float, float, float]] = field(default_factory=list)   # its points in space
+    conditions: list[str] = field(default_factory=list)    # fill: y >= x^2, x + y <= 4
+    bars: list[tuple[str, float, float, float]] = field(default_factory=list)   # (name, from, to, height)
+    tree: list["Branch"] = field(default_factory=list)     # tree: A 0.3 (B 0.6, B' 0.4), ...
+
+
+@dataclass
+class Branch:
+    """One branch of a probability tree: where it goes (A), its chance (0.3) and the
+    branches after it."""
+    name: str
+    chance: str = ""
+    after: list["Branch"] = field(default_factory=list)
 
 
 def split_top(text: str) -> list[str]:
@@ -166,6 +182,29 @@ def point(group: str) -> tuple[tuple[float, float], float]:
 CURVE = re.compile(r"^(under\s+)?y\s*=\s*(.+?)\s+for\s+x\s+from\s+(.+?)\s+to\s+(.+)$")
 
 
+ANGLE_WORD = r"(?:θ|theta|t)"
+
+
+POLAR = re.compile(rf"^r\s*=\s*(.+?)\s+for\s+{ANGLE_WORD}\s+from\s+(.+?)\s+to\s+(.+)$")
+
+
+X_OF_T = re.compile(r"^x\s*=\s*(.+)$")                   # x = 2 cos t, then
+
+
+# y = sin t for t from a to b (after x = cos t)
+Y_OF_T = re.compile(rf"^y\s*=\s*(.+?)\s+for\s+{ANGLE_WORD}\s+from\s+(.+?)\s+to\s+(.+)$")
+
+
+# (cos t, sin t) for t from a to b
+PAIR_OF_T = re.compile(rf"^\((.+)\)\s+for\s+{ANGLE_WORD}\s+from\s+(.+?)\s+to\s+(.+)$")
+
+
+CONDITION = re.compile(r"<|>|≤|≥")                         # fill: y >= x^2 (a region)
+
+
+IMPLICIT = re.compile(r"^([^=<>!]+)=([^=<>]+)$")           # curve: x^2 + y^2 = 4
+
+
 BETWEEN = re.compile(r"^between\s+y\s*=\s*(.+?)\s+and\s+y\s*=\s*(.+?)\s+for\s+x\s+from\s+(.+?)\s+to\s+(.+)$")
 
 
@@ -203,11 +242,15 @@ Names = dict[str, tuple[float, float]]
 Space = dict[str, tuple[float, float, float]]       # the points named with (x, y, z): where in space
 
 
-def with_points(text: str, names: Names) -> str:
-    """The text with each named point written as its (x, y), but not inside "quotes"."""
+def with_points(text: str, names: Names, space: "Space | None" = None) -> str:
+    """The text with each named point written as its (x, y), but not inside "quotes".
+    A point named in space is written (x, y, z): a box or prism needs to know where it is."""
     if not names:
         return text
+    space = space or {}
     def swap(found: re.Match[str]) -> str:
+        if found[0] in space:
+            return "({!r}, {!r}, {!r})".format(*space[found[0]])
         if found[0] not in names:
             return found[0]
         x, y = names[found[0]]
@@ -251,7 +294,26 @@ KINDS = {
     "arc": (1, 3), "sector": (1, 3), "squares": (2, 2), "place": (0, 0),
     "ellipse": (1, 1), "width": (0, 0), "height": (0, 0), "font": (0, 0), "axes 3d": (0, 0),
     "align": (0, 0), "projections": (0, 999),
+    # charts
+    "bars": (0, 0), "histogram": (0, 0), "tree": (0, 0),
+    # circuits: on the wire from one point to the other
+    "lamp": (2, 2), "diode": (2, 2), "led": (2, 2), "capacitor": (2, 2), "switch": (2, 2),
+    "ammeter": (2, 2), "voltmeter": (2, 2), "meter": (2, 2), "inductor": (2, 2), "battery": (2, 2),
+    "variable resistor": (2, 2), "fuse": (2, 2), "motor": (2, 2), "ground": (1, 1),
+    # in space
+    "box": (2, 2), "cube": (1, 1), "prism": (3, 999), "pyramid": (4, 999), "cone": (1, 1),
+    "cylinder": (1, 1), "sphere": (1, 1), "surface": (0, 0),
 }
+
+
+ON_A_WIRE = {"resistor", "cell", "lamp", "diode", "led", "capacitor", "switch", "ammeter", "voltmeter",
+             "meter", "inductor", "battery", "variable resistor", "fuse", "motor"}
+
+
+SOLIDS = {"box", "cube", "prism", "pyramid"}             # flat faces: their hidden edges are dashed
+
+
+ROUND = {"cone", "cylinder", "sphere"}
 
 
 @dataclass

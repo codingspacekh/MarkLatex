@@ -112,10 +112,16 @@ in brackets (x, y), then words that say how it looks:
 | `axes: x "name", y "name"` | the two axes of a graph, with their names (add `numbers`, or `numbers 2`, for numbers along them; `equal` keeps x and y to the same scale, so a circle stays round; `x from -3 to 3`, `y from -2 to 2` shows just that much) |
 | `squares: (corner) (corner)` | squared paper, a line every 1 (`every 2` ...); write it first, so it goes under the rest. Graph paper for results has a step of its own up y: `every 0.1 by 0.5` (0.1 across, 0.5 up), and its squares stay square |
 | `place: right` | the drawing at the right (or `left`) of the words after it, in the PDF and web page; `place: right 50%` makes it half the width (if it doesn't say, up to 40%; 70% at most) |
-| `curve: y = ... for x from a to b` | a graph of a formula: `x^2`, `3 sin(2x)`, `e^(-x)`, `sqrt(x)`, `ln(x)` ... |
+| `curve: y = ... for x from a to b` | a graph of a formula: `x^2`, `3 sin(2x)`, `e^(-x)`, `sqrt(x)`, `ln(x)` ... (without `for x ...`, across the whole graph) |
+| `curve: (x, y) for t from a to b` | a curve of t, like `(2 cos t, sin t)`; also `x = ..., y = ... for t from a to b` |
+| `curve: r = ... for θ from a to b` | a polar curve, like `r = 1 + cos θ` |
+| `curve: x^2 + y^2 = 4` | where an equation in x and y is true, over the graph's `x from` and `y from` |
 | `line:` `arrow:` (2 points) | a straight line; an arrow (`both ends` for ↔) |
 | `path:` `wire:` `polygon:` (many points) | lines joined up (`smooth` to curve them); a closed shape |
-| `fill:` | a filled shape, `fill: under y = ...` (the area under a curve), or `fill: between y = ... and y = ... for x from a to b` |
+| `fill:` | a filled shape, `fill: under y = ...` (the area under a curve), or `fill: between y = ... and y = ... for x from a to b`; inside a curve of t, or a slice of a polar one; a region, where all of `y >= x^2, x + y <= 4` are true |
+| `bars: Mon 3, Tue 5` | a bar chart: a bar for each name; two `bars:` lines side by side; `values` writes the heights |
+| `histogram: 0 to 10: 4, 10 to 20: 7` | a histogram, each bar as wide as its class (`density`: as tall as its frequency density) |
+| `tree: A 0.3 (B 0.6, B' 0.4), A' 0.7` | a probability tree: each branch, its chance, then (the branches after it); `products` writes each outcome's chance |
 | `rect: (corner) (corner)` `circle: (centre) radius r` | a box; a circle (also `circle: O through A`, `circle: through A B C`, `circle: inside A B C`) |
 | `ellipse: (centre) radius 2 by 3` | an ellipse, 2 across and 3 up from its centre |
 | `arc:` `sector:` | part of a circle, or a slice: `O radius 5, from 0° to 60°`, or `O from A to B` (anticlockwise); `arrow` puts an arrowhead at an arc's end |
@@ -127,12 +133,15 @@ in brackets (x, y), then words that say how it looks:
 | `label: A, B below, C "C(2, 4)"` | the names of points: out from the middle, or on the side you say |
 | `length: A B "6"` | words beside the side AB, on its outer side |
 | `arrows:` `marks:` `grid:` `ring:` | a row of arrows (a field), marks, a grid of × or •, a ring of them |
-| `resistor:` `cell:` | circuit symbols between two points (join them with `wire:`) |
+| `resistor:` `cell:` `battery:` `lamp:` `switch:` | circuit symbols between two points, on a `wire:` drawn all round; also `ammeter:`, `voltmeter:`, `meter: (a) (b) "G"`, `diode:`, `led:`, `capacitor:`, `inductor:`, `variable resistor:`, `fuse:`, `motor:` (`switch: ..., closed`), and `ground: (point)` |
 | `legend: right` `panels:` `panel: "title"` | the names of the curves; drawings side by side |
 | `width: 8` `height: 5` | the drawing's size, in cm |
 | `font: 11` | the size of the drawing's words and numbers, in points (9 if it doesn't say) |
 | `align: left` | a drawing on its own line at the left (or `right`), not in the middle; in a list item it starts under the item's words |
 | `axes 3d: x, y, z` | axes in space, like a textbook's: y across, z up, x coming toward us (slanting down to the left). Points then have three numbers, `(2, 0, 1)`, and every shape works with them. `z "h"` names an axis, a number says how long they are, and `numbers` puts a number at each step along them |
+| `box: (corner) (corner)` `cube: (corner), side 2` | solids in space, with their hidden edges dashed; also `prism: (base) ..., height 3` and `pyramid: (base) ... to (top)`; `fill pale blue` shades the faces in front |
+| `cone:` `cylinder:` `sphere:` | round solids, drawn upright as textbooks do: `cone: (centre) radius 1, height 2` |
+| `surface: z = ... for x from a to b, y from c to d` | a surface in space, the faces in front hiding the ones behind (`mesh`: white) |
 | `projections: A B` | dashed lines that show where each point is: down to the x axis and across to the y axis; for a point in space, down to the floor, from there to the x and y axes, and across to the z axis |
 
 The words after the points: a colour (`orange`, `blue`, `green`, `red`, `grey`,

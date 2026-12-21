@@ -432,6 +432,62 @@ label: A, B, C, D, S, O below
 width: 4
 ```
 
+Ready-made solids draw their own hidden edges `dashed`. A box is two opposite corners; `cube: (0, 0, 0), side 2`; a prism is its base and `height`; a pyramid is its base, then `to` its top. Add `fill pale blue` to shade the faces you see.
+
+```text
+panels: 3
+panel: "box"
+box: (0, 0, 0) (2, 3, 1.5), fill pale blue
+panel: "prism"
+prism: (0, 0, 0) (2, 0, 0) (0, 2.5, 0), height 2.5
+panel: "pyramid"
+pyramid: (0, 0, 0) (2, 0, 0) (2, 2, 0) (0, 2, 0) to (1, 1, 3), fill pale orange
+width: 9
+```
+
+```plot
+panels: 3
+panel: "box"
+box: (0, 0, 0) (2, 3, 1.5), fill pale blue
+panel: "prism"
+prism: (0, 0, 0) (2, 0, 0) (0, 2.5, 0), height 2.5
+panel: "pyramid"
+pyramid: (0, 0, 0) (2, 0, 0) (2, 2, 0) (0, 2, 0) to (1, 1, 3), fill pale orange
+width: 9
+```
+
+A cone, a cylinder and a sphere are drawn upright, the way textbooks draw them: the centre of the base, then `radius` and `height`. A cone with a `height` below 0 points down.
+
+```text
+panels: 3
+panel: "cone"
+cone: (0, 0) radius 1.5, height 3, fill pale green
+line: (0, 0) (1.5, 0), dashed, label "r" below
+line: (0, 0) (0, 3), dashed, label "h" right
+panel: "cylinder"
+cylinder: (0, 0) radius 1, height 2.5, fill pale blue
+panel: "sphere"
+sphere: (0, 0) radius 1.5
+point: (0, 0)
+line: (0, 0) (1.5, 0), label "R"
+width: 9
+```
+
+```plot
+panels: 3
+panel: "cone"
+cone: (0, 0) radius 1.5, height 3, fill pale green
+line: (0, 0) (1.5, 0), dashed, label "r" below
+line: (0, 0) (0, 3), dashed, label "h" right
+panel: "cylinder"
+cylinder: (0, 0) radius 1, height 2.5, fill pale blue
+panel: "sphere"
+sphere: (0, 0) radius 1.5
+point: (0, 0)
+line: (0, 0) (1.5, 0), label "R"
+width: 9
+```
+
 > [!TIP] Getting a figure right
 > - Start from the points the question gives, then work out the rest with `midpoint`, `foot of`, `meet` ... rather than guessing numbers.
 > - A label in the way? Give it a side: `label: H below right`.

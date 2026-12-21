@@ -229,16 +229,32 @@ point: P, label "P(3, 1, 5)" right
 width: 6
 ```
 
+A surface is `z = ... for x from a to b, y from c to d`: the faces in front hide the ones behind. `mesh` draws it white, like a net.
+
+```text
+axes 3d: x, y, z, 3
+surface: z = 2 - (x^2 + y^2)/2 for x from -2 to 2, y from -2 to 2
+width: 6
+```
+
+```plot
+axes 3d: x, y, z, 3
+surface: z = 2 - (x^2 + y^2)/2 for x from -2 to 2, y from -2 to 2
+width: 6
+```
+
 ## Every kind of line
 
 | Line | Draws |
 |:-----|:------|
 | `axes: x "name", y "name"` | the axes; add `numbers`, `equal`, `x from a to b` |
 | `squares: (corner) (corner)` | squared paper (write it first) |
-| `curve: y = ... for x from a to b` | the graph of a formula |
+| `curve: y = ... for x from a to b` | the graph of a formula; also `(cos t, sin t) for t from a to b`, `r = 1 + cos θ for θ from a to b`, `x^2 + y^2 = 4` |
 | `line:` `arrow:` | a line; an arrow (`both ends` for ↔) |
 | `path:` `wire:` `polygon:` | joined lines (`smooth`); a closed shape |
-| `fill:` | a filled shape, `under y = ...`, or `between y = ... and y = ...` |
+| `fill:` | a filled shape, `under y = ...`, `between y = ... and y = ...`, inside a curve of t, or a region: `y >= x^2, x + y <= 4` |
+| `bars: Mon 3, Tue 5` `histogram: 0 to 10: 4` | a bar chart (`values` on top); a histogram (`density`) |
+| `tree: A 0.3 (B 0.6, B' 0.4), A' 0.7` | a probability tree (`products` for each outcome's chance) |
 | `rect:` `circle:` `ellipse:` | a box; `circle: O radius 3`; `ellipse: O radius 2 by 3` |
 | `arc:` `sector:` | `O radius 5, from 0° to 60°` |
 | `point:` `points:` | dots; `(x, y ± e)` with `error bars` |
@@ -249,7 +265,10 @@ width: 6
 | `projections: A B` | dashed lines from points to the axes (in space too) |
 | `label: A, B below` | the names of points |
 | `length: A B "6"` | words beside a side |
-| `resistor:` `cell:` | circuit symbols |
+| `resistor:` `cell:` `lamp:` `switch:` ... | circuit symbols on a wire: also `battery`, `ammeter`, `voltmeter`, `meter "G"`, `diode`, `led`, `capacitor`, `inductor`, `variable resistor`, `fuse`, `motor`, `ground` |
+| `box:` `cube:` `prism:` `pyramid:` | solids in space, the hidden edges dashed |
+| `cone:` `cylinder:` `sphere:` | round solids, upright: `(centre) radius 1, height 2` |
+| `surface: z = ... for x from a to b, y from c to d` | a surface in space |
 | `legend: right` | the names of the curves |
 | `width: 8` `height: 5` | its size in cm |
 | `font: 11` | the size of its words |

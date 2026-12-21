@@ -1,16 +1,20 @@
 """How big a drawing is (bounds), which way things point, and where labels go
 so they don't sit on the lines."""
 import math
+import re
+from functools import lru_cache
 
-from marklatex.markup.plot.expressions import value
+from marklatex.markup.plot.charts import placed
+from marklatex.markup.plot.expressions import grid_values, value
 from marklatex.markup.plot.geometry import Point, arc_points, circle_of, radius
-from marklatex.markup.plot.parts import Item, Panel, flat
+from marklatex.markup.plot.parts import ON_A_WIRE, ROUND, SOLIDS, Item, Panel, flat
+from marklatex.markup.plot.solids import outline
 
 TALLEST = 2.6                                              # inches: a drawing narrows to stay below it
 
 
 def is_graph(panel: Panel) -> bool:
-    return any(item.kind == "axes" for item in panel.items)
+    return any(item.kind in ("axes", "bars", "histogram") for item in panel.items)
 
 
 def keeps_shape(panel: Panel) -> bool:
@@ -90,16 +94,32 @@ def bounds(items: list[Item]) -> tuple[float, float, float, float]:
             (x, y), (across, up) = item.points[0], item.numbers
             xs += [x - across, x + across]
             ys += [y - up, y + up]
-        elif item.kind in ("resistor", "cell") and len(item.points) == 2:
+        elif item.kind in ON_A_WIRE and len(item.points) == 2:
             # They stick out across their wire (painter: a box 0.3 of its length wide, a
-            # plate 0.9 long), so one on the edge of the drawing isn't cut in half.
+            # plate 0.9 long ...), so one on the edge of the drawing isn't cut in half.
             (ax, ay), (bx, by) = item.points
             length = math.dist((ax, ay), (bx, by)) or 1.0
-            half = length * (0.15 if item.kind == "resistor" else 0.45)
+            half = length * ACROSS.get(item.kind, 0.3)
             dx, dy = -(by - ay) / length * half, (bx - ax) / length * half
             for x, y in item.points:
                 xs += [x - dx, x + dx]
                 ys += [y - dy, y + dy]
+        elif item.kind == "ground":
+            (x, y) = item.points[0]
+            xs += [x - 0.3, x + 0.3]
+            ys += [y - 0.5]
+        elif item.kind in SOLIDS or item.kind in ROUND or item.kind == "surface":
+            for x, y in outline(item):
+                xs.append(x)
+                ys.append(y)
+        elif item.kind in ("bars", "histogram"):
+            for _, low, high, height in item.bars:
+                xs += [low, high]
+                ys += [0.0, height]
+        elif item.kind == "tree":
+            for branch in placed(item.tree):
+                xs += [branch.start[0], branch.at[0]]
+                ys += [branch.start[1], branch.at[1]]
         elif item.kind == "ring":
             reach = radius(item)
         elif item.kind == "arrows" and "around" in item.words:
@@ -113,6 +133,13 @@ def bounds(items: list[Item]) -> tuple[float, float, float, float]:
             (x, y) = item.points[0]
             xs += [x - reach, x + reach]
             ys += [y - reach, y + reach]
+        if item.along in ("t", "theta", "xy") or item.kind == "surface":
+            drawn = item.along in ("t", "theta") or (item.kind == "curve" and item.along == "xy")
+            for x, y in curve_points(item) if drawn else []:
+                if math.isfinite(x) and math.isfinite(y):   # (a region, fill: y >= x^2, fills
+                    xs.append(x)                            # the graph: it doesn't make it bigger)
+                    ys.append(y)
+            continue
         for curve in (item.formula, item.lower):
             for x, y in curve_points(item, curve=curve) if curve else []:
                 if math.isfinite(y):
@@ -126,11 +153,73 @@ def bounds(items: list[Item]) -> tuple[float, float, float, float]:
     return left, right, bottom, top
 
 
+ACROSS = {"resistor": 0.15, "cell": 0.45, "battery": 0.45, "capacitor": 0.45, "lamp": 0.3, "ammeter": 0.3,
+          "voltmeter": 0.3, "meter": 0.3, "motor": 0.3, "diode": 0.25, "led": 0.45, "switch": 0.35,
+          "inductor": 0.2, "variable resistor": 0.35, "fuse": 0.15}    # half how far each sticks out
+
+
 def curve_points(item: Item, steps: int = 400, curve: str = "") -> list[tuple[float, float]]:
-    """Points along the item's y = ... (or along curve, its other one)."""
+    """Points along the item's y = ... (or along curve, its other one); along its
+    (x(t), y(t)), its r(θ), or all its x^2 + y^2 = 4, one piece after the other."""
+    if item.along in ("t", "theta", "xy") and not curve:
+        return [point for run in curve_runs(item) for point in run]
     start, end = item.numbers[0], item.numbers[1]
     xs = [start + (end - start) * n / steps for n in range(steps + 1)]
     return [(x, value(curve or item.formula, x)) for x in xs]
+
+
+def curve_runs(item: Item, steps: int = 600) -> list[list[Point]]:
+    """The curve's pieces. y = ... is one piece (the painter cuts it where it has no
+    value); x^2 + y^2 = 4 can be several, wherever it is true on the graph."""
+    if item.along == "xy":
+        return implicit(item.formula, item.ranges["x"], item.ranges["y"])
+    if item.along not in ("t", "theta"):
+        return [curve_points(item)]
+    start, end = item.numbers[0], item.numbers[1]
+    run = []
+    for n in range(steps + 1):
+        t = start + (end - start) * n / steps
+        if item.along == "t":
+            run.append((value(item.formula, t=t, theta=t), value(item.lower, t=t, theta=t)))
+        else:                                              # r = ... for θ
+            r = value(item.formula, t=t, theta=t)
+            run.append((r * math.cos(t), r * math.sin(t)))
+    return [run]
+
+
+COMPARISON = re.compile(r"<=|>=|≤|≥|<|>")
+
+
+def region(conditions: list[str], xs, ys):  # type: ignore[no-untyped-def]
+    """How far inside all the conditions each point of the grid is: 0 or more where
+    all are true. y >= x^2 gives y - x^2, so the edge comes out smooth, not in steps;
+    0 < x < 2 (two comparisons) is just true (1) or false (-1)."""
+    import numpy
+    margins = None
+    for condition in conditions:
+        pieces = COMPARISON.split(condition)
+        if len(pieces) == 2:
+            bigger, smaller = pieces[::-1] if COMPARISON.search(condition)[0] in ("<=", "≤", "<") else pieces  # type: ignore[index]
+            margin = grid_values(f"({bigger}) - ({smaller})", xs, ys)
+        else:
+            margin = numpy.where(grid_values(condition, xs, ys) > 0, 1.0, -1.0)
+        margins = margin if margins is None else numpy.minimum(margins, margin)
+    return margins
+
+
+GRID = 300                                                 # x^2 + y^2 = 4: worked out at 300 × 300 points
+
+
+@lru_cache(maxsize=64)
+def implicit(formula: str, across: tuple[float, float], up: tuple[float, float]) -> list[list[Point]]:
+    """Where formula = 0 on the graph, as pieces of line (contour lines, as a map's)."""
+    import contourpy
+    import numpy
+    xs, ys = numpy.meshgrid(numpy.linspace(*across, GRID), numpy.linspace(*up, GRID))
+    heights = grid_values(formula, xs, ys)
+    heights = numpy.where(numpy.isfinite(heights), heights, numpy.nan)
+    lines: list = contourpy.contour_generator(xs, ys, heights).lines(0.0)  # type: ignore[type-arg,assignment]
+    return [[(float(x), float(y)) for x, y in line] for line in lines if len(line) > 1]
 
 
 DIRECTIONS = {"down": (0, -1), "up": (0, 1), "left": (-1, 0), "right": (1, 0)}

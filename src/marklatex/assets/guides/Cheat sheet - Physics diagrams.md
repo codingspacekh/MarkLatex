@@ -18,9 +18,7 @@ More: [[Cheat sheet - Geometry]], [[Example - Physics paper]], [[Example - Khmer
 | a size between two marks | `arrow: (a) (b), both ends, label "λ"` |
 | a field | `arrows: (a) (b), 5, down 2` (a row) or `arrows: (0, 0) around, 8, 0.4, 1.6` |
 | B into or out of the page | `grid: (0, 0) to (6, 4), every 1, "×"` (or `"•"`) |
-| a circuit | `wire:`, `resistor:`, `cell:` |
-| a meter | `circle: (x, y) radius 0.35, fill white` and `text: (x, y) "A", bold` |
-| a switch | a short `line:` between two `point: ..., hollow` |
+| a circuit | `wire:` round it, then its parts on it: `cell:`, `lamp:`, `switch:` ... (see *A circuit*) |
 | a mass, a trolley | `rect:` or `polygon:` with `fill:` |
 | an object or an image | `arrow:` up from the axis (`dashed` for a virtual one) |
 
@@ -324,26 +322,21 @@ width: 4.5
 
 ## A circuit
 
-Draw the wires as pieces that stop where a part or a switch is, so nothing is joined round it by mistake. A meter is a white circle over its wire.
+Draw the wire all the way round first, then put each part on it, from one point to the other: the part covers the wire under it.
 
 ```text
 wire: (0, 0) (0, 3) (5, 3)
 wire: (5, 3) (5, 4.2) (7, 4.2) (7, 3)
 wire: (5, 3) (5, 1.8) (7, 1.8) (7, 3)
-wire: (7, 3) (8, 3) (8, 0) (2.6, 0)
-wire: (1.6, 0) (0, 0)
+wire: (7, 3) (8, 3) (8, 0) (0, 0)
+wire: (1.2, 3) (1.2, 4.4) (4.2, 4.4) (4.2, 3)
 cell: (0, 1) (0, 2), label "6 V" left
 resistor: (1.8, 3) (3.6, 3), label "R₁" below
 resistor: (5.5, 4.2) (6.5, 4.2), label "R₂" above
-resistor: (5.5, 1.8) (6.5, 1.8), label "R₃" below
-wire: (1.2, 3) (1.2, 4.4) (4.2, 4.4) (4.2, 3)
-circle: (2.7, 4.4) radius 0.35, fill white
-text: (2.7, 4.4) "V", bold
-circle: (5, 0) radius 0.35, fill white
-text: (5, 0) "A", bold
-line: (1.6, 0) (2.5, 0.5)
-point: (1.6, 0), hollow
-point: (2.6, 0), hollow
+lamp: (5.5, 1.8) (6.5, 1.8), label "L" below
+voltmeter: (2.1, 4.4) (3.3, 4.4)
+ammeter: (4.4, 0) (5.6, 0)
+switch: (1.4, 0) (2.6, 0), label "S" below
 width: 6
 ```
 
@@ -351,20 +344,50 @@ width: 6
 wire: (0, 0) (0, 3) (5, 3)
 wire: (5, 3) (5, 4.2) (7, 4.2) (7, 3)
 wire: (5, 3) (5, 1.8) (7, 1.8) (7, 3)
-wire: (7, 3) (8, 3) (8, 0) (2.6, 0)
-wire: (1.6, 0) (0, 0)
+wire: (7, 3) (8, 3) (8, 0) (0, 0)
+wire: (1.2, 3) (1.2, 4.4) (4.2, 4.4) (4.2, 3)
 cell: (0, 1) (0, 2), label "6 V" left
 resistor: (1.8, 3) (3.6, 3), label "R₁" below
 resistor: (5.5, 4.2) (6.5, 4.2), label "R₂" above
-resistor: (5.5, 1.8) (6.5, 1.8), label "R₃" below
-wire: (1.2, 3) (1.2, 4.4) (4.2, 4.4) (4.2, 3)
-circle: (2.7, 4.4) radius 0.35, fill white
-text: (2.7, 4.4) "V", bold
-circle: (5, 0) radius 0.35, fill white
-text: (5, 0) "A", bold
-line: (1.6, 0) (2.5, 0.5)
-point: (1.6, 0), hollow
-point: (2.6, 0), hollow
+lamp: (5.5, 1.8) (6.5, 1.8), label "L" below
+voltmeter: (2.1, 4.4) (3.3, 4.4)
+ammeter: (4.4, 0) (5.6, 0)
+switch: (1.4, 0) (2.6, 0), label "S" below
+width: 6
+```
+
+| Part | Line |
+|:-----|:-----|
+| a cell; a battery of two | `cell: (a) (b)`; `battery: (a) (b)` |
+| a resistor; a variable one | `resistor: (a) (b)`; `variable resistor: (a) (b)` |
+| a lamp, a fuse, a motor | `lamp:`, `fuse:`, `motor:` |
+| meters | `ammeter:`, `voltmeter:`, or any letter: `meter: (a) (b) "G"` |
+| a switch | `switch: (a) (b)`, or `switch: (a) (b), closed` |
+| a diode, an LED | `diode: (a) (b)`, pointing from a to b; `led:` |
+| a capacitor, a coil | `capacitor:`; `inductor:` |
+| earth | `ground: (a)` |
+
+```text
+wire: (0, 0) (0, 2.5) (6, 2.5) (6, 0) (0, 0)
+battery: (0, 0.7) (0, 1.8), label "12 V" left
+diode: (1.5, 2.5) (2.5, 2.5), label "D"
+capacitor: (3.5, 2.5) (4.3, 2.5), label "C"
+led: (6, 1.8) (6, 0.7), label "LED"
+inductor: (2, 0) (3.6, 0), label "L" below
+variable resistor: (4.2, 0) (5.4, 0), label "R" below
+ground: (0, 0)
+width: 6
+```
+
+```plot
+wire: (0, 0) (0, 2.5) (6, 2.5) (6, 0) (0, 0)
+battery: (0, 0.7) (0, 1.8), label "12 V" left
+diode: (1.5, 2.5) (2.5, 2.5), label "D"
+capacitor: (3.5, 2.5) (4.3, 2.5), label "C"
+led: (6, 1.8) (6, 0.7), label "LED"
+inductor: (2, 0) (3.6, 0), label "L" below
+variable resistor: (4.2, 0) (5.4, 0), label "R" below
+ground: (0, 0)
 width: 6
 ```
 

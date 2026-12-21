@@ -1,28 +1,37 @@
 """Reads a ```plot block, line by line, into Items (what to draw), in panels."""
 import re
 
-from marklatex.markup.plot.expressions import PlotError, compiled, value
+from marklatex.markup.plot.expressions import PlotError, compiled, letters, value
 from marklatex.markup.plot.geometry import circle_of, construct
 from marklatex.markup.plot.parts import (
     AXIS,
     AXIS_3D,
     BETWEEN,
     COLORS,
+    CONDITION,
     CURVE,
     DEFINITION,
     FLAGS,
+    IMPLICIT,
     KINDS,
     LABEL,
     MARKERS,
     NAME_WORD,
     NEW_LINE,
     NUMBERED,
+    PAIR_OF_T,
     PHRASES,
     PLACE,
+    POLAR,
     QUOTED,
     RANGE,
+    ROUND,
     SIDES,
+    SOLIDS,
     TEXT_KINDS,
+    X_OF_T,
+    Y_OF_T,
+    Branch,
     Item,
     Names,
     Panel,
@@ -55,9 +64,103 @@ def read_line(line: str, names: Names | None = None, space: Space | None = None)
     if kind == "projections":
         read_projections(item, rest, names, space or {})
         return item
-    for part in split_top(with_points(rest, names)):
+    if kind == "tree":
+        read_tree(item, rest)
+        return item
+    if kind in ("bars", "histogram"):
+        read_bars(item, rest)
+        return item
+    for part in split_top(with_points(rest, names, space)):
         read_part(item, part)
     return item
+
+
+def options(item: Item, part: str) -> bool:
+    """A colour, fill ..., values, label "..." and such: read into the item. False if
+    the part is something else (a bar, a branch)."""
+    words = QUOTED.sub(" ", part).split()
+    if part.startswith("label") and QUOTED.search(part):
+        item.labels += [(with_new_lines(text), side_name(" ".join(w for w in words if w in SIDES)))
+                        for text in QUOTED.findall(part)]
+        return True
+    if part in COLORS or part.startswith("fill ") or (words and all(word in FLAGS for word in words)):
+        read_words(item, part.split())
+        return True
+    return False
+
+
+HISTOGRAM_CLASS = re.compile(r"^(.+?)\s+to\s+(.+?)\s*:\s*(.+)$")    # 10 to 20: 7
+
+
+def read_bars(item: Item, rest: str) -> None:
+    """bars: Mon 3, Tue 5, "Week 3" 2, blue, values  ->  a bar for each, at 1, 2, 3 ...
+    histogram: 0 to 10: 4, 10 to 20: 7  ->  bars side by side, each as wide as its class
+    (with density: as tall as its frequency density, frequency / width)."""
+    for part in split_top(rest):
+        if options(item, part):
+            continue
+        if item.kind == "histogram":
+            if not (found := HISTOGRAM_CLASS.match(part)):
+                raise PlotError(f'a histogram\'s classes are like "10 to 20: 7", not {part!r}')
+            low, high, count = value(found[1]), value(found[2]), value(found[3])
+            if high <= low:
+                raise PlotError(f"a class goes from a number to a bigger one, not {part!r}")
+            item.bars.append((f"{found[1]} to {found[2]}", low, high, count))
+            continue
+        name, _, number = part.rpartition(" ")
+        if not name.strip():
+            raise PlotError(f'a bar is its name, then how tall it is, like "Mon 3", not {part!r}')
+        name = name.strip()
+        if name.startswith('"') and name.endswith('"'):
+            name = name[1:-1]
+        place = len(item.bars) + 1
+        item.bars.append((with_new_lines(name), place - 0.35, place + 0.35, value(number)))
+    if "density" in item.flags:
+        item.bars = [(name, low, high, count / (high - low)) for name, low, high, count in item.bars]
+
+
+TREE_TOKEN = re.compile(r'\s*("[^"]*"|[(),]|[^\s(),"]+)')
+
+
+def read_tree(item: Item, rest: str) -> None:
+    """tree: A 0.3 (B 0.6, B' 0.4), A' 0.7 (B 0.2, B' 0.8), products
+    Each branch is where it goes, its chance, then (the branches after it)."""
+    tokens = [token for token in TREE_TOKEN.findall(rest) if token]
+    at = 0
+
+    def word() -> str:
+        nonlocal at
+        token = tokens[at]
+        at += 1
+        return with_new_lines(token[1:-1]) if token.startswith('"') else token
+
+    def branches() -> list[Branch]:
+        nonlocal at
+        found = []
+        while at < len(tokens) and tokens[at] not in "),":
+            start = at
+            branch = Branch(word())
+            if at < len(tokens) and tokens[at] not in "(),":
+                branch.chance = word()
+            if at < len(tokens) and tokens[at] == "(":
+                at += 1
+                branch.after = branches()
+                if at >= len(tokens) or tokens[at] != ")":
+                    raise PlotError("a tree's ( has no )")
+                at += 1
+            if not branch.chance and not branch.after and options(item, " ".join(tokens[start:at])):
+                pass                                       # a colour, products ...
+            else:
+                found.append(branch)
+            if at < len(tokens) and tokens[at] == ",":
+                at += 1
+        return found
+
+    item.tree = branches()
+    if at < len(tokens):
+        raise PlotError(f"don't understand {' '.join(tokens[at:])!r} in the tree")
+    if not item.tree:
+        raise PlotError('a tree is its branches, like: tree: A 0.3 (B 0.6, B\' 0.4), A\' 0.7')
 
 
 def read_labels(item: Item, rest: str, names: Names) -> None:
@@ -160,11 +263,15 @@ def read_part(item: Item, part: str) -> None:
         if found_curve[1]:
             item.words.append("under")
         return
+    if read_curve(item, part):
+        return
     groups, words = bracketed(part)
     for group in groups:
         found, error = point(group)
         item.points.append(found)
         item.errors.append(error)
+        if (place := space_point(group)) is not None:     # (x, y, z): a box needs it in space
+            item.space.append(place)
     texts = [with_new_lines(text) for text in QUOTED.findall(words)]
     rest = [word for word in QUOTED.sub(" ", words).split() if not (groups and word in ("to", "from"))]
     if texts and "sides" in rest:                          # polygon: ..., sides "3" "4" "5", red
@@ -181,6 +288,58 @@ def read_part(item: Item, part: str) -> None:
         else:
             item.labels += [(text, side) for text in texts]
     read_words(item, rest)
+
+
+SURFACE = re.compile(r"^z\s*=\s*(.+?)\s+for\s+x\s+from\s+(.+?)\s+to\s+(.+)$")
+
+
+def read_curve(item: Item, part: str) -> bool:
+    """The curves that aren't y = ... for x: (cos t, sin t) for t from 0 to 2pi;
+    x = 2 cos t, y = sin t for t ...; r = 1 + cos θ for θ ...; x^2 + y^2 = 4;
+    a region, fill: y >= x^2; a surface, z = ... for x from a to b, y from c to d.
+    False if the part is none of them."""
+    if item.kind in ("curve", "fill") and (found := POLAR.match(part)):
+        item.along, item.formula = "theta", found[1]
+        item.numbers += [value(found[2]), value(found[3])]
+        return True
+    if item.kind in ("curve", "fill") and (found := PAIR_OF_T.match(part)):
+        pair = split_top(found[1])
+        if len(pair) != 2:
+            raise PlotError(f"a curve of t is (x, y) for t from a to b, not {part!r}")
+        item.along, item.formula, item.lower = "t", pair[0], pair[1]
+        item.numbers += [value(found[2]), value(found[3])]
+        return True
+    if item.kind in ("curve", "fill") and (found := X_OF_T.match(part)) and " for " not in part:
+        item.along, item.formula = "t", found[1]            # its y = ... for t ... comes next
+        return True
+    if item.along == "t" and not item.lower and (found := Y_OF_T.match(part)):
+        item.lower = found[1]
+        item.numbers += [value(found[2]), value(found[3])]
+        return True
+    if item.kind == "surface":
+        if found := SURFACE.match(part):
+            item.formula = found[1]
+            item.ranges["x"] = (value(found[2]), value(found[3]))
+            return True
+        if found := RANGE.fullmatch(part):
+            item.ranges[found[1]] = (value(found[2]), value(found[3]))
+            return True
+        return False
+    if '"' in part:
+        return False
+    if item.kind == "fill" and CONDITION.search(part):    # fill: y >= x^2 - 2, x + y <= 4
+        compiled(part, ("x", "y"))
+        item.along = "xy"
+        item.conditions.append(part)
+        return True
+    if item.kind == "curve" and (found := IMPLICIT.match(part)) and "for" not in part.split():
+        left, right = found[1].strip(), found[2].strip()
+        if left == "y" and "y" not in letters(right):      # y = x^2: across the whole graph
+            item.along, item.formula = "x", right
+        else:
+            item.along, item.formula = "xy", f"({left}) - ({right})"
+        return True
+    return False
 
 
 def with_new_lines(text: str) -> str:
@@ -261,7 +420,30 @@ def read(source: str) -> tuple[list[Panel], list[str]]:
             panels[-1].title = item.text
         elif item.kind != "panels":
             panels[-1].items.append(item)
+    for panel in panels:
+        fitted(panel)
     return [panel for panel in panels if panel.items], problems
+
+
+WINDOW = (-10.0, 10.0)                                     # a curve with no x from ...: this much
+
+
+def fitted(panel: Panel) -> None:
+    """What some lines need from the rest of their panel. y = x^2 and x^2 + y^2 = 4 go
+    across the graph (axes: ..., x from -3 to 3, or -10 to 10); two bars: lines share
+    each place, side by side."""
+    ranges = {axis: span for item in panel.items if item.kind == "axes" for axis, span in item.ranges.items()}
+    for item in panel.items:
+        if item.along == "x" and not item.numbers:
+            item.numbers += list(ranges.get("x", WINDOW))
+        elif item.along == "xy" and item.kind == "curve":
+            item.ranges = {"x": ranges.get("x", WINDOW), "y": ranges.get("y", WINDOW)}
+    charts = [item for item in panel.items if item.kind == "bars"]
+    for number, item in enumerate(charts):
+        if len(charts) > 1:
+            wide = 0.7 / len(charts)
+            item.bars = [(name, low + number * wide, low + (number + 1) * wide, height)
+                         for name, low, _, height in item.bars]
 
 
 def check(item: Item) -> None:
@@ -271,7 +453,21 @@ def check(item: Item) -> None:
         raise PlotError(f"{item.kind} needs {wanted} points, not {len(item.points)}")
     if item.kind == "curve" and not item.formula:
         raise PlotError('a curve is "y = ... for x from a to b"')
-    if item.kind == "fill" and not item.formula and len(item.points) < 3:
+    if item.along == "t" and not item.lower:
+        raise PlotError('a curve of t is "x = ..., y = ... for t from a to b"')
+    if item.kind == "surface" and not item.formula:
+        raise PlotError('a surface is "z = ... for x from a to b, y from c to d"')
+    if item.kind in SOLIDS and len(item.space) != len(item.points):
+        raise PlotError(f"a {item.kind}'s corners are points in space, like (0, 0, 0)")
+    if item.kind == "cube" and len(item.numbers) != 1:
+        raise PlotError("a cube is a corner and its side: cube: (0, 0, 0), side 2")
+    if item.kind == "prism" and len(item.numbers) != 1:
+        raise PlotError("a prism is the corners of its base and its height: "
+                        "prism: (0, 0, 0) (3, 0, 0) (0, 2, 0), height 4")
+    if item.kind in ROUND and len(item.numbers) != (1 if item.kind == "sphere" else 2):
+        raise PlotError(f"a {item.kind} is its centre, radius and height: "
+                        f"{item.kind}: (0, 0, 0), radius 2" + ("" if item.kind == "sphere" else ", height 3"))
+    if item.kind == "fill" and not item.formula and not item.conditions and len(item.points) < 3:
         raise PlotError("fill needs 3 or more points, under y = ... for x from a to b, "
                         "or between y = ... and y = ... for x from a to b")
     if item.kind == "ellipse" and len(item.numbers) != 2:
@@ -290,9 +486,14 @@ def check(item: Item) -> None:
         raise PlotError("ticks go on sides: two points for each, like: ticks: A B, A C")
     if item.kind == "circle":
         circle_of(item)                                    # three points in a line have no circle
+    allowed = {"t": ("t", "theta"), "theta": ("t", "theta"), "xy": ("x", "y")}.get(item.along, ("x",))
+    if item.kind == "surface":
+        allowed = ("x", "y")
     for curve in (item.formula, item.lower):
         if curve:
-            compiled(curve)                                # a bad formula is found now
+            compiled(curve, allowed)                       # a bad formula is found now
+    if item.kind in ("bars", "histogram") and not item.bars:
+        raise PlotError(f"{item.kind}: give its bars, like: bars: Mon 3, Tue 5")
 
 
 def define(left: str, right: str, names: Names, space: Space | None = None) -> None:
