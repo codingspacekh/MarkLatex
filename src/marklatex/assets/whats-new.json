@@ -1,4 +1,12 @@
 {
+  "1.0.4": [
+    "A table of contents: [TOC] on a line of its own lists the headings, with page numbers and links in the PDF",
+    "\\label{name} on a numbered equation, then \\eqref{name} writes (1) anywhere in the note, and \\ref{name} writes 1",
+    "Formulas in a PDF can be searched and copied: copying one gives its LaTeX",
+    "Your own commands for a whole note with \\newcommand and \\DeclareMathOperator",
+    "\\overbrace, \\underbrace, \\cancel, \\stackrel, \\sideset and \\smash in formulas",
+    "The LaTeX export compiles with XeLaTeX on any computer: Greek letters, arrows and Khmer in code keep a font that has them"
+  ],
   "1.0.3": [
     "The Chemistry worksheet sample writes ions with their states, as in \\ce{Ag+(aq)}"
   ],
