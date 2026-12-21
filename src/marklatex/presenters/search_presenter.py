@@ -1,20 +1,20 @@
-from marklatex.models.note_index import current_texts
-from marklatex.models.search import SearchError, search
+from datetime import datetime
+
+from marklatex.models.search import edited, find_notes
 from marklatex.presenters.later import Later
 
-SEARCH_DELAY = 300
+SEARCH_DELAY = 150
 
 
 class SearchPresenter:
-    """The Search panel: search while you type, then jump to a result."""
+    """The Search panel: find a note by its name while you type, then open it."""
 
-    def __init__(self, store, workspace, panel, notes, editor_view, window):
+    def __init__(self, store, panel, notes, window):
         self.store = store
-        self.workspace = workspace
         self.panel = panel
         self.notes = notes                  # the NotesPresenter, which knows how to open a note
-        self.editor_view = editor_view
         self.window = window
+        self.found = []
         self.waiting = Later(window, SEARCH_DELAY, self.run_search)
 
     def query_changed(self):
@@ -22,21 +22,22 @@ class SearchPresenter:
         self.waiting.start()
 
     def run_search(self):
-        query, use_regex = self.panel.get_query()
-        try:
-            results = search(current_texts(self.store, self.workspace), query, use_regex)
-        except SearchError as error:
-            self.panel.show_results([])         # don't leave old results that don't match
-            self.panel.show_message(str(error))
-            return
-        self.panel.show_results(results)
+        query = self.panel.get_query()
+        self.found = find_notes(self.store.list_notes(), query)
+        now = datetime.now()
+        self.panel.show_results([(note.name, f"edited {edited(note.modified, now)}") for note in self.found])
         if query.strip():
-            count = len(results)
-            self.panel.show_message(f"{count} match{'es' if count != 1 else ''}")
+            count = len(self.found)
+            self.panel.show_message(f"{count} note{'s' if count != 1 else ''}" if count else
+                                    "No note has that name")
         else:
             self.panel.show_message("")
 
-    def result_clicked(self, match):
-        self.notes.open(match.note)
-        if self.workspace.active and self.workspace.active.name == match.note:
-            self.editor_view.show_match(match.line_number, match.start, match.end)
+    def result_clicked(self, name):
+        self.notes.open(name)
+
+    def open_first(self):
+        """Enter in the search box: the first note found (searching now, if still waiting)."""
+        self.run_search()
+        if self.found:
+            self.result_clicked(self.found[0].name)

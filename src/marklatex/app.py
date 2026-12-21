@@ -49,7 +49,7 @@ def build():
     exporter = ExportPresenter(workspace, store, window)
     versions = HistoryPresenter(history, workspace, editor, window)
     options = SettingsPresenter(settings, window)
-    search = SearchPresenter(store, workspace, window.sidebar.search, notes, window.editor, window)
+    search = SearchPresenter(store, window.sidebar.search, notes, window)
     files = FilePresenter(store, workspace, notes, window)
     updates = UpdatePresenter(settings, window, Background(window), editor.quit)
 
@@ -103,7 +103,7 @@ def build():
         Command("New note", notes.new_note, key="n"),
         Command("Open a Markdown file", files.open_file, key="o"),
         Command("Close tab", editor.close_active, key="w"),
-        Command("Search all notes", notes.search, key="f"),
+        Command("Find a note by its name", notes.search, key="f"),
         Command("Show shortcuts", window.show_shortcuts, key="slash"),
     ]
     window.add_commands(commands)

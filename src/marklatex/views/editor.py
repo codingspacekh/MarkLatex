@@ -282,15 +282,6 @@ class Editor(ctk.CTkFrame):
         meanings for some (Ctrl+K deletes a line)."""
         self.textbox.bind(sequence, handler)
 
-    def show_match(self, line_number, start, end):
-        """Select a search result and scroll to it."""
-        first, last = f"{line_number}.{start}", f"{line_number}.{end}"
-        self.textbox.tag_remove("sel", "1.0", "end")
-        self.textbox.tag_add("sel", first, last)
-        self.textbox.mark_set("insert", last)
-        self.textbox.see(first)
-        self.textbox.focus_set()
-
     def get_selection(self):
         """(all the text, start, end). With nothing selected, start == end == the cursor."""
         if self.textbox.tag_ranges("sel"):

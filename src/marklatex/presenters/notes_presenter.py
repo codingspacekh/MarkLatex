@@ -44,7 +44,8 @@ class NotesPresenter:
         self.sidebar.set_visible(self.settings.show_sidebar)
 
     def search(self):
-        """Ctrl+F. Search lives in the sidebar, so a hidden sidebar comes back first."""
+        """Ctrl+F: find a note by its name. Search lives in the sidebar, so a hidden
+        sidebar comes back first."""
         if not self.settings.show_sidebar:
             self.toggle_sidebar()
         self.sidebar.show_search()

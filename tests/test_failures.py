@@ -14,7 +14,7 @@ from pathlib import Path
 from marklatex.models.history import VersionHistory
 from marklatex.models.note_index import current_texts
 from marklatex.models.note_store import NoteError, NoteStore
-from marklatex.models.search import search
+from marklatex.models.search import find_notes
 from marklatex.models.settings import Settings
 from marklatex.models.workspace import Workspace
 from marklatex.presenters.editor_presenter import EditorPresenter
@@ -58,8 +58,10 @@ class DiskProblemsTest(unittest.TestCase):
         self.notes.open("Old")
         self.assertIn("UTF-8", self.sidebar.errors[0])
         self.assertIsNone(self.workspace.active)            # not opened, so not saved over
-        self.assertEqual(search(current_texts(self.store, self.workspace), "apple")[0].note,
-                         "Apple")                            # search skips it too
+        self.assertEqual([name for name, _ in current_texts(self.store, self.workspace)],
+                         ["Apple"])                          # reading every note skips it
+        self.assertEqual([note.name for note in find_notes(self.store.list_notes(), "old")],
+                         ["Old"])                            # (its name is found: not read)
 
     def test_a_folder_called_like_a_note_is_not_a_note(self):
         (self.notes_folder / "Folder.md").mkdir()

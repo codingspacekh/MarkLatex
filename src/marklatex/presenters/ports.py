@@ -38,7 +38,6 @@ class EditorView(Protocol):
     def get_selection(self): ...                 # (all the text, start, end)
     def show_highlights(self, spans): ...        # [(tag, start, end)]
     def apply_change(self, change): ...          # a format.Change
-    def show_match(self, line_number, start, end): ...
     def clear(self): ...
 
 
@@ -50,8 +49,8 @@ class PreviewView(Protocol):
 
 
 class SearchPanelView(Protocol):
-    def get_query(self): ...                     # (the words, use a regular expression?)
-    def show_results(self, matches): ...
+    def get_query(self): ...                     # the words typed
+    def show_results(self, notes): ...           # [(name, when it was edited)]
     def show_message(self, text): ...
 
 

@@ -183,7 +183,7 @@ Any font on the computer works, like `[សាលារៀន]{font="Moul"}`. For
 | Ctrl+Space | suggestions, any time |
 | Ctrl+S | save (it also saves by itself) |
 | Ctrl+N / Ctrl+O | new note / open a .md file |
-| Ctrl+F | search every note |
+| Ctrl+F | find a note by its name |
 | Ctrl+P | show or hide the preview (each tab opens without it) |
 | Ctrl+E | export a PDF |
 | Ctrl+\ | show or hide the list of notes |

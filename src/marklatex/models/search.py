@@ -1,65 +1,43 @@
-"""Searching every note for some words, or for a pattern (a regular expression)."""
-import re
+"""Finding a note by its name: the words typed, in any order, anywhere in the name.
+
+    "khmer phys"   finds   "Khmer physics cheat sheet"
+    "sheet"        finds   "Khmer physics cheat sheet", "Cheat sheet - Math" ...
+
+Names that start with what was typed come first, then names with a word that starts
+with it, then the rest; each group from A to Z.
+"""
 from collections.abc import Iterable
-from dataclasses import dataclass
+from datetime import datetime
 
-MAX_RESULTS = 200
-SNIPPET = 30                  # about how many characters of the line a result shows
-
-
-class SearchError(Exception):
-    """The pattern can't be used. The message is safe to show the user."""
+from marklatex.models.note_store import NoteInfo
 
 
-@dataclass(frozen=True)
-class Match:
-    note: str             # which note
-    line_number: int      # counting from 1, like the editor does
-    line: str             # the whole line, to show in the results
-    start: int            # where the match is inside the line
-    end: int
-
-
-def make_pattern(query: str, use_regex: bool = False) -> re.Pattern[str]:
-    """Plain words or a regex, always ignoring upper/lower case."""
-    if not use_regex:
-        query = re.escape(query)              # "a.b" means a dot, not "any letter"
-    try:
-        return re.compile(query, re.IGNORECASE)
-    except re.error as error:
-        raise SearchError(f"That pattern has a mistake: {error}") from None
-
-
-def search(notes: Iterable[tuple[str, str]], query: str, use_regex: bool = False) -> list[Match]:
-    """notes is a list of (name, text). Returns a list of Match, at most MAX_RESULTS."""
-    if not query.strip():
+def find_notes(notes: Iterable[NoteInfo], query: str) -> list[NoteInfo]:
+    """The notes whose names have every word of the query (any order, any case)."""
+    words = query.casefold().split()
+    if not words:
         return []
-    pattern = make_pattern(query, use_regex)
-    results: list[Match] = []
-    for name, text in notes:
-        for number, line in enumerate(text.split("\n"), start=1):
-            for found in pattern.finditer(line):
-                if found.start() == found.end():          # a pattern like "x*" can match nothing
-                    continue
-                results.append(Match(name, number, line, found.start(), found.end()))
-                if len(results) >= MAX_RESULTS:
-                    return results
-    return results
+    found = [note for note in notes if all(word in note.name.casefold() for word in words)]
+    return sorted(found, key=lambda note: (rank(note.name, words), note.name.casefold()))
 
 
-def snippet(match: Match, width: int = SNIPPET) -> str:
-    """A short piece of the line that always includes the match, with … where it was cut.
+def rank(name: str, words: list[str]) -> int:
+    """0: the name starts with the first word; 1: a word of the name does; 2: the rest."""
+    name = name.casefold()
+    if name.startswith(words[0]):
+        return 0
+    if any(part.startswith(words[0]) for part in name.replace("-", " ").replace("_", " ").split()):
+        return 1
+    return 2
 
-        "a long line where the word needle is far along"  ->  "…the word needle is far along"
-    """
-    line = match.line.rstrip()
-    indent = len(line) - len(line.lstrip())
-    begin = indent                                      # leave out spaces at the start
-    if match.start - begin > width // 3:                # far along: start a bit before the match,
-        begin = match.start - width // 3
-        space = line.find(" ", begin, match.start)      # at the start of a word if there is one
-        if space != -1:
-            begin = space + 1
-    end = max(begin + width, match.end)                 # never cut the match itself
-    return (("…" if begin > indent else "") + line[begin:end]
-            + ("…" if end < len(line) else ""))
+
+def edited(modified: datetime, now: datetime) -> str:
+    """When a note was last changed, in a few words: "today", "yesterday", "3 Dec", "3 Dec 2025"."""
+    days = (now.date() - modified.date()).days
+    if days <= 0:
+        return f"today, {modified:%H:%M}"
+    if days == 1:
+        return "yesterday"
+    if modified.year == now.year:
+        return f"{modified.day} {modified:%b}"
+    return f"{modified.day} {modified:%b %Y}"

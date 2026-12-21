@@ -225,7 +225,7 @@ class Rail(ctk.CTkFrame):
                 ("sidebar", f"Show the list of notes  ({KEY}+\\)", lambda: self.presenter().toggle_sidebar()),
                 ("plus", f"New note  ({KEY}+N)", lambda: self.presenter().new_note()),
                 ("folder", f"Open a Markdown file…  ({KEY}+O)", lambda: sidebar.files.open_file()),
-                ("search", f"Search all notes  ({KEY}+F)", lambda: self.presenter().search())):
+                ("search", f"Find a note  ({KEY}+F)", lambda: self.presenter().search())):
             if name == "plus":                    # the main thing to do: in the accent colour
                 button = ctk.CTkButton(self, text="", image=icon(name, 18, ON_ACCENT), width=36, height=36,
                                        corner_radius=8, command=does)

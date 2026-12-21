@@ -70,7 +70,7 @@ def add_menu_bar(window, commands, about, check_updates, settings, search, quit_
                 menu.add_command(label=label, accelerator=accelerator(key),
                                  command=lambda event=event: send_to_focus(window, event))
             menu.add_separator()
-            menu.add_command(label="Search All Notes…", accelerator=accelerator("f"), command=search)
+            menu.add_command(label="Find a Note…", accelerator=accelerator("f"), command=search)
             if not MAC:
                 menu.add_separator()
                 menu.add_command(label="Settings…", accelerator=accelerator("comma"), command=settings)

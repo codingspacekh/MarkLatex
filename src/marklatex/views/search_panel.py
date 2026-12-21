@@ -1,22 +1,18 @@
 import customtkinter as ctk
 
-from marklatex.models.search import snippet
 from marklatex.views.repaint import quiet_scrollbar
 from marklatex.views.theme import MUTED, SELECTED, slim
 
 
 class SearchPanel(ctk.CTkFrame):
-    """A search box, a Regex switch, and the list of results."""
+    """A box to type a note's name in, and the notes whose names match it."""
 
     def __init__(self, parent):
         super().__init__(parent, fg_color="transparent")
         self.presenter = None
-        self.entry = ctk.CTkEntry(self, placeholder_text="Search all notes")
+        self.entry = ctk.CTkEntry(self, placeholder_text="Find a note by its name")
         self.entry.pack(fill="x", padx=10, pady=(4, 6))
-        self.entry.bind("<KeyRelease>", lambda event: self.presenter.query_changed())
-        self.regex = ctk.CTkCheckBox(self, text="Regex", checkbox_width=18, checkbox_height=18,
-                                     command=lambda: self.presenter.query_changed())
-        self.regex.pack(anchor="w", padx=12)
+        self.entry.bind("<KeyRelease>", self.key_released)
         self.message = ctk.CTkLabel(self, text="", text_color=MUTED, anchor="w")
         self.message.pack(fill="x", padx=12)
         self.results = ctk.CTkScrollableFrame(self, fg_color="transparent")
@@ -25,31 +21,39 @@ class SearchPanel(ctk.CTkFrame):
 
     def focus_entry(self):
         self.entry.focus_set()
+        self.entry.select_range(0, "end")                 # typing again replaces the old name
+
+    def key_released(self, event):
+        if event.keysym in ("Return", "KP_Enter"):        # Enter: open the first one found
+            self.presenter.open_first()
+        else:
+            self.presenter.query_changed()
 
     # ---------- called by the presenter ----------
     def get_query(self):
-        return self.entry.get(), bool(self.regex.get())
+        return self.entry.get()
 
     def show_message(self, text):
         self.message.configure(text=text)
 
-    def show_results(self, matches):
+    def show_results(self, notes):
+        """notes: (name, when it was edited), the first one is what Enter opens."""
         for widget in self.results.winfo_children():
             widget.destroy()
-        for match in matches:
-            self.add_result(match)
+        for name, when in notes:
+            self.add_result(name, when)
 
-    def add_result(self, match):
-        """One result: the note and line on top, a piece of the line below."""
+    def add_result(self, name, when):
+        """One note: its name on top, when it was edited below."""
         row = ctk.CTkFrame(self.results, fg_color="transparent", corner_radius=6)
         row.pack(fill="x", pady=1)
-        title = ctk.CTkLabel(row, text=f"{match.note}  ·  line {match.line_number}",
-                             anchor="w", height=20, font=ctk.CTkFont(weight="bold"))
+        title = ctk.CTkLabel(row, text=name, anchor="w", justify="left", wraplength=210,
+                             font=ctk.CTkFont(weight="bold"))
         title.pack(fill="x", padx=8, pady=(4, 0))
-        piece = ctk.CTkLabel(row, text=snippet(match), anchor="w", height=20, text_color=MUTED)
+        piece = ctk.CTkLabel(row, text=when, anchor="w", height=18, text_color=MUTED)
         piece.pack(fill="x", padx=8, pady=(0, 4))
         for widget in (row, title, piece):          # the whole row works like a button
-            widget.bind("<Button-1>", lambda event: self.presenter.result_clicked(match))
+            widget.bind("<Button-1>", lambda event: self.presenter.result_clicked(name))
             widget.bind("<Enter>", lambda event: row.configure(fg_color=SELECTED))
             widget.bind("<Leave>", lambda event: row.configure(fg_color="transparent"))
 

@@ -98,20 +98,17 @@ class FakeEditor:
         self.selection = change.select
         self.presenter.text_changed(self.text)
 
-    def show_match(self, line_number, start, end):
-        self.match = (line_number, start, end)
-
     def clear(self):
         self.text = None
 
 
 class FakeSearchPanel:
     def __init__(self):
-        self.query, self.use_regex = "", False
+        self.query = ""
         self.results, self.message = None, ""
 
     def get_query(self):
-        return self.query, self.use_regex
+        return self.query
 
     def show_results(self, matches):
         self.results = matches
