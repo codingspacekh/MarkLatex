@@ -133,6 +133,7 @@ NOTE_SETTINGS = {
     "page-start": NoteSetting(help="the first page's number"),
     "page-digits": NoteSetting("khmer", "page numbers in Khmer digits"),
     "formulas": NoteSetting("left", "left: formulas at the left"),
+    "section-numbers": NoteSetting("yes", "1, 1.1 ... before ## and ###"),
     "font-size": NoteSetting(help="points: smaller text"),
     "columns": NoteSetting("1 2 3", "columns of text"),
     "header-rule": NoteSetting(" ".join(RULES), "the line under the header"),

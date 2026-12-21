@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from fpdf import FPDF
+from PIL import Image
 
 from marklatex.exporters.base import Exporter
 from marklatex.exporters.pdf.contents import keep_pages, start_section
@@ -37,9 +38,19 @@ from marklatex.exporters.pdf.tables import TableWriter
 from marklatex.exporters.pdf.words import CODE_SCALE, Piece, Words
 from marklatex.markup import formula, plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look
+from marklatex.markup.captions import TABLE_WORDS
 from marklatex.markup.html_renderer import block_html
 from marklatex.markup.numbering import list_marker
 from marklatex.markup.parser import Block, parse_inline, task
+
+PICTURE_WIDTH = 300                     # a picture's width, in fpdf2's pixels (72 to the inch)
+CAPTION_ROOM = 3 * LINE                 # room under a picture or table for its caption (mm), with
+                                        # the gaps between them
+
+
+def captioned(following: Block | None) -> bool:
+    """True if the block after a picture or table is its caption (Figure: ...)."""
+    return following is not None and following.kind == "caption"
 
 
 def existing_file(image_path: Path) -> str | None:
@@ -61,7 +72,7 @@ class HtmlWriter:
         html = "\n".join(block_html(block) for block in self.waiting)
         self.waiting = []
         html = Exporter.fix_image_paths(html, self.notes_folder, existing_file)
-        html = html.replace("<img ", '<img width="300" ')   # keep pictures a sensible size
+        html = html.replace("<img ", f'<img width="{PICTURE_WIDTH}" ')   # a sensible size
         family = fonts(self.pdf)
         self.pdf.set_font(family.text, size=SIZE)
         self.pdf.write_html(safe(html, self.pdf), font_family=family.text, pre_code_font=family.code,
@@ -102,7 +113,7 @@ def sized(source: str, pdf: FPDF) -> float:
 
 
 HERE = ("math", "table", "quote", "frame", "rule", "code", "pagebreak",   # always drawn_here
-        "definitions", "footnotes", "toc")
+        "definitions", "footnotes", "toc", "caption")
 
 
 def drawn_here(block: Block) -> bool:
@@ -180,13 +191,19 @@ class BlockWriter:
             self.display(block.text, block.number, left=block.style == "left", rows=block.row_numbers,
                          on_last_row=block.environment == "multline")
         elif block.kind == "table":
-            TableWriter(pdf, self.indent).write(block)
+            writer = TableWriter(pdf, self.indent)
+            whole = writer.whole_height(block) if captioned(following) else None
+            if whole is not None and pdf.get_y() + whole + CAPTION_ROOM > pdf.page_break_trigger \
+                    and not at_page_top(pdf):
+                next_area(pdf)                             # a small table and its caption: together
+            writer.write(block)
         elif block.kind == "quote":
             self.quote(block)
         elif block.kind == "frame":
             self.frame(block)
         elif block.kind == "code" and block.language == "plot" and self.drawing(
-                block.text, self.least(following) if following is not None and following.plain else 0):
+                block.text, self.least(following) if following is not None and following.plain
+                else CAPTION_ROOM if captioned(following) else 0):
             pass                                           # drawn, by drawing()
         elif block.kind == "code":
             pdf.ln(LINE * 0.2)
@@ -201,6 +218,17 @@ class BlockWriter:
                 self.lines([meaning], indent=self.indent + 8, italic=self.italic)
                 pdf.ln(LINE * 0.2)
             pdf.ln(LINE * 0.3)
+        elif block.kind == "caption":                      # Figure 1: words, small, in the middle
+            above_table = following is not None and following.kind == "table" and block.title in TABLE_WORDS
+            under = self.least(following) if above_table else 0     # (a table's: kept with it)
+            if pdf.get_y() + LINE + under > pdf.page_break_trigger and not at_page_top(pdf):
+                next_area(pdf)
+            size, line = self.size, self.line
+            self.size, self.line = SIZE * SMALL, LINE * SMALL
+            pdf.ln(LINE * 0.15)
+            self.lines([block.text], indent=self.indent, italic=self.italic, center=True)
+            pdf.ln(LINE * (0 if above_table else 0.5))     # (a table has room above it)
+            self.size, self.line = size, line
         elif block.kind == "toc":                          # [TOC]: written when the PDF is done
             keep_pages(pdf, len(block.rows), pdf.numbering if isinstance(pdf, NotesPDF) else str)
         elif block.kind == "footnotes":                    # at the end: a short line, then them
@@ -222,6 +250,9 @@ class BlockWriter:
             pdf.set_draw_color(0)
             pdf.ln(LINE * 0.6)
         elif not drawn_here(block):                        # a picture inside a quote
+            if captioned(following) and not at_page_top(pdf) and \
+                    pdf.get_y() + self.pictures_height(block) + CAPTION_ROOM > pdf.page_break_trigger:
+                next_area(pdf)                             # a picture and its caption: together
             pdf.set_left_margin(pdf.l_margin + self.indent)
             self.html.write(block)
             pdf.set_left_margin(pdf.l_margin - self.indent)
@@ -403,6 +434,19 @@ class BlockWriter:
             # orphans, page_breaks), so all of them.
             return sum(heights if len(heights) < 4 else heights[:2]) + 0.5 * LINE
         return 2.5 * LINE
+
+    def pictures_height(self, block: Block) -> float:
+        """How tall the pictures in these words will be (mm), drawn PICTURE_WIDTH wide."""
+        total = 0.0
+        for span in parse_inline(block.text):
+            if span.kind != "image":
+                continue
+            try:
+                with Image.open(Path(self.html.notes_folder) / span.target) as picture:
+                    total += PICTURE_WIDTH * 25.4 / 72 * picture.height / picture.width
+            except (OSError, ValueError, ZeroDivisionError):   # not found, or on the web
+                continue
+        return total
 
     def line_heights(self, text: str) -> list[float]:
         """How tall each line of these words will be (mm), wrapped to the column."""

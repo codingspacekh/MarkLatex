@@ -152,6 +152,7 @@ PAGE = """<!DOCTYPE html>
   pre {{ padding: 12px; overflow-x: auto; }}
   blockquote {{ margin: 0; padding-left: 16px; border-left: 4px solid #d0d7de; color: #57606a; }}
   .small {{ font-size: 0.85em; color: #57606a; }}
+  p.caption {{ font-size: 0.9em; text-align: center; margin: 4px 0 16px; }}
   blockquote > :first-child, .markdown-alert > :nth-child(2) {{ margin-top: 0; }}
   blockquote > :last-child, .markdown-alert > :last-child {{ margin-bottom: 0; }}
   .markdown-alert {{ margin: 16px 0; padding: 8px 16px; border-left: 4px solid; border-radius: 0 6px 6px 0; }}

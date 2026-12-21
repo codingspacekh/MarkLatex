@@ -283,6 +283,10 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                 run = inside_box(retag(run, ALERT_TAGS))
                 runs.append(run if isinstance(run, Table) else Run(run.text, (*run.tags, colour), run.target))
             runs.append(Run("\n", ("gap",)))
+        elif block.kind == "caption":                    # Figure 1: words (captions.py)
+            runs += [Run(run.text, (*run.tags, "figure_caption"), run.target)
+                     for run in inline_runs(block.text, "caption")]
+            runs.append(Run("\n", ("caption", "figure_caption")))
         else:                                            # a paragraph
             runs += inline_runs(block.text, "p")
             runs.append(Run("\n", ("p",)))

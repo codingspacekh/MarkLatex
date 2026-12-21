@@ -9,7 +9,7 @@ import dataclasses
 import re
 from dataclasses import dataclass, field
 
-from marklatex.markup import equations, variation
+from marklatex.markup import captions, equations, variation
 from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.chemistry import chemistry_latex
 from marklatex.markup.formula_base import sidesets
@@ -40,7 +40,7 @@ CODE = re.compile(rf"({FENCED_CODE}|`[^`\n]+`)", re.MULTILINE | re.DOTALL)
 # > [!TIP] starts an alert, a coloured box, like on GitHub. A title of your own may follow.
 ALERT = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|QUOTE|EXAMPLE)\][ \t]*(.*)$", re.IGNORECASE)
 # ## Lesson {.band}: a heading's classes, after a space at its end (Pandoc writes them so).
-HEADING_CLASSES = re.compile(r"\s+\{((?:\s*\.[\w-]+)+)\s*\}\s*$")
+HEADING_CLASSES = re.compile(r"\s+\{((?:\s*(?:[.#][^\s{}]+|-))+)\s*\}\s*$")   # {.band .blue}, {#name}, {-}
 # ::: grid 5  ...  ::: a list laid out in columns, like a test's answers A to E.
 DIV = re.compile(r"^:::+\s*(\w*)\s*([\w-]*)\s*$")      # ::: grid 3, ::: frame red, :::
 GRID_ROOM = 90                                     # letters across the page, to choose the columns
@@ -109,7 +109,8 @@ class Block:
     kind: str                   # heading, paragraph, list, numbered, quote, code, rule, table, math,
                                 # frame (::: frame: a box around its blocks), footnotes (the
                                 # note's footnotes, at its end: items, numbered 1, 2, 3),
-                                # definitions (rows of [word, meaning])
+                                # definitions (rows of [word, meaning]), caption (Figure 1:
+                                # words, numbered by captions.py; its title is Figure or Table)
     text: str = ""              # the words (for code: the code itself; for math: the LaTeX)
     level: int = 0              # 1 to 6, for headings
     items: list[str] = field(default_factory=list)  # for list and numbered
@@ -118,7 +119,8 @@ class Block:
     rows: list[list[str]] = field(default_factory=list)   # for table: the header row first (if any)
     align: list[str] = field(default_factory=list)  # for table: "left", "center", "right" or ""
     number: str = ""            # for math: its equation number, like "1", or "" for none
-    label: str = ""             # for math: the name \label{energy} gives it (references.py)
+    label: str = ""             # for math, a heading or a caption: the name \label{energy} (or
+                                # {#energy}) gives it, for \ref (references.py, captions.py)
     environment: str = ""       # for math: align, gather or multline, written on its own (equations.py)
     row_numbers: list[str] = field(default_factory=list)   # for align and gather: each row's number,
                                 # or "" (then number is "": each row has its own)
@@ -172,7 +174,8 @@ def starts_block(line: str) -> bool:
     return bool(line.startswith((">", ":::")) or is_fence(line)
                 or line.strip().startswith(tuple(opening for opening, _ in MATH_FENCES))
                 or HEADING.match(line) or RULE.match(line) or PAGE_BREAK.match(line)
-                or BULLET.match(line) or interrupts(line))
+                or BULLET.match(line) or interrupts(line)
+                or captions.CAPTION.match(line.strip()))    # a caption under a picture
 
 
 def split_row(line: str) -> list[str]:
@@ -441,14 +444,16 @@ def parse_body(settings: dict[str, str], body: str) -> list[Block]:
     """The blocks of a note whose settings are split off already (note.read_note)."""
     body, notes = footnotes(with_units(with_macros(body)))
     blocks = parse_blocks(body)
+    names = captions.numbered(every_block(blocks), settings)   # sections, figures, tables
     if has_references(body) or any(has_references(note) for note in notes):
         numbers = {block.label: block.number for block in every_block(blocks)
-                   if block.kind == "math" and block.label and block.number}
+                   if block.kind == "math" and block.label and block.number} | names
         numbers.update((label, number) for block in every_block(blocks)    # a row of an align
                        for label, number in zip(block.row_labels, block.row_numbers, strict=True)
                        if label and number)
         body, notes = with_references(body, numbers), [with_references(note, numbers) for note in notes]
         blocks = parse_blocks(body)                        # (read again, with the numbers in)
+        captions.numbered(every_block(blocks), settings)
     contents(blocks)
     if notes:
         blocks.append(Block("footnotes", items=notes))
@@ -562,10 +567,15 @@ def parse_blocks(text: str) -> list[Block]:
             blocks.append(Block("math", portable(latex), number=number,   # \ce{..}: plain LaTeX
                                 label=label[1].strip() if label else ""))
         elif match := HEADING.match(line):
-            text, style = match[2], ""
-            if classes := HEADING_CLASSES.search(text):    # ## Lesson {.band}
-                text, style = text[:classes.start()], " ".join(classes[1].replace(".", " ").split())
-            blocks.append(Block("heading", text, level=len(match[1]), style=style))
+            text, style, name = match[2], "", ""
+            if classes := HEADING_CLASSES.search(text):    # ## Lesson {.band}, ## Laws {#laws}
+                text = text[:classes.start()]
+                parts = classes[1].split()
+                style = " ".join("unnumbered" if part == "-" else part[1:]    # {-}: Pandoc's {.unnumbered}
+                                 for part in parts if part.startswith(".") or part == "-")
+                name = next((part[1:] for part in parts if part.startswith("#")), "")
+            text, called = captions.named(text) if "\\label" in text else (text, "")
+            blocks.append(Block("heading", text, level=len(match[1]), style=style, label=name or called))
             i += 1
         elif match := DIV.match(line):                     # ::: grid ... :::
             inside = []
@@ -596,6 +606,15 @@ def parse_blocks(text: str) -> list[Block]:
         elif i + 1 < len(lines) and DEFINITION_LINE.match(lines[i + 1]):
             block, i = parse_definitions(lines, i)        # a word, then ": what it means"
             blocks.append(block)
+        elif captions.CAPTION.match(line.strip()):        # Figure: words {#name} (captions.py)
+            words = [line.strip()]
+            i += 1
+            while i < len(lines) and lines[i].strip() and not starts_block(lines[i]) \
+                    and not is_table_start(lines, i):
+                words.append(lines[i].strip())
+                i += 1
+            word, text, name = captions.caption(" ".join(words)) or ("", "", "")
+            blocks.append(Block("caption", text, title=word, label=name))
         else:                                              # a paragraph: lines until a gap
             words = [with_break(line)]
             i += 1

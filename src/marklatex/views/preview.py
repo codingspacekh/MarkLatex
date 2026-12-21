@@ -189,6 +189,7 @@ class Preview(ctk.CTkFrame):
                               spacing1=1, spacing3=1),
             "rule": dict(font=font(), justify="center", spacing3=10),
             "caption": dict(font=font(0.85), spacing1=6),
+            "figure_caption": dict(justify="center", spacing1=2, spacing3=10),   # Figure 1: words
             "th": dict(font=font(bold=True)),
             "td": dict(font=font()),
             "row_top": dict(spacing1=5),         # space above a row (its first line)

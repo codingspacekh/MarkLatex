@@ -36,6 +36,7 @@ footer: {author} | | Page {page} of {pages}
 | `columns: 2` | the page in 2 columns (or 3) |
 | `font-size: 9` | smaller text, in points (normal: 11.5) |
 | `formulas: left` | formulas on their own line at the left |
+| `section-numbers: yes` | numbers the headings: 1, 1.1, 1.1.1 (`3`: chapter 3's 3.1, 3.1.1) |
 | `header-rule: double` | the line under the header: `none`, `thick`, `double` |
 | `header-color: blue` | the header's words and line in a colour |
 | `header-band: blue` | a pale band of colour behind the header |
@@ -139,7 +140,9 @@ The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey
 - A box for each kind of thing: `> [!IMPORTANT] Theorem 1` for a theorem, `> [!NOTE] Definition` for a definition, `> [!EXAMPLE] Example 1` for a worked example, `> [!TIP]` for a tip and `> [!WARNING]` for a common mistake.
 - Numbered equations: `\begin{equation}` ... `\end{equation}` count (1), (2) ... down the chapter. Name one with `\label{sum}` and write `\eqref{sum}` for its number, "(2)", wherever it is needed.
 - A table of contents: `[TOC]` on a line of its own lists the headings after it (`#` to `###`). In the PDF each has its page number, as the footer writes it, and takes you there; the PDF's side panel lists them too. On a web page they are links, and in a LaTeX file it is `\tableofcontents`.
-- A picture with a caption: the picture, then a `::: small` under it.
+- Numbered sections: `section-numbers: 3` in the settings numbers `##` 3.1, 3.2 ... and `###` 3.1.1 ... (the one `#` at the top is the title). `## Exercises {-}` has no number.
+- A caption: a line `Figure: words` under a picture or drawing gives "Figure 3.1: words"; `Table: words` above or under a table gives "Table 3.1: words". They are counted down the note.
+- Pointing at them: give a heading, figure or table a name, `## Limits {#limits}` or `Figure: The graph {#fig:graph}`, and `\ref{limits}` writes its number, as in "section 3.4" or "Figure 3.1". A name nothing has shows `??`, as in LaTeX.
 - `font: Georgia` gives the classic look of a printed book.
 
 ## Exports

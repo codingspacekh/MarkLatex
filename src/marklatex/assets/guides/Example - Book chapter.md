@@ -5,6 +5,7 @@ header: {book} | | *Chapter 3: Sequences*
 footer: | {page} |
 first-header:
 page-start: 41
+section-numbers: 3
 ---
 
 # Chapter 3: Sequences {.band}
@@ -13,7 +14,7 @@ page-start: 41
 In this chapter: arithmetic and geometric sequences, their sums, and their limits. You need Chapter 2 (functions) first.
 :::
 
-## 3.1 What a sequence is
+## What a sequence is {#what}
 
 A **sequence** is a list of numbers in order: $u_0, u_1, u_2, \dots$ The number $u_n$ is its **term** of index $n$.
 
@@ -22,7 +23,7 @@ A **sequence** is a list of numbers in order: $u_0, u_1, u_2, \dots$ The number 
 
 A sequence can be given by a formula, like $u_n = 2n + 1$, or by its first term and a rule from each term to the next, like $u_0 = 1$ and $u_{n+1} = 2u_n$.
 
-## 3.2 Arithmetic sequences
+## Arithmetic sequences {#arithmetic}
 
 > [!IMPORTANT] Theorem 1
 > If $u_{n+1} = u_n + r$ for every $n$ (an *arithmetic* sequence, with common difference $r$), then its terms and their sum are:
@@ -44,7 +45,7 @@ u_0 + u_1 + \dots + u_n = \frac{(n + 1)(u_0 + u_n)}{2} \label{arithmetic-sum}
 > S = \frac{15 \times (20 + 48)}{2} = 510
 > $$
 
-## 3.3 Geometric sequences
+## Geometric sequences {#geometric-sequences}
 
 > [!IMPORTANT] Theorem 2
 > If $u_{n+1} = q\,u_n$ for every $n$ (a *geometric* sequence, with common ratio $q \ne 1$), then:
@@ -62,11 +63,9 @@ width: 8
 height: 4
 ```
 
-::: small
-Figure 3.1: the first terms of $u_n = 0.8^n$, a geometric sequence that tends to 0.
-:::
+Figure: The first terms of $u_n = 0.8^n$, a geometric sequence that tends to 0 {#fig:terms}
 
-## 3.4 Limits
+## Limits
 
 > [!IMPORTANT] Theorem 3
 > If $-1 < q < 1$, then $\lim_{n \to +\infty} q^n = 0$. If $q > 1$, then $\lim_{n \to +\infty} q^n = +\infty$.
@@ -75,9 +74,9 @@ Figure 3.1: the first terms of $u_n = 0.8^n$, a geometric sequence that tends to
 > $q^n$ tends to 0 only when $-1 < q < 1$. For $q = 1.01$ the terms grow without end, however slowly.
 
 > [!TIP]
-> To find the limit of a sum of a geometric sequence, find the limit of $q^{n+1}$ first. With $-1 < q < 1$, the sum in \eqref{geometric} tends to $\dfrac{u_0}{1 - q}$.
+> To find the limit of a sum of a geometric sequence (section \ref{geometric-sequences}), find the limit of $q^{n+1}$ first, as in Figure \ref{fig:terms}. With $-1 < q < 1$, the sum in \eqref{geometric} tends to $\dfrac{u_0}{1 - q}$.
 
-## Exercises
+## Exercises {-}
 
 1. Find $u_{10}$ for the arithmetic sequence with $u_0 = 7$ and $r = -3$. [EASY]{.green}
 2. A geometric sequence has $u_0 = 5$ and $u_3 = 40$. Find its ratio $q$. [EASY]{.green}

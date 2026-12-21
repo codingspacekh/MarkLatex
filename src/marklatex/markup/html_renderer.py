@@ -123,6 +123,8 @@ def block_html(block: Block) -> str:
                           f"{inline_html(words)}</a></li>" for level, words in block.rows)
         return f'<nav class="toc">\n<p class="toc-title">{CONTENTS}</p>\n<ul>\n{items}\n</ul>\n</nav>'
 
+    if block.kind == "caption":                           # Figure 1: words (captions.py)
+        return f'<p class="caption">{inline_html(block.text)}</p>'
     if block.kind == "rule":
         return "<hr />"
     if block.kind == "pagebreak":                         # printing starts a new page here

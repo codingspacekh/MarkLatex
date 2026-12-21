@@ -435,6 +435,8 @@ class LatexWriter:
             return "\\tableofcontents\n\n"
         if block.kind == "paragraph":
             return self.inline(block.text) + "\n\n"
+        if block.kind == "caption":                        # Figure 1: words (numbered already)
+            return f"\\begin{{center}}\\small {self.inline(block.text)}\n\\end{{center}}\n\n"
         if block.kind in ("list", "numbered"):
             return self.list(block)
         if block.kind == "math" and block.environment:     # \begin{align} ...: as it was written
