@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pymupdf
+
 from marklatex.exporters import EXPORTERS
 from marklatex.exporters.html_renderer import to_html
 from marklatex.markup.latex.references import heading_id
@@ -115,6 +117,50 @@ class ContentsTest(unittest.TestCase):
         self.assertNotIn("Too deep", first.split("Contents")[1].split("Motion\n")[0])
         self.assertIn([3, "Speed", 2], outline)                # the PDF's outline, at its side
         self.assertEqual(sorted(set(links)), [1, 2])           # each line links to its page
+
+
+NAMED = r"""## Waves {#sec:w}
+
+Figure: One {#fig:a}
+
+Figure: Two {#fig:b}
+
+> [!NOTE] Theorem 3 (Name) {#thm:n}
+> Words
+
+\begin{equation} x \label{e} \end{equation}
+
+"""
+
+
+class KindsOfReferenceTest(unittest.TestCase):
+    def last(self, words: str, settings: str = "---\nsection-numbers: yes\n---\n") -> str:
+        return parse(settings + NAMED + words)[-1].text.replace("\u00a0", " ")
+
+    def test_words_and_numbers(self):
+        for written, shown in {
+            r"\autoref{fig:a}, \autoref{sec:w}, \autoref{e}": "Figure 1, section 1, Equation 1",
+            r"\cref{fig:a}, \cref{e}, \cref{sec:w}, \cref{thm:n}": "fig. 1, eq. (1), section 1, theorem 3",
+            r"\Cref{fig:a}, \Cref{e}": "Figure 1, Equation (1)",
+            r"\cref{fig:a,fig:b}, \cref{fig:a,e}": "figs. 1 and 2, fig. 1 and eq. (1)",
+            r"\nameref{sec:w}, \ref{thm:n}, \cref{none}": "Waves, 3, ??",
+        }.items():
+            with self.subTest(written):
+                self.assertEqual(self.last(written), shown)
+
+    def test_page_numbers(self):
+        note = ("On page \\pageref{fig:b}, \\pageref{sec:w}.\n\n\\newpage\n\n"
+                + NAMED.replace("Figure: Two", "\\newpage\n\nFigure: Two"))
+        with tempfile.TemporaryDirectory() as folder:
+            for kind in ("pdf", "html", "tex"):
+                EXPORTERS[kind].export("n", note, Path(folder), Path(folder) / f"n.{kind}")
+            html, tex = ((Path(folder) / f"n.{kind}").read_text(encoding="utf-8") for kind in ("html", "tex"))
+            with pymupdf.open(Path(folder) / "n.pdf") as pdf:
+                self.assertIn("On page 3, 2.", pdf[0].get_text())
+        self.assertIn('<a href="#to-fig-b">Figure\u00a02</a>', html)
+        self.assertIn('id="to-fig-b"', html)
+        self.assertIn(r"\pageref{to-fig-b}", tex)
+        self.assertIn(r"\label{to-fig-b}", tex)
 
 
 if __name__ == "__main__":

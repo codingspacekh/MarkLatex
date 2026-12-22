@@ -235,9 +235,8 @@ def document_checks() -> dict[str, Callable[[Path], bool]]:
             "\\begin{theorem}\nA fact.\n\\end{theorem}\n", folder),
         "\\pageref (a page number)": lambda folder: "\\pageref" not in page(
             "## A {#a}\n\nOn page \\pageref{a}.\n", folder),
-        "citations author-year (natbib's \\citep)": lambda folder: "Knuth" in page(
-            f"---\ncitation-style: author-year\n---\nAs \\citep{{knuth}} says.\n\n{bib}", folder).split(
-            "references")[0],
+        "citations author-year (natbib's \\citep)": lambda folder: "(Knuth, 1984)" in page(
+            f"---\ncitation-style: author-year\n---\nAs \\citep{{knuth}} says.\n\n{bib}", folder),
     }
 
 

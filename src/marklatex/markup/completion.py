@@ -104,6 +104,11 @@ newpage|start a new page  pagebreak|start a new page  frac=frac{‸}{}|(in a for
 cite=cite{‸}|cite a source: [1]  index=index{‸}|a word for the index  printindex|the index here
 printbibliography|the references here  input=input{‸}|another note here  include=include{‸}|it, on a new page
 multicolumn=multicolumn{2}{c}{‸}|a cell 2 columns wide  multirow=multirow{2}{*}{‸}|a cell 2 rows high
+rowcolor=rowcolor{‸}|a colour behind this row  cellcolor=cellcolor{‸}|a colour behind this cell
+ref=ref{‸}|the number of what has this name  eqref=eqref{‸}|an equation's number: (1)
+autoref=autoref{‸}|Figure 1  cref=cref{‸}|fig. 1  pageref=pageref{‸}|the page it is on
+nameref=nameref{‸}|its heading's words  citep=citep{‸}|cite a source, in brackets  citet=citet{‸}|Knuth [1]
+newcommand=newcommand{\‸}{}|a command of your own  newtheorem=newtheorem{‸}{}|a box of your own, numbered
 """)
 
 FENCES = [Suggestion("plot", "plot\n‸\n```", "a graph or drawing"),

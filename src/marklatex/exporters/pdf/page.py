@@ -57,6 +57,8 @@ class NotesPDF(FPDF):
         self.numbering: Callable[[int], str] = str   # how page 1, 2 ... is written (page-start: ...)
         self.ends: dict[tuple[int, int], float] = {}   # (page, column) -> how far down it went
         self.typefaces = BUILT_IN               # (FPDF has a .fonts of its own)
+        self.label_pages: dict[str, int] = {}   # a \\label's name -> the page it is on
+        self.known_pages: dict[str, int] = {}   # the same, from the time before (\\pageref: exporter.py)
         self.index_pages: dict[int, int] = {}   # an \\index{} mark's number -> the page it is on
         self.ink = TEXT_COLOR                   # the words' colour (text-color:)
         self.justify = False                    # align: justify (paragraphs and list items)

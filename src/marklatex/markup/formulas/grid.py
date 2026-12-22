@@ -7,6 +7,10 @@ mathtext (formula.py) can't draw these: it has no rows and columns. So this modu
 cuts the formula up (& between cells, \\\\ between rows), lets mathtext draw each
 cell, puts the cells in a grid, and draws the brackets around it itself.
 
+Letters of another size, {\\Large x} or \\scriptstyle, are done here too: mathtext draws a
+formula at one size, so those are a piece of their own (not deep inside a fraction or a
+root, though: there they stay the formula's size).
+
 A formula is a row of pieces, side by side on the same baseline:
 
     A =  ( 1 2 )   + B
@@ -16,11 +20,20 @@ A formula is a row of pieces, side by side on the same baseline:
 import io
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from PIL import Image, ImageDraw
 
-from marklatex.markup.formulas.base import FAST, Formula, group_end, png_size
+from marklatex.markup.formulas.base import (
+    ARGUMENTS,
+    COLOUR,
+    FAST,
+    Formula,
+    group_end,
+    is_light,
+    named_colour,
+    png_size,
+)
 
 BEGIN = re.compile(r"\\begin\{([a-zA-Z*]+)\}")
 TOKEN = re.compile(r"\\begin\{[a-zA-Z*]+\}|\\end\{[a-zA-Z*]+\}|\\\\(?:\[[^\]]*\])?|\\[a-zA-Z]+|\\.|[{}&]")
@@ -32,6 +45,19 @@ LEFT = re.compile(r"\\left\s*" + DELIMITER + r"\s*$")
 RIGHT = re.compile(r"\s*\\right\s*" + DELIMITER)
 SHAPES = {"(": "(", ")": ")", "[": "[", "]": "]", r"\{": "{", r"\}": "}", "|": "|", r"\vert": "|",
           r"\|": "||", r"\Vert": "||", r"\langle": "(", r"\rangle": ")", ".": ""}
+
+# Letters of another size: how big, next to the formula's own (LaTeX's sizes, 10 points).
+SIZES = {"tiny": 0.5, "scriptsize": 0.7, "footnotesize": 0.8, "small": 0.9, "normalsize": 1.0,
+         "large": 1.2, "Large": 1.44, "LARGE": 1.728, "huge": 2.074, "Huge": 2.488}
+STYLES = {"scriptstyle": 0.7, "scriptscriptstyle": 0.5}       # these are never full size, like $$
+SIZE = re.compile(r"\\(" + "|".join(sorted([*SIZES, *STYLES], key=len, reverse=True)) + r")(?![a-zA-Z])\s*")
+# Commands with {arguments} besides the ones in ARGUMENTS: what is in those isn't cut up.
+MORE_ARGUMENTS = {"textcolor": 2, "color": 1, "mathop": 1, "substack": 1, "hspace": 1, "genfrac": 6,
+                  "overleftrightarrow": 1, "underrightarrow": 1, "underleftarrow": 1,
+                  "underleftrightarrow": 1, "arc": 1, "llap": 1, "rlap": 1, "mathdefault": 1,
+                  "acute": 1, "grave": 1, "breve": 1,
+                  "mathring": 1, "dddot": 1, "widecheck": 1, "texttt": 1, "textsf": 1, "textsc": 1,
+                  "textup": 1, "textnormal": 1, "mbox": 1, "emph": 1, "xrightarrow": 1, "xleftarrow": 1}
 
 # The left and right bracket of each kind of grid.
 BRACKETS = {"matrix": ("", ""), "pmatrix": ("(", ")"), "bmatrix": ("[", "]"),
@@ -77,6 +103,16 @@ def has_grid(latex: str) -> bool:
     return bool(BEGIN.search(latex) or BOX.search(latex))
 
 
+def has_sizes(latex: str) -> bool:
+    """True if some of the letters have a size of their own: {\\Large x}, \\scriptstyle ..."""
+    return SIZE.search(latex) is not None
+
+
+def must_be_laid_out(latex: str) -> bool:
+    """True if mathtext can't draw it at all (without their sizes, letters it can)."""
+    return has_grid(latex)
+
+
 def laid_out_here(parts: list[tuple[str, str, tuple[str, str] | None]]) -> bool:
     """True if a part is a grid or a box. (A \\boxed inside { } is left in the words,
     and mathtext can't draw it: then there is nothing for this module to do.)"""
@@ -90,7 +126,7 @@ def draw(latex: str, size: float, color: str, dpi: int, display: bool,
     em = size * dpi / 72                                     # 1 em in pixels
     if not laid_out_here(split_top(latex)):
         return None
-    piece = row_of_pieces(latex, Style(size, color, dpi, display, em, draw_plain))
+    piece = row_of_pieces(latex, Style(size, color, dpi, display, em, draw_plain, size))
     if piece is None:
         return None
     picture = io.BytesIO()
@@ -108,6 +144,7 @@ class Style:
     display: bool
     em: float
     draw_plain: DrawPlain
+    full: float                  # the formula's own size, which \\Large ... are measured from
 
     def px(self, ems: float) -> int:
         return max(1, round(ems * self.em))
@@ -117,11 +154,39 @@ class Style:
 def split_top(latex: str) -> list[tuple[str, str, tuple[str, str] | None]]:
     """The formula as ("text", latex), ("grid", "\\begin{..}..\\end{..}") and ("box", what
     is inside \\boxed{..}) parts, each with the brackets chosen for a grid by \\left and
-    \\right (or None). A grid inside a grid stays inside: its cell draws it."""
+    \\right (or None). A grid inside a grid stays inside: its cell draws it. ("group", what is
+    in { }) is a group with a grid or a size in it, and ("sized", the rest) what follows a \\Large."""
     parts: list[tuple[str, str, tuple[str, str] | None]] = []
     depth, braces, start, opened, at = 0, 0, 0, 0, 0
+    lefts = arguments = 0                                       # open \\left s; {arguments} still to come
     while (match := TOKEN.search(latex, at)) is not None:
         token, at = match[0], match.end()
+        top = depth == 0 and braces == 0
+        if top and not lefts and SIZE.fullmatch(token):         # \\Large: all that follows it
+            parts += [("text", latex[start:match.start()], None), ("sized", latex[match.start():], None)]
+            return [part for part in parts if part[1].strip() or part[0] == "box"]
+        if top and token[1:].isalpha() and token[0] == "\\":
+            lefts += {r"\left": 1, r"\right": -1}.get(token, 0)
+            arguments = ARGUMENTS.get(token[1:], MORE_ARGUMENTS.get(token[1:], 0))
+        if top and not lefts and token == r"\textcolor" and (found := COLOUR.match(latex, match.start())):
+            end = group_end(latex, found.end())                 # around a grid: a group in that colour
+            inside = latex[found.end():end].strip()
+            if inside.startswith("{") and (has_grid(inside) or SIZE.search(inside)):
+                switch = found[0].replace(r"\textcolor", r"\color", 1)
+                parts += [("text", latex[start:match.start()], None), ("group", switch + inside[1:-1], None)]
+                start = at = end
+                arguments = 0
+                continue
+        if top and token == "{":
+            end = group_end(latex, match.start())
+            inside = latex[at:end - 1]
+            script = latex[:match.start()].rstrip()[-1:] in ("^", "_")
+            if arguments or script:
+                arguments = max(arguments - 1, 0)
+            elif not lefts and (BEGIN.search(inside) or SIZE.search(inside)):
+                parts += [("text", latex[start:match.start()], None), ("group", inside, None)]
+                start = at = end
+                continue
         if depth == 0 and braces == 0 and BOX.fullmatch(token):
             end = group_end(latex, at)                         # \boxed{ ... }
             if end > at and latex[at:end].strip().startswith("{"):
@@ -257,22 +322,49 @@ def row_of_pieces(latex: str, style: Style) -> Piece | None:
     parts = split_top(latex)
     if not parts:
         return None
-    pieces = []
+    pieces: list[Piece] = []
     for number, (kind, text, brackets) in enumerate(parts):
         if kind == "grid":
             piece = grid_piece(text, style, brackets)
         elif kind == "box":
             piece = box_piece(text, style)
+        elif kind == "group":
+            piece = row_of_pieces(text, style)
+        elif kind == "sized":
+            piece = sized_piece(text, style)
         else:
             # {} keeps the space around an = or + that ends or starts a piece:
             # "A =" alone would lose the space after the =.
             before = "{}" if number > 0 else ""
             after = "{}" if number < len(parts) - 1 else ""
             piece = plain_piece(before + trimmed(text) + after, style, style.display)
+            style = replace(style, color=colour_after(text, style.color))
         if piece is None:
             return None
         pieces.append(piece)
     return side_by_side(pieces)
+
+
+def colour_after(latex: str, color: str) -> str:
+    """The colour after this text: a \\color{red} in it (not in a group of its own) goes on."""
+    for found in COLOUR.finditer(latex):
+        before = re.sub(r"\\[{}\\]", "", latex[:found.start()])
+        inside = before.count("{") - before.count("}") + before.count(r"\left") - before.count(r"\right")
+        if found[1] == "color" and inside == 0:
+            rgb = named_colour(found[3], found[2] or "", is_light(color))
+            color = "#%02x%02x%02x" % rgb if rgb else color
+    return color
+
+
+def sized_piece(latex: str, style: Style) -> Piece | None:
+    """\\Large and what it makes bigger, or \\scriptstyle and what it makes smaller."""
+    found = SIZE.match(latex)
+    if found is None:
+        return None
+    name, rest = found[1], latex[found.end():]
+    size = style.full * SIZES[name] if name in SIZES else style.full * STYLES[name]
+    style = replace(style, size=size, em=size * style.dpi / 72, display=style.display and name in SIZES)
+    return row_of_pieces(rest, style) if rest.strip() else Piece(Image.new("RGBA", (0, 0)), 0, 0)
 
 
 BOX_PAD = 0.2        # em between a box's line and what is inside it
@@ -300,11 +392,10 @@ def box_piece(latex: str, style: Style) -> Piece | None:
 
 
 def plain_piece(latex: str, style: Style, display: bool) -> Piece | None:
-    if not latex.strip("{} "):                              # an empty cell
+    if not COLOUR.sub("", latex).strip("{} "):              # an empty cell
         return Piece(Image.new("RGBA", (0, 0)), 0, 0)
-    if has_grid(latex) and laid_out_here(split_top(latex)):   # a grid inside a cell
-        return row_of_pieces(latex, Style(style.size, style.color, style.dpi, display,
-                                          style.em, style.draw_plain))
+    if (has_grid(latex) or has_sizes(latex)) and laid_out_here(split_top(latex)):   # a grid in a cell
+        return row_of_pieces(latex, replace(style, display=display))
     drawn = style.draw_plain(latex, style.size, style.color, style.dpi, display)
     if drawn is None:                                       # only space (never words that can't be drawn:
         return blank_space(latex, style, display) if ONLY_SPACE.fullmatch(latex) else None   # say so)
@@ -367,8 +458,7 @@ def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None)
     written, columns, body = found
     kind = LIKE.get(written, written)
     if written == "smallmatrix":
-        style = Style(style.size * SMALL, style.color, style.dpi, style.display, style.em * SMALL,
-                      style.draw_plain)
+        style = replace(style, size=style.size * SMALL, em=style.em * SMALL, full=style.full * SMALL)
     rows, across = row_rules(split_cells(body))
     count = max(len(row) for row in rows)
     align = column_align(kind, columns, count)

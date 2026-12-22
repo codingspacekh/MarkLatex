@@ -115,7 +115,7 @@ class SentenceSizeTest(unittest.TestCase):
         self.assertEqual(mathtext_latex(r"\sum_{k=1}^n k", display=False), "∑_{k=1}^n k")
         self.assertEqual(mathtext_latex(r"\lim_{x \to 0} f", display=False),
                          r"\operatorname{lim}_{x \to 0} f")
-        self.assertEqual(mathtext_latex(r"\limsup_n a_n", display=False), r"\mathrm{lim\,sup}_n a_n")
+        self.assertEqual(mathtext_latex(r"\limsup_n a_n", display=False), r"{\mathrm{lim\,sup}}_{n}\, a_n")
         self.assertEqual(mathtext_latex(r"\max(a, b)", display=False), r"\max(a, b)")   # no limit: as it is
 
     def test_on_its_own_line(self):

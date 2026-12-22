@@ -57,7 +57,23 @@ def with_packages(body: str) -> str:
     return "".join(written(text) if kind == "math" else text for kind, text in formula_pieces(body))
 
 
+BRA = re.compile(r"\\bra\s*\{")
+KET = re.compile(r"\s*\\ket\s*\{")
+
+
+def bra_kets(latex: str) -> str:
+    """\\bra{a}\\ket{b}: one bar between them, as physics draws it: \\braket{a}{b}."""
+    at = 0
+    while (found := BRA.search(latex, at)) is not None:
+        at = end = group_end(latex, found.end() - 1)
+        if (ket := KET.match(latex, end)) is not None:
+            latex = (latex[:found.start()] + r"\braket" + latex[found.end() - 1:end]
+                     + latex[ket.end() - 1:])
+    return latex
+
+
 def written(latex: str) -> str:
+    latex = bra_kets(latex)
     out, at = [], 0
     while (found := COMMAND.search(latex, at)) is not None:
         out.append(latex[at:found.start()])

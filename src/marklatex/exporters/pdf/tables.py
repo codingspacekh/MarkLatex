@@ -221,6 +221,7 @@ class TableWriter:
             pdf.set_fill_color(*shade)
             under = 0.1 if number and not header else 0    # (not over the line above it)
             pdf.rect(left, top + under, right - left, height - under, style="F")
+        self.fill_cells(number, cells, heights, widths, left, right)
         single = [lines for cell, lines in cells if cell.rows == 1]
         above = max([words.above(lines[0]) for lines in single] or [0.0])
         starts = [left + self.before + sum(widths[:column]) + self.GAP * column
@@ -252,6 +253,27 @@ class TableWriter:
                 pdf.line(start, top + height, end, top + height)
             pdf.set_draw_color(0)
         pdf.set_y(top + height)
+
+    def fill_cells(self, number: int, cells: list[Placed], heights: list[float], widths: list[float],
+                   left: float, right: float) -> None:
+        """\\rowcolor and \\cellcolor: the colours behind the row, and behind its cells."""
+        pdf, top = self.pdf, self.pdf.get_y()
+        def colour(said: str, start: float, end: float, height: float) -> None:
+            if back := paint(said, behind=True):
+                pdf.set_fill_color(*rgb(back))
+                under = 0.1 if number else 0               # (not over the line above it)
+                pdf.rect(start, top + under, end - start, height - under, style="F")
+        for cell, _ in cells:
+            if cell.row_fill:
+                colour(cell.row_fill, left, right, heights[number])
+        for cell, _ in cells:
+            if cell.fill:
+                last = cell.column + cell.columns - 1
+                start = left + self.before + sum(widths[:cell.column]) + self.GAP * cell.column - self.GAP / 2
+                end = left + self.before + sum(widths[:last + 1]) + self.GAP * last + self.GAP / 2
+                colour(cell.fill, left if cell.column == 0 else start,
+                       right if last == len(widths) - 1 else end,
+                       sum(heights[number:number + cell.rows]))
 
     def shade(self, number: int, header: bool) -> tuple[int, int, int] | None:
         """The colour behind a row. The header is shaded, if its style says nothing (but not

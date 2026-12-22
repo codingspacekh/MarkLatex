@@ -129,7 +129,8 @@ BADGE_CSS = "\n".join(
      "  .footnotes hr { width: 30%; margin-left: 0; } .footnote-back { text-decoration: none; }",
      "  .index p { margin: 2px 0; } .index-1 { padding-left: 1.5em; } .index-2 { padding-left: 3em; }",
      "  .references { list-style: none; padding-left: 2.6em; } .references li { position: relative;"
-     " margin: 4px 0; } .ref-label { position: absolute; left: -2.6em; }",
+     " margin: 4px 0; } .ref-label { position: absolute; left: -2.6em; }"
+     " .author-year { padding-left: 1.5em; } .author-year li { text-indent: -1.5em; }",
      "  nav.toc { margin: 12px 0 20px; } nav.toc ul { list-style: none; padding-left: 0; margin: 0; }",
      "  .toc-title { font-weight: 600; font-size: 1.15em; margin: 0 0 6px; }",
      "  nav.toc li { margin: 3px 0; } .toc-1 { padding-left: 1.5em; } .toc-2 { padding-left: 3em; }",

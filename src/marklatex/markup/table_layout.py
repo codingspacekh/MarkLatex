@@ -63,6 +63,8 @@ def lay_out(table: Table, room: int | None, measure: Measure,
         shade: tuple[str, ...] = ("stripe",) if number and number % 2 == 0 and not table.plain else ()
         if table.look and (own_look := row_look(table.look, number, base == "th", table.header)):
             shade = (BLOCK_LOOK + own_look.written(),)
+        if behind := next((place.row_fill for place in placed if place.row_fill), ""):    # \\rowcolor
+            shade = (*shade, f"{BLOCK_LOOK}background: {behind}")
         if table.places and [place.columns for place in placed] != [1] * len(table.align):
             shade += (STOPS + ",".join(map(str, row_stops(placed, widths, table.align))),)   # its own stops
         cells = [wrap(cell, span_width(place, widths), size) for cell, place in zip(row, placed, strict=True)]

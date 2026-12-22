@@ -13,6 +13,13 @@
     quote, quotation, abstract          > quoted
     verbatim, lstlisting, minted        ``` code ```
     tabular (in a table, with \\caption)  a Markdown table, and "Table: words {#tab:name}"
+    longtable, tabularx                 the same
+    \\newtheorem{thm}{Theorem}          then \\begin{thm} is a theorem's box
+    questions, parts, choices           the exam class's: 1. a) A.
+    minipage, titlepage, your own       what is in them
+    tikzpicture                         its code (the LaTeX file draws it)
+    {\\bf x} {\\it x} {\\Large x}         **x** *x*, bigger words
+    \\hl{x} \\marginpar{x}               ==x==, a footnote
     figure, \\includegraphics, \\caption  a picture, and "Figure: words {#fig:name}"
     \\tableofcontents                   [TOC]
     \\quad \\qquad                      a wide space (one or two ems)
@@ -24,27 +31,62 @@
 
 so a teacher can paste LaTeX they already have. It is done when the note is read, before
 anything else, so every output shows the same. Formulas and code are left as they are.
-Commands for the look of all that follows (\\centering, \\small ...) and a whole LaTeX file's preamble
-(\\documentclass, \\usepackage, \\begin{document}) are left out.
+The note's own commands (\\newcommand) are written out first. Commands for the look of all that
+follows (\\centering, \\small not in { } ...) and a whole LaTeX file's preamble (\\documentclass,
+\\usepackage, \\begin{document}) are left out.
 """
 import re
 
-from marklatex.markup.formulas.base import group_end
-from marklatex.markup.formulas.macros import FENCE, formula_pieces
+from marklatex.markup.formulas.base import group_end, plain_colour
+from marklatex.markup.formulas.grid import BRACKETS
+from marklatex.markup.formulas.macros import FENCE, defines, formula_pieces, with_macros
 from marklatex.markup.front_matter import today
+from marklatex.markup.latex.blocks import (
+    argument,
+    leading_option,
+    list_kind,
+    list_mark,
+    long_table,
+    quoted,
+    table,
+    words_of,
+)
 from marklatex.markup.spacing import latex_length
+
+# Environments of formulas (left as they are, for whoever reads the note to see what is missing:
+# a $ $ around them), and the ones other parts of the app read.
+OTHERS = ("equation", "align", "alignat", "gather", "multline", "flalign", "eqnarray", "math", "subequations",
+          "CD", "subarray", "thebibliography", "filecontents", *BRACKETS)
+BEGIN = r"begin\{(?!(?:" + "|".join(OTHERS) + r")\*?\})([a-zA-Z]+)(\*?)\}"
+# Lines of a whole LaTeX file that say how it is set, not what is in it.
+SETUP = (r"documentclass|usepackage|RequirePackage|geometry|pagestyle|thispagestyle|setlength|setcounter"
+         r"|newlength|newcounter|addtolength|linespread|onehalfspacing|doublespacing|singlespacing|newtheorem"
+         r"|theoremstyle|graphicspath|hypersetup|captionsetup|lstset|tikzset|usetikzlibrary|pgfplotsset"
+         r"|rowcolors|allowdisplaybreaks|raggedbottom|sloppy|onecolumn|twocolumn|frontmatter|mainmatter"
+         r"|backmatter|makeatletter|makeatother|selectlanguage|setmainfont|setsansfont|setmonofont|setmathfont"
+         r"|newfontfamily|titleformat|titlespacing|fancyhf|fancyhead|fancyfoot|lhead|chead|rhead|lfoot|cfoot"
+         r"|rfoot|printanswers|noprintanswers")
+# {\bf words}, {\Large words}: what a command at the start of a group makes of it.
+DECLARED = {"bf": "**{}**", "bfseries": "**{}**", "it": "*{}*", "itshape": "*{}*", "em": "*{}*",
+            "sl": "*{}*", "slshape": "*{}*", "tt": "`{}`", "ttfamily": "`{}`", "sc": "{}", "scshape": "{}",
+            "rm": "{}", "rmfamily": "{}", "sf": "{}", "sffamily": "{}", "normalfont": "{}", "mdseries": "{}",
+            "upshape": "{}", "selectfont": "{}", "centering": "{}", "raggedright": "{}", "raggedleft": "{}"}
+# LaTeX's sizes, next to the text's own (SIZES in formulas/grid.py).
+DECLARED_SIZES = {"tiny": 0.5, "scriptsize": 0.7, "footnotesize": 0.8, "small": 0.9, "normalsize": 1.0,
+                  "large": 1.2, "Large": 1.44, "LARGE": 1.73, "huge": 2.07, "Huge": 2.49}
+DECLARATIONS = "|".join(sorted([*DECLARED, *DECLARED_SIZES], key=len, reverse=True))
 
 # A note with any of these, outside formulas and code, has LaTeX in its words.
 LATEX_WORDS = re.compile(
-    r"\\(?:text(?:bf|it|tt|sl|sc|rm|sf|up|md|normal|color|superscript|subscript)|emph|underline|uline|sout"
-    r"|section|subsection|subsubsection|chapter|paragraph|footnote|href|url|includegraphics|LaTeX|TeX"
-    r"|tableofcontents|maketitle|noindent|indent|item|ldots|q?quad|today|documentclass|usepackage|title|author"
+    r"\\(?:text(?:bf|it|tt|sl|sc|rm|sf|up|md|normal|color|superscript|subscript|backslash|ascii(?:tilde|circum)"
+    r"|bar|less|greater|bullet|registered|trademark|quotedbl(?:left|right)|degree|(?:en|em)dash|sterling|euro"
+    r"|underscore)|emph|underline|uline|sout|hl|ul|st|marginpar|marginnote|sidenote|todo|colorbox|appendix"
+    r"|section|subsection|subsubsection|chapter|part|paragraph|subparagraph|footnote|href|url|includegraphics"
+    r"|LaTeX|TeX|tableofcontents|maketitle|noindent|indent|item|ldots|q?quad|today|title|author"
     r"|hspace|vspace|hskip|vskip|addvspace|hfill|vfill|smallskip|medskip|bigskip|enspace|thinspace|newline"
-    r"|linebreak|setlength|newlength|linespread|onehalfspacing|doublespacing"
-    r"|begin\{(?:itemize|enumerate|description|tabular|table|figure|center|flushleft|flushright|quote"
-    r"|quotation|verbatim|lstlisting|minted|abstract|document|multicols|theorem|lemma|proposition"
-    r"|corollary|definition|example|exercise|problem|question|solution|remark|note|proof|claim"
-    r"|conjecture|hint|answer)\})(?![a-zA-Z])|\\(?!:[a-z][a-z-]*:)[,;:](?![^\s]*\\)")
+    rf"|linebreak|{SETUP}|{DECLARATIONS}"
+    rf"|{BEGIN})(?![a-zA-Z])|\\(?!:[a-z][a-z-]*:)[,;:](?![^\s]*\\)")
+PAGE_OF_ITS_OWN = "\ue006"            # where a titlepage starts
 PRIVATE = "\ue000"                     # marks where a formula or code was taken out
 PLACE = re.compile(PRIVATE + r"(\d+)" + PRIVATE)
 
@@ -52,18 +94,24 @@ PLACE = re.compile(PRIVATE + r"(\d+)" + PRIVATE)
 CODE_ENV = re.compile(r"^[ \t]*\\begin\{(verbatim|lstlisting|minted)\}"
                       r"(?:\[([^\]\n]*)\])?(?:\{([^}\n]*)\})?[ \t]*\n"
                       r"(.*?)^[ \t]*\\end\{\1\}[ \t]*$", re.MULTILINE | re.DOTALL)
+# Drawings in TikZ: the app can't draw them, so they are shown as their code.
+DRAWING_ENV = re.compile(r"[ \t]*(\\begin\{(tikzpicture|circuitikz|pgfpicture|forest)\}.*?\\end\{\2\})[ \t]*",
+                         re.DOTALL)
+DISPLAY_ENV = re.compile(r"\\(begin|end)\{displaymath\}")
 QUOTES = re.compile(r"``([^`\n]*?)''")
-PREAMBLE = re.compile(r"^[ \t]*\\(?:documentclass|usepackage|geometry|pagestyle|thispagestyle|setlength"
-                      r"|setcounter|newlength|addtolength|linespread|onehalfspacing|doublespacing|singlespacing"
-                      r"|renewcommand[ \t]*\{?[ \t]*\\baselinestretch|newtheorem|theoremstyle|graphicspath"
-                      r"|begin\{document\}|end\{document\}"
-                      r"|maketitle)(?![a-zA-Z]).*$\n?", re.MULTILINE)
+PREAMBLE = re.compile(rf"^[ \t]*\\(?:(?:{SETUP})(?![a-zA-Z])|(?:begin|end)\{{document\}}).*$\n?",
+                      re.MULTILINE)
 COMMENT_LINE = re.compile(r"^[ \t]*%.*$\n?", re.MULTILINE)
+NEW_PAGE = re.compile(r"^[ \t]*\\clear(?:double)?page[ \t]*$", re.MULTILINE)      # alone: a new page
+PARAGRAPH_END = re.compile(r"[ \t]*\\par(?![a-zA-Z])[ \t]*(\})?")
 # Commands for the look of all that follows them: left out.
-DROPPED = re.compile(r"\\(?:centering|raggedright|raggedleft|par|vfill|clearpage|cleardoublepage"
-                     r"|small|large|Large|LARGE"
-                     r"|normalsize|footnotesize|scriptsize|tiny|huge|Huge|bfseries|itshape|normalfont"
-                     r"|selectfont)(?![a-zA-Z])[ \t]*")
+DROPPED = re.compile(rf"\\(?:{DECLARATIONS}|vfill|clearpage|cleardoublepage|maketitle|appendix|protect)"
+                     r"(?![a-zA-Z])[ \t]*")
+GROUP = re.compile(rf"(?<![\\\w}}\]])\{{\s*(?=\\(?:(?:{DECLARATIONS})(?![a-zA-Z])|color\s*[\[{{]))")
+DECLARATION = re.compile(rf"\s*\\(?:({DECLARATIONS})(?![a-zA-Z])\s*"
+                         r"|color\s*(?:\[(\w*)\])?\s*\{([^{}]*)\}\s*)")
+LEFT_LABEL = re.compile(r"[ \t]*\\label\{[^{}]*\}")
+TAKES_LABEL = re.compile(r"[ \t]*(?:#|(?:Figure|Fig\.|Table|រូប|រូបភាព|តារាង)\s*:)")
 SPACING = re.compile(r"\\(vspace|hspace|addvspace)\*?\s*\{([^{}]*)\}[ \t]*"
                      r"|\\([vh])skip\s*(-?[\d.]+\s*[a-z]{2})[ \t]*")
 SPACES = {"smallskip": "{vspace 3pt}", "medskip": "{vspace 6pt}", "bigskip": "{vspace 12pt}",
@@ -81,15 +129,23 @@ STYLES = {
     "textrm": "{}", "textsf": "{}", "textup": "{}", "textmd": "{}", "textnormal": "{}", "textsc": "{}",
     "mbox": "{}", "text": "{}", "textsuperscript": "^{}^", "textsubscript": "~{}~",
     "fbox": "${{\\fbox{{{}}}}}$",
-    "url": "[{}]({})", "colorbox": "=={}==",
+    "url": "[{}]({})", "colorbox": "=={}==", "hl": "=={}==", "ul": "[{}]{{.underline}}", "st": "~~{}~~",
 }
 STYLE = re.compile(r"\\(" + "|".join(sorted(STYLES, key=len, reverse=True)) + r")(?![a-zA-Z])\s*")
-SYMBOLS = {r"\LaTeX": "LaTeX", r"\TeX": "TeX", r"\ldots": "…", r"\dots": "…", r"\textbackslash": "\\",
+SYMBOLS = {r"\LaTeX": "LaTeX", r"\TeX": "TeX", r"\ldots": "…", r"\dots": "…", r"\textbackslash": "&#92;",
            r"\%": "%", r"\&": "&", r"\_": "_", r"\{": "{", r"\}": "}", r"\textdegree": "°",
-           r"\copyright": "©", r"\S": "§", r"\textendash": "–", r"\textemdash": "—", r"\slash": "/"}
+           r"\copyright": "©", r"\S": "§", r"\textendash": "–", r"\textemdash": "—", r"\slash": "/",
+           r"\textasciitilde": r"\~", r"\textasciicircum": r"\^", r"\textbar": r"\|", r"\textless": r"\<",
+           r"\textgreater": r"\>", r"\textunderscore": r"\_", r"\textbullet": "•", r"\textregistered": "®",
+           r"\texttrademark": "™", r"\textquotedblleft": "“", r"\textquotedblright": "”",
+           r"\textsterling": "£", r"\texteuro": "€", r"\dag": "†", r"\ddag": "‡"}
+IN_CODE = (("&#92;", "\\"), (r"\~", "~"), (r"\^", "^"), (r"\<", "<"), (r"\>", ">"), (r"\_", "_"),
+           (r"\|", "|"))
 SYMBOL = re.compile("(" + "|".join(re.escape(name) + (r"(?![a-zA-Z])" if name[-1].isalpha() else "")
                                    for name in sorted(SYMBOLS, key=len, reverse=True))
                     + r"|\\today(?![a-zA-Z]))(?:\{\})?")                # \ldots{}: the {} too
+PICTURE = re.compile(r"\\includegraphics\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
+PART = re.compile(r"\([a-z]\) ")                # what is under a subfigure, before the next one
 HEADINGS = {"part": "#", "chapter": "#", "section": "##", "subsection": "###", "subsubsection": "####",
             "paragraph": "", "subparagraph": ""}
 HEADING = re.compile(r"\\(" + "|".join(HEADINGS) + r")(\*?)\s*(?:\[[^\]]*\])?\s*\{")
@@ -102,17 +158,31 @@ THEOREMS = {"theorem": "IMPORTANT", "lemma": "IMPORTANT", "proposition": "IMPORT
             "answer": "TIP", "proof": "QUOTE", "abstract": "QUOTE"}
 PLACED = {"center": "center", "flushright": "right"}
 UNNUMBERED = ("proof", "abstract", "solution", "answer", "hint", "note")
-ENVIRONMENT = re.compile(r"\\begin\{(" + "|".join([*THEOREMS, "itemize", "enumerate", "description", "quote",
-                                                    "quotation", "center", "flushleft", "flushright",
-                                                    "multicols", "figure", "table", "tabular"])
-                         + r")(\*?)\}")
+OWN_THEOREM = re.compile(r"\\newtheorem(\*?)\s*\{([a-zA-Z]+)\*?\}\s*(?:\[([a-zA-Z]+)\])?\s*\{([^{}]*)\}")
+ENVIRONMENT = re.compile(r"\\" + BEGIN)
+# Environments with {arguments} before what is in them, which are left out: how many.
+SKIPPED = {"minipage": 1, "tabularx": 1, "tabulary": 1, "tabular*": 1, "wrapfigure": 2, "wraptable": 2,
+           "subfigure": 1, "subtable": 1, "multicols": 1, "adjustwidth": 2, "spacing": 1}
+TABLES = ("tabular", "tabularx", "tabulary", "longtable", "supertabular")
+FLOATS = {"figure": "figure", "wrapfigure": "figure", "SCfigure": "figure",
+          "table": "table", "wraptable": "table", "sidewaystable": "table", "sidewaysfigure": "figure"}
+# Lists: the command that starts each item, and the kind of its numbers ("" for bullets).
+LISTS = {"itemize": ("item", ""), "enumerate": ("item", "1"), "description": ("item", ""),
+         "questions": ("question", "1"), "parts": ("part", "a"), "subparts": ("subpart", "i"),
+         "choices": ("(?:choice|CorrectChoice)", "A"), "oneparchoices": ("(?:choice|CorrectChoice)", "A"),
+         "checkboxes": ("(?:choice|CorrectChoice)", "")}
 
 
 def with_latex_text(body: str) -> str:
     """The note with the LaTeX in its words written as Markdown (see above)."""
-    if LATEX_WORDS.search(body) is None:
+    own_commands = defines(body)
+    if LATEX_WORDS.search(body) is None and not own_commands:
         return body
-    body = quotes(CODE_ENV.sub(code_block, body))
+    body = CODE_ENV.sub(code_block, body)
+    if own_commands:
+        body = with_macros(body)
+    body = DISPLAY_ENV.sub(lambda found: r"\[" if found[1] == "begin" else r"\]", body)
+    body = quotes(DRAWING_ENV.sub(lambda found: f"\n```tikz\n{found[1]}\n```\n", body))
     pieces = formula_pieces(body)
     kept: list[str] = []
     words = []
@@ -165,16 +235,24 @@ class Reader:
     def __init__(self) -> None:
         self.footnotes: list[str] = []
         self.counts: dict[str, int] = {}
+        self.theorems: dict[str, tuple[str, str]] = {}    # \\newtheorem: its title, and what counts it
+        self.pictures = 0                                  # the subfigures in this figure so far
 
     def read(self, text: str) -> str:
-        text = COMMENT_LINE.sub("", PREAMBLE.sub("", text))
+        for star, name, counter, title in OWN_THEOREM.findall(text):
+            self.theorems[name] = (title.strip(), "" if star else counter or name)
+        text = NEW_PAGE.sub(r"\\newpage", COMMENT_LINE.sub("", without_preamble(text)))
+        text = PARAGRAPH_END.sub(lambda found: found[1] or "\n\n", text)
         text = text.replace(r"\tableofcontents", "[TOC]")
-        text = re.sub(r"~(?=\\(?:ref|eqref|cite|pageref)\b)", "\u00a0", text)
+        text = re.sub(r"~(?=\\(?:ref|eqref|cite\w*|pageref|autoref|[cC]ref)\b)", "\u00a0", text)
         text = self.environments(text)
         text = self.headings(text)
         text = self.titles(text)
         text = self.inline(text)
         text = re.sub(r"[ \t]*\\\\(?:\[[^\]]*\])?[ \t]*$", "\\\\", text, flags=re.MULTILINE)   # a line break
+        if r"\label" in text:                              # (a heading's and a caption's are read later)
+            text = "\n".join(line if TAKES_LABEL.match(line) else LEFT_LABEL.sub("", line)
+                             for line in text.split("\n"))
         if self.footnotes:
             text = text.rstrip("\n") + "\n\n" + "".join(
                 f"[^latex{number}]: {words}\n" for number, words in enumerate(self.footnotes, start=1))
@@ -182,16 +260,20 @@ class Reader:
 
     # ---------- commands in a sentence
     def inline(self, text: str) -> str:
+        text = self.groups(text)
         text = SPACING.sub(self.space, DROPPED.sub("", text))
         text = SPACE.sub(lambda found: SPACES[found[1] or found[2]], text)
         text = QUAD.sub(lambda found: "&emsp;" * (2 if found[1] else 1), text)
         text = SYMBOL.sub(lambda found: today() if found[1] == r"\today" else SYMBOLS[found[1]], text)
-        text = self.commands(text, re.compile(r"\\footnote\s*\{"), self.footnote)
+        text = self.commands(text, re.compile(r"\\(?:footnote|thanks|marginpar|marginnote|sidenote|todo)"
+                                              r"\s*(?:\[[^\]]*\])?\s*\{"), self.footnote)
         text = self.commands(text, re.compile(r"\\href\s*\{"), self.link)
+        text = re.sub(r"\\(textcolor|colorbox)\s*(?:\[(\w*)\])?\s*\{([^{}]*)\}",
+                      lambda found: f"\\{found[1]}{{{plain_colour(found[3], found[2] or '')}}}", text)
         text = self.commands(text, re.compile(r"\\textcolor\s*\{"), self.coloured)
         text = self.commands(text, re.compile(r"\\includegraphics\s*(?:\[[^\]]*\])?\s*\{"),
                              lambda inside, rest: (f"![]({inside.strip()})", rest))
-        text = re.sub(r"\\color\s*\{[^{}]*\}", "", text)
+        text = re.sub(r"\\color\s*(?:\[\w*\])?\s*\{[^{}]*\}", "", text)
         at = 0
         while (found := STYLE.search(text, at)) is not None:
             start = found.end()
@@ -205,12 +287,54 @@ class Reader:
             end = group_end(text, start)
             inside = self.inline(text[start + 1:end - 1])
             form = STYLES[found[1]]
+            if found[1] == "texttt":
+                for written, letter in IN_CODE:
+                    inside = inside.replace(written, letter)
             written = form.format(inside, inside.strip()) if found[1] == "url" else form.format(inside)
             if found[1] in ("textsuperscript", "textsubscript") and " " in inside.strip():
                 written = inside                                     # (the marks hold no spaces)
             text = text[:found.start()] + written + text[end:]
             at = found.start() + len(written)
         return text
+
+    def groups(self, text: str) -> str:
+        """{\\bf words}, {\\Large\\it words}, {\\color{red} words}: words with that look, a line at
+        a time. A group with paragraphs, lists ... in it only loses its braces."""
+        at = 0
+        while (found := GROUP.search(text, at)) is not None:
+            end = group_end(text, found.start())
+            inside = text[found.end():end - 1]
+            forms, look = [], {}
+            while (said := DECLARATION.match(inside)) is not None:
+                if said[1] in DECLARED_SIZES:
+                    look["size"] = f"{DECLARED_SIZES[said[1]]}em"
+                elif said[1]:
+                    forms.append(DECLARED[said[1]])
+                else:
+                    look["color"] = plain_colour(said[3], said[2] or "")
+                inside = inside[said.end():]
+            inside = self.groups(inside)
+            if re.search(r"\n[ \t]*\n|\n[ \t]*(?:[-*+>|#]|:::|\d+[.)])|\\item(?![a-zA-Z])", inside.strip()):
+                written = inside.strip()
+            else:
+                lines = [" ".join(self.inline(line).split()) for line in
+                         re.split(r"\\\\(?:\[[^\]]*\])?", inside)]
+                written = "\\\\\n".join(self.dressed(line, forms, look) if line else "" for line in lines)
+                written += " " * inside.endswith(" ")
+            text = text[:found.start()] + written + text[end:]
+            at = found.start() + len(written)
+        return text
+
+    @staticmethod
+    def dressed(words: str, forms: list[str], look: dict[str, str]) -> str:
+        for form in sorted(set(forms), key=len):            # code inside, then italic, then bold
+            words = form.format(words)
+        look = {name: value for name, value in look.items() if value != "1.0em"}
+        if not look or "]" in words:                       # ([ ] can't hold another [ ])
+            return words
+        if list(look) == ["color"]:
+            return f"[{words}]{{color={look['color']}}}"
+        return f"[{words}]{{style=\"{'; '.join(f'{name}: {value}' for name, value in look.items())}\"}}"
 
     @staticmethod
     def commands(text: str, command: re.Pattern[str], write) -> str:  # type: ignore[no-untyped-def]
@@ -271,7 +395,7 @@ class Reader:
         """\\title{..}, \\author{..} and \\date{..}: the title as a heading, the others under it."""
         for command, form in (("title", "# {}\n\n"), ("author", "*{}*\n\n"), ("date", "{}\n\n")):
             text = self.commands(text, re.compile(r"\\" + command + r"\s*\{"),
-                                 lambda inside, rest, form=form: (form.format(" ".join(inside.split()))
+                                 lambda inside, rest, form=form: (form.format(names(inside))
                                                                   if inside.strip() else "", rest.lstrip()))
         return text
 
@@ -280,10 +404,13 @@ class Reader:
         """Each environment, the innermost first, written as Markdown."""
         while True:
             found = innermost(text)
-            if found is None:
-                return text
+            if found is None:                    # a titlepage: on a new page, if anything is above it
+                above, mark, below = text.partition(PAGE_OF_ITS_OWN)
+                return above + (r"\newpage" * bool(above.strip()) + below if mark else "")
             start, inside_start, inside_end, end, name, star = found
             option, inside = leading_option(text[inside_start:inside_end])
+            for _ in range(SKIPPED.get(name + star, SKIPPED.get(name, 0))):
+                inside = argument(leading_option(inside.lstrip())[1])[1]
             before, after = text[:start], text[end:]
             pad = before[before.rfind("\n") + 1:]                      # (what is before it on its line)
             if name in PLACED and inside.strip() and not pad.strip():  # ::: center, in its list item
@@ -299,98 +426,123 @@ class Reader:
             text = before + written + after
 
     def environment(self, name: str, star: str, option: str, inside: str) -> str:
-        if name in ("itemize", "enumerate", "description"):
+        if name in LISTS:
             return self.list_of(name, option, inside)
-        if name in THEOREMS:
+        if name in THEOREMS or name in self.theorems:
             return self.theorem(name, star, option, inside)
-        if name in ("quote", "quotation"):
+        if name in ("quote", "quotation", "verse"):
             return quoted(inside.strip())
-        if name == "tabular":
-            return table(inside)
-        if name in ("figure", "table"):
-            return self.float_with_caption(name, inside)
-        if name == "multicols":
-            return re.sub(r"^\s*\{[^{}]*\}", "", inside)          # \begin{multicols}{2}: its words
-        return inside                                              # flushleft, or center among words
+        if name in TABLES:
+            words, inside = self.caption_of("table", inside)
+            rows = table(long_table(inside) if name == "longtable" else inside)
+            return f"{words}\n{rows}" if words else rows
+        if name in FLOATS:
+            inside = r"\centering" * name.startswith("wrap") + inside
+            return self.float_with_caption(FLOATS[name], inside)
+        if name in ("subfigure", "subtable"):
+            return self.part_of_figure(inside)
+        if name == "titlepage":                                    # a page of its own
+            return f"{PAGE_OF_ITS_OWN}\n\n::: center\n{inside.strip()}\n:::\n\n\\newpage"
+        return inside                      # flushleft, minipage, an environment of the note's own
 
     def theorem(self, name: str, star: str, option: str, inside: str) -> str:
-        title = name.capitalize()
-        if name not in UNNUMBERED and not star:
-            self.counts[name] = self.counts.get(name, 0) + 1
-            title += f" {self.counts[name]}"
+        title, counter = self.theorems.get(name, (name.capitalize(), "" if name in UNNUMBERED else name))
+        kind = THEOREMS.get(title.lower()) or THEOREMS.get(name, "NOTE")
+        if counter and not star:
+            self.counts[counter] = self.counts.get(counter, 0) + 1
+            title += f" {self.counts[counter]}"
         if option:
             title += f" ({option})"
+        if label := LEFT_LABEL.search(inside):                      # \\label{thm:a}: for \\ref
+            inside = inside[:label.start()] + inside[label.end():]
+            title += " {#" + label[0].strip()[len(r"\label{"):-1].strip() + "}"
         body = inside.strip()
         if name == "proof":
             body += " ∎"
-        return f"> [!{THEOREMS[name]}] {title}\n" + quoted(body)
+        return f"> [!{kind}] {title}\n" + quoted(body)
 
     def list_of(self, name: str, option: str, inside: str) -> str:
         """\\item ... as list items; what is under an item (a list inside it) moved in."""
         lines: list[str] = []
-        kind = list_kind(option)
-        for number, item in enumerate(re.split(r"\\item(?![a-zA-Z])\s*", inside)[1:], start=1):
+        command, kind = LISTS[name]
+        if name == "enumerate":
+            kind = list_kind(option)
+        for number, item in enumerate(re.split(rf"\\{command}(?![a-zA-Z])\s*", inside)[1:], start=1):
             label = ""
             if item.startswith("["):                               # \item[word]
                 end = group_end(item, 0, "[", "]")
                 label, item = item[1:end - 1].strip(), item[end:]
             first, _, more = item.strip().partition("\n")
+            if command != "item" and label:                        # \question[5]: worth 5 points
+                first, label = f"({label} point{'s' * (label != '1')}) {first}", ""
             if name == "description":                              # word, then ": what it means"
                 lines += [label or first.strip(), ": " + (first.strip() if label else "")]
                 mark = "  "
             else:
-                mark = "- " if name == "itemize" else list_mark(kind, number)
-                lines.append(mark + (f"**{label}** " if label else "") + first.strip())
+                mark = "- " if not kind else list_mark(kind, number)
+                box = "[ ] " if name == "checkboxes" else ""
+                lines.append(mark + box + (f"**{label}** " if label else "") + first.strip())
             lines += [" " * len(mark) + line for line in more.split("\n") if more and line.strip()]
             if name == "description":
                 lines.append("")
         return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
 
+    def part_of_figure(self, inside: str) -> str:
+        """A subfigure: its picture, and "(a) its caption" under it."""
+        self.pictures += 1
+        words, inside = self.caption_of("figure", inside)
+        inside = re.sub(r"\\centering(?![a-zA-Z])", "", LEFT_LABEL.sub("", inside))
+        said = words_of(words)
+        picture = PICTURE.sub(lambda image: f"![{said}]({image[1].strip()})", inside).strip()
+        return f"{picture}\n({chr(96 + min(self.pictures, 26))}) {said}".strip()
+
+    def caption_of(self, name: str, inside: str) -> tuple[str, str]:
+        """The \\caption in a figure or table as "Figure: words {#name}" ("" if there is none), and
+        what else is in it."""
+        found = re.search(r"\\caption\*?\s*(?:\[[^\]]*\])?\s*\{", inside)
+        if found is None:
+            return "", inside
+        end = group_end(inside, found.end() - 1)
+        words = " ".join(self.inline(inside[found.end():end - 1]).split())
+        label = LABEL.match(inside, end) or re.search(r"\\label\{([^{}]*)\}", inside)
+        words = f"{name.capitalize()}: {words}" + (f" {{#{label[1]}}}" if label else "")
+        inside = inside[:found.start()] + re.sub(r"^\s*\\\\", "", LEFT_LABEL.sub("", inside[end:], count=1))
+        return words, re.sub(r"\\label\{[^{}]*\}", "", inside)
+
     def float_with_caption(self, name: str, inside: str) -> str:
         """A figure or table: what it holds, and its caption as "Figure: words {#name}"."""
-        caption = ""
-        found = re.search(r"\\caption\s*(?:\[[^\]]*\])?\s*\{", inside)
-        if found:
-            end = group_end(inside, found.end() - 1)
-            words = " ".join(self.inline(inside[found.end():end - 1]).split())
-            label = LABEL.match(inside, end) or re.search(r"\\label\{([^{}]*)\}", inside)
-            caption = ("Figure" if name == "figure" else "Table") + ": " + words
-            if label:
-                caption += " {#" + label[1] + "}"
-            inside = inside[:found.start()] + inside[end:]
-            inside = re.sub(r"\\label\{[^{}]*\}", "", inside)
+        caption, inside = self.caption_of(name, inside)
         inside = re.sub(r"^\s*\[[^\]\n]*\]", "", inside)         # \begin{figure}[h]
         inside, placed = re.subn(r"^[ \t]*:::.*$|\\centering(?![a-zA-Z])", "", inside, flags=re.MULTILINE)
-        body = "\n".join(line for line in inside.strip().split("\n") if line.strip())
+        lines = [line for line in inside.strip().split("\n") if line.strip()]
+        body = "\n".join(line + "\n" * (PART.match(line) is not None) for line in lines).rstrip()
         if name == "figure":
-            body = re.sub(r"\\includegraphics\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}",
-                          lambda image: f"![{words_of(caption)}]({image[1].strip()})",
-                          body)
+            body = PICTURE.sub(lambda image: f"![{words_of(caption)}]({image[1].strip()})", body)
         if caption:
-            body = f"{body}\n{caption}" if name == "figure" else f"{caption}\n{body}"
+            gap = "\n" * (1 + (self.pictures > 0))
+            body = f"{body}{gap}{caption}" if name == "figure" else f"{caption}\n{body}"
+        self.pictures = 0
         return f"::: center\n{body}\n:::" if placed else body       # \centering, or a center in it
 
 
-def words_of(caption: str) -> str:
-    """ "Figure: A cart {#fig:c}" -> "A cart": a picture's words, for those who can't see it."""
-    return caption.partition(": ")[2].split(" {#")[0]
+def without_preamble(text: str) -> str:
+    """The text without the lines of PREAMBLE, each to where its { } close."""
+    out, at = [], 0
+    for found in PREAMBLE.finditer(text):
+        if found.start() < at:
+            continue
+        end = found.end()
+        while text.count("{", found.start(), end) > text.count("}", found.start(), end) and end < len(text):
+            following = text.find("\n", end)
+            end = len(text) if following < 0 else following + 1
+        out.append(text[at:found.start()])
+        at = end
+    return "".join(out) + text[at:]
 
 
-def argument(text: str) -> tuple[str, str]:
-    """The {argument} at the start of text (after spaces), and the text after it."""
-    stripped = text.lstrip()
-    if not stripped.startswith("{"):
-        return "", text
-    end = group_end(stripped, 0)
-    return stripped[1:end - 1], stripped[end:]
-
-
-def leading_option(inside: str) -> tuple[str, str]:
-    """\\begin{theorem}[Pythagoras]: the option, and what is inside without it."""
-    if inside.startswith("["):
-        end = group_end(inside, 0, "[", "]")
-        return inside[1:end - 1].strip(), inside[end:]
-    return "", inside
+def names(people: str) -> str:
+    """\\author{A \\and B}: A, B."""
+    return " ".join(re.sub(r"\s*\\and(?![a-zA-Z])\s*", ", ", people).split())
 
 
 def innermost(text: str) -> tuple[int, int, int, int, str, str] | None:
@@ -407,82 +559,3 @@ def innermost(text: str) -> tuple[int, int, int, int, str, str] | None:
             continue                                       # an environment inside: that one first
         return found.start(), found.end(), end.start(), end.end(), name, star
     return None
-
-
-def quoted(text: str) -> str:
-    return "\n".join("> " + line if line.strip() else ">" for line in text.split("\n"))
-
-
-def list_kind(option: str) -> str:
-    """enumerate's [label=(\\alph*)], [a)], [(i)] ...: which kind of number: 1, a, A, i or I."""
-    for kind, pattern in (("a", r"\\alph|^\(?a[.)]?$"), ("A", r"\\Alph|^\(?A[.)]?$"),
-                          ("i", r"\\roman|^\(?i[.)]?$"), ("I", r"\\Roman|^\(?I[.)]?$")):
-        if re.search(pattern, option.strip()):
-            return kind
-    return "1"
-
-
-def list_mark(kind: str, number: int) -> str:
-    """The item's number, as the app writes it: 3. c) C. iii. III."""
-    if kind == "a":
-        return chr(96 + number) + ") " if number <= 26 else f"{number}. "
-    if kind == "A":
-        return chr(64 + number) + ". " if number <= 26 else f"{number}. "
-    if kind in "iI":
-        numeral = roman(number)
-        return (numeral if kind == "I" else numeral.lower()) + ". "
-    return f"{number}. "
-
-
-def roman(number: int) -> str:
-    out = ""
-    for value, letters in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
-                           (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
-        while number >= value:
-            out, number = out + letters, number - value
-    return out
-
-
-def table(inside: str) -> str:
-    """tabular: rows cut at \\\\, cells at &; its columns' letters say how they line up.
-    \\hline and the like are left out; the first row is the header."""
-    found = re.match(r"\s*(?:\[[^\]]*\])?\s*\{", inside)
-    columns = ""
-    if found:
-        end = group_end(inside, found.end() - 1)
-        columns, inside = inside[found.end():end - 1], inside[end:]
-    letters = [letter for letter in re.sub(r"\{[^{}]*\}|@|!|>|<|\|", "", columns) if letter in "lcrpmbX"]
-    align = [{"l": ":--", "c": ":-:", "r": "--:"}.get(letter, ":--") for letter in letters]
-    inside = re.sub(r"\\(?:hline|toprule|midrule|bottomrule|cline\{[^{}]*\}"
-                    r"|cmidrule(?:\([^)]*\))?\{[^{}]*\})",
-                    "", inside)
-    rows = []
-    for row in re.split(r"\\\\(?:\[[^\]]*\])?", inside):
-        if not row.strip():
-            continue
-        cells = [" ".join(cell.split()).replace("|", r"\|") for cell in split_cells(row)]
-        rows.append(cells)
-    if not rows:
-        return ""
-    count = max(len(align), *(len(row) for row in rows))
-    align += [":--"] * (count - len(align))
-    lines = ["| " + " | ".join(row + [""] * (count - len(row))) + " |" for row in rows]
-    lines.insert(1, "|" + "|".join(align[:count]) + "|")
-    return "\n".join(lines)
-
-
-def split_cells(row: str) -> list[str]:
-    """A row's cells, cut at & (not \\& nor one inside { })."""
-    cells, depth, start, at = [], 0, 0, 0
-    while at < len(row):
-        letter = row[at]
-        if letter == "\\":
-            at += 2
-            continue
-        depth += {"{": 1, "}": -1}.get(letter, 0)
-        if letter == "&" and depth == 0:
-            cells.append(row[start:at])
-            start = at + 1
-        at += 1
-    cells.append(row[start:])
-    return cells

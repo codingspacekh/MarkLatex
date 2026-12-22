@@ -21,6 +21,7 @@ figures 3.1, 3.2 too. A heading with no number gives \\ref its words instead. Th
 are written into the words, so every output shows the same ones; the LaTeX file too.
 """
 import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -31,6 +32,15 @@ TABLE_WORDS = ("Table", "តារាង")
 NAME = re.compile(r"\s*(?:\{#([^\s{}]+)\}|\\label\{([^{}]*)\})")    # {#laws} or \label{laws}
 SECTION_LEVELS = 3                       # numbered: sections, subsections, subsubsections
 SETTING = "section-numbers"
+THEOREM = re.compile(r"(\S+)\s+(\d[\d.]*)")               # an alert's title: Theorem 1 (Pythagoras)
+
+
+@dataclass(frozen=True)
+class Target:
+    """What a name points at, for \\ref and the commands like it."""
+    number: str                          # "3.1"; a heading's words, if it has no number
+    word: str = ""                       # what it is: Figure, Table, Section, Equation, Theorem ...
+    title: str = ""                      # its own words, for \\nameref
 
 
 def named(text: str) -> tuple[str, str]:
@@ -58,18 +68,23 @@ def chapter(settings: dict[str, str]) -> str | None:
     return "" if value in ("yes", "true", "on") else None
 
 
-def numbered(every: list["Block"], settings: dict[str, str]) -> dict[str, str]:
+def numbered(every: list["Block"], settings: dict[str, str]) -> dict[str, Target]:
     """Number the note's sections (with section-numbers: in its settings) and its figure
     and table captions, in the words of its blocks (every one, the ones inside quotes
-    and lists too, in order); and each name's number, for \\ref."""
-    names: dict[str, str] = {}
+    and lists too, in order); and what each name points at, for \\ref."""
+    names: dict[str, Target] = {}
     prefix = chapter(settings)
     headings = [block for block in every if block.kind == "heading"]
     if prefix is not None and headings:
         number_sections(headings, prefix, names)
     for block in headings:                         # not numbered: \ref gives its words
         if block.label and block.label not in names:
-            names[block.label] = block.text
+            names[block.label] = Target(block.text, "", block.text)
+    for block in every:                            # > [!NOTE] Theorem 1 (Name) {#thm:name}
+        if block.kind == "quote" and block.label:
+            said = THEOREM.match(block.title)
+            names[block.label] = Target(said[2], said[1], block.title) if said else \
+                Target(block.title, "", block.title)
     counts = {"figure": 0, "table": 0}
     for block in every:
         if block.kind != "caption":
@@ -77,13 +92,13 @@ def numbered(every: list["Block"], settings: dict[str, str]) -> dict[str, str]:
         kind = "table" if block.title in TABLE_WORDS else "figure"
         counts[kind] += 1
         number = f"{prefix or ''}{counts[kind]}"
-        block.text = f"{block.title} {number}: {block.text}"
         if block.label:
-            names[block.label] = number
+            names[block.label] = Target(number, block.title, block.text)
+        block.text = f"{block.title} {number}: {block.text}"
     return names
 
 
-def number_sections(headings: list["Block"], prefix: str, names: dict[str, str]) -> None:
+def number_sections(headings: list["Block"], prefix: str, names: dict[str, Target]) -> None:
     levels = [block.level for block in headings]
     top = min(levels)
     if levels.count(top) == 1 and levels[0] == top and len(levels) > 1:
@@ -96,6 +111,6 @@ def number_sections(headings: list["Block"], prefix: str, names: dict[str, str])
         counters[depth] += 1
         counters[depth + 1:] = [0] * (SECTION_LEVELS - depth - 1)
         number = prefix + ".".join(str(count) for count in counters[:depth + 1])
-        block.text = f"{number} {block.text}"
         if block.label:
-            names[block.label] = number
+            names[block.label] = Target(number, "Section", block.text)
+        block.text = f"{number} {block.text}"

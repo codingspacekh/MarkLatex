@@ -27,9 +27,10 @@ from marklatex.markup.front_matter import (
     page_start,
     paper,
 )
+from marklatex.markup.latex.references import PAGE
 from marklatex.markup.note import Note
 from marklatex.markup.page_border import page_border
-from marklatex.markup.parser import Block, every_block, parse_inline
+from marklatex.markup.parser import Block, block_words, every_block, parse_inline
 from marklatex.markup.spacing import spacing
 from marklatex.markup.watermark import watermark
 
@@ -58,6 +59,7 @@ def formula_requests(blocks: list[Block], math_scale: float) -> list[Request]:
     return found
 
 
+MOST_TIMES = 4          # a note with page numbers in its words is written at most so many times
 FOOTER_ROOM = 20.0      # mm under the text, at least, when there is a footer (fpdf2's own: 20)
 
 
@@ -66,10 +68,22 @@ class PdfExporter(Exporter):
     extension = ".pdf"
 
     def write(self, note: Note, notes_folder: Path, path: Path) -> None:
+        """A note with a \\pageref in it is written again, like LaTeX's, till the page numbers it
+        shows are the pages things are on."""
+        pages: dict[str, int] = {}
+        for _ in range(MOST_TIMES if any(PAGE in words for block in every_block(note.blocks)
+                                         for words in block_words(block)) else 1):
+            pdf = self.compose(note, notes_folder, pages)
+            if pdf.label_pages == pages:
+                break
+            pages = pdf.label_pages
+        pdf.output(str(path))
+
+    def compose(self, note: Note, notes_folder: Path, pages: dict[str, int]) -> NotesPDF:
         """fpdf2 can draw simple HTML, so most of the note goes in as HTML. But it can't
         put a picture inside a line of text, or a box behind words, so some blocks are
         written here instead (drawn_here): word by word (BlockWriter), or cell by cell
-        (TableWriter)."""
+        (TableWriter). pages: the page of each \\label, if it is known."""
         settings, title = note.settings, note.title
         sheet = paper(settings)                            # paper: a5 landscape, margin: 2cm
         pdf = NotesPDF(*layout(settings), size=(sheet.width, sheet.height))
@@ -80,6 +94,7 @@ class PdfExporter(Exporter):
         pdf.spacing = spacing(settings)                    # indent:, paragraph-gap:, line-spacing: ...
         pdf.facing, pdf.first_number = sheet.facing, page_start(settings) or 1   # margin-inside:
         pdf.numbering = lambda page: page_number(settings, page)   # (the contents' page numbers)
+        pdf.known_pages = pages
         pdf.notes_folder = notes_folder                    # (its fonts folder: note_font)
         pdf.typefaces = load_fonts(pdf, note.khmer, settings)   # (a Khmer header or page numbers too)
         draw_ahead(formula_requests(note.blocks, fonts(pdf).math_scale))   # many formulas: helpers
@@ -119,4 +134,4 @@ class PdfExporter(Exporter):
         draw_watermark(pdf, watermark(settings, values), notes_folder)
         draw_page_border(pdf, border)
         pdf.shrink()
-        pdf.output(str(path))
+        return pdf

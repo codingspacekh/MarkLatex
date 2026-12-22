@@ -161,5 +161,26 @@ class PackagesTest(unittest.TestCase):
         self.assertLess(latex.index("{mathtools}"), latex.index("{unicode-math}"))
 
 
+class LatexLookTest(unittest.TestCase):
+    """Commands that must not look like others (or must look the same)."""
+
+    @staticmethod
+    def ink(latex: str) -> bytes:
+        drawn = draw(with_packages(f"${latex}$").strip("$"), 20, "#000000", display=True)
+        assert drawn is not None
+        return drawn.png
+
+    def test_same_and_different(self):
+        for one, other, same in ((r"\iff", r"\Longleftrightarrow", True),
+                                 (r"\implies", r"\Longrightarrow", True),
+                                 (r"\bra{a}\ket{b}", r"\braket{a|b}", True),
+                                 (r"\xcancel{x}", r"\cancel{x}", False),
+                                 (r"\bcancel{x}", r"\cancel{x}", False), (r"{\Large x}", "x", False),
+                                 (r"{\scriptstyle x}", "x", False), (r"\textcolor{red}{x}", "x", False),
+                                 (r"\widecheck{abc}", r"\check{abc}", False)):
+            with self.subTest(one):
+                (self.assertEqual if same else self.assertNotEqual)(self.ink(one), self.ink(other))
+
+
 if __name__ == "__main__":
     unittest.main()

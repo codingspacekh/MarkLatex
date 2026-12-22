@@ -128,5 +128,28 @@ class OutputsTest(unittest.TestCase):
         self.assertNotIn("@book", words)
 
 
+class AuthorYearTest(unittest.TestCase):
+    def note(self, words: str) -> list[str]:
+        same = "@book{y2, author = {Young, Thomas}, title = {Another}, year = 1807}\n"
+        note = f"---\ncitation-style: author-year\n---\n{words}\n\n```bibtex\n{BIBTEX}{same}```\n"
+        blocks = read_note(note, "n").blocks
+        return [blocks[0].text, *blocks[-1].items]
+
+    def test_names_and_years(self):
+        said, *listed = self.note(r"\citep[see][p.~5]{young}; \citet{epr}; [@curie; @epr, ch. 2]; @young; "
+                                  r"\citeyear{curie}; \citep{web}; \citep{nobody}")
+        self.assertEqual(said.replace("\u00a0", " "),
+                         "(see Young, 1807, p. 5); Einstein et al. (1935); (Skłodowska-Curie, 1903; "
+                         "Einstein et al., 1935, ch. 2); Young (1807); 1903; (web, n.d.); (nobody, ?)")
+        self.assertEqual([words.split(".")[0][0] for words in listed][-1:], ["T"])       # by the names
+        self.assertEqual(len(listed), 4)
+
+    def test_two_in_one_year(self):
+        said, *listed = self.note(r"\citet{y2} and \citet{young}")
+        self.assertEqual(sorted(said.split(" and ")), ["Young (1807a)", "Young (1807b)"])
+        for year in ("1807a", "1807b"):
+            self.assertIn(year, " ".join(listed))
+
+
 if __name__ == "__main__":
     unittest.main()

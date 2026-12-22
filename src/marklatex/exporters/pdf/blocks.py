@@ -210,6 +210,14 @@ class BlockWriter:
         self.justify = getattr(pdf, "justify", False) is True   # align: justify
 
     def write(self, block: Block, following: Block | None = None, then: Block | None = None) -> None:
+        """Write the block (write_itself), and remember the page of what a \\label names."""
+        self.write_itself(block, following, then)
+        if isinstance(self.pdf, NotesPDF):
+            for label in (block.label, *block.row_labels):
+                if label:
+                    self.pdf.label_pages.setdefault(label, self.pdf.page)
+
+    def write_itself(self, block: Block, following: Block | None, then: Block | None) -> None:
         """Write the block. following is the block after it, and then the one after
         that: a heading stays on the same page as the start of what follows, like a
         word processor's "keep with next", and a question stays with its drawing."""
@@ -318,6 +326,9 @@ class BlockWriter:
                 found = sorted({pages[int(mark)] for mark in marks.split() if int(mark) in pages})
                 where = ", ".join([numbering(page) for page in found] + ([f"*{see}*"] if see else []))
                 self.lines([words + (f", {where}" if where else "")], indent=self.indent + 6 * int(level))
+        elif block.kind == "bibliography" and block.style:   # citation-style: author-year
+            self.lines(block.items, indent=self.indent + 6, first=-6)
+            pdf.ln(LINE * 0.3)
         elif block.kind == "bibliography":                 # the references: [1] its words
             self.marked_lines([f"[{n}]" for n in range(1, len(block.items) + 1)], block.items, self.indent)
             pdf.ln(LINE * 0.3)

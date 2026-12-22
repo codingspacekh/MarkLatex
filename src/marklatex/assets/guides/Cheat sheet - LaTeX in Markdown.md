@@ -158,8 +158,12 @@ A note can be written the LaTeX way too: paste the body of a `.tex` file and it 
 | `\textbf{bold}` `\emph{stress}` `\underline{line}` | \textbf{bold} \emph{stress} \underline{line} |
 | `\textcolor{red}{words}` | \textcolor{red}{words} |
 | `\begin{itemize}` `\item` (`enumerate`, `description`) | a list |
+| `{\bf bold}` `{\Large big}` `{\color{red} red}` | {\bf bold} {\Large big} {\color{red} red} |
+| `\hl{marked}` `\marginpar{words}` | \hl{marked}, a footnote |
 | `\begin{theorem}[Name]` (`lemma`, `definition`, `proof` ...) | a box: Theorem 1 (Name) |
-| `\begin{tabular}{lc}` with `&` and `\\` | a table |
+| `\newtheorem{rule}{Rule}` then `\begin{rule}` | a box of your own: Rule 1 |
+| `\begin{questions}` `\question[5]` `\part` `\choice` (exam) | questions 1. a) A. |
+| `\begin{tabular}{lc}` with `&` and `\\` (`tabularx`, `longtable`) | a table |
 | `\begin{figure}` `\includegraphics{a.png}` `\caption{...}` | a picture, and Figure 1: ... |
 | `one\quad two\qquad three` | one\quad two\qquad three |
 | `\hspace{2cm}` `\hfill` `\,` `\enspace` | a space in the line (`{space 2cm}`, `{space}`) |
@@ -168,6 +172,54 @@ A note can be written the LaTeX way too: paste the body of a `.tex` file and it 
 | `\setlength{\parindent}{1cm}` `\parskip` `\linespread{1.5}` | the settings `indent:` `paragraph-gap:` `line-spacing:` |
 | `\begin{center}` `\begin{flushright}` | in the middle, at the right |
 | `\footnote{...}` `\href{url}{words}` `verbatim` | a footnote, a link, code |
+
+`minipage`, `multicols` and environments the app doesn't know show what is in them. A `tikzpicture` shows as its code, and the LaTeX file draws it: for a drawing here, use a plot block.
+
+## Commands of your own
+
+```latex
+\newcommand{\school}{Sisowath High School}
+\newcommand{\key}[1]{\textbf{\textcolor{brand}{#1}}}
+\definecolor{brand}{HTML}{1A7F37}
+
+At \school, learn the \key{key words}.
+```
+
+\newcommand{\school}{Sisowath High School}
+\newcommand{\key}[1]{\textbf{\textcolor{brand}{#1}}}
+\definecolor{brand}{HTML}{1A7F37}
+
+At \school, learn the \key{key words}.
+
+They work in the words and in formulas, anywhere in the note. `\newenvironment{name}{start}{end}` works too. Inside `$ $`, `\newcommand` and `\def` do the same.
+
+## Pointing at things
+
+A name goes on a heading, a caption or a theorem with `\label{name}` or `{#name}`:
+
+| You write | You get |
+|:----------|:--------|
+| `\ref{fig:a}` `\eqref{energy}` | 1, (1) |
+| `\autoref{fig:a}` `\cref{fig:a}` `\Cref{energy}` | Figure 1, fig. 1, Equation (1) |
+| `\cref{fig:a,fig:b}` | figs. 1 and 2 |
+| `\nameref{sec:one}` | the heading's words |
+| `page~\pageref{fig:a}` | page 3, in the PDF and the LaTeX file |
+
+The preview and the web page have no pages, so `\pageref` shows what is there (Figure 1).
+
+## Colours in a table
+
+```latex
+| \rowcolor{gray} Gas | Speed |
+|:--|--:|
+| air | \cellcolor{yellow} 343 m/s |
+| \rowcolor{blue!10} helium | 1007 m/s |
+```
+
+| \rowcolor{gray} Gas | Speed |
+|:--|--:|
+| air | \cellcolor{yellow} 343 m/s |
+| \rowcolor{blue!10} helium | 1007 m/s |
 
 ## Tables with merged cells
 
@@ -203,6 +255,8 @@ The sources are BibTeX entries like the one below. Put them in a code block with
   publisher = {Addison-Wesley}, year = 1984}
 ```
 
+`citation-style: author-year` at the top writes names and years, not numbers: `\citep{knuth}` gives (Knuth, 1984), `\citet{knuth}` gives Knuth (1984).
+
 A line of its own works too: `[@knuth]: D. E. Knuth, The TeXbook, 1984.`
 
 TeX's spacing in formulas follows \cite[ch.~18]{knuth}.
@@ -223,6 +277,9 @@ TeX's spacing in formulas follows \cite[ch.~18]{knuth}.
 | `\nicefrac{1}{2}` `x \coloneqq 2` | $\nicefrac{1}{2}$ $x \coloneqq 2$ |
 | `\cancelto{0}{x}` (cancel) | $\cancelto{0}{x}$ |
 | `\overleftarrow{AB}` `\underrightarrow{v}` | $\overleftarrow{AB}$ $\underrightarrow{v}$ |
+| `\bcancel{x}` `\xcancel{x}` `\widecheck{abc}` | $\bcancel{x}$ $\xcancel{x}$ $\widecheck{abc}$ |
+| `\textcolor{red}{x}` `{\Large x}` `{\scriptstyle x}` | $\textcolor{red}{x}$ ${\Large x}$ ${\scriptstyle x}$ |
+| `\bra{a}\ket{b}` `\limsup_n` `\inf_n` | $\bra{a}\ket{b}$ $\limsup_n$ $\inf_n$ |
 | `\binom{n}{k}` `{n \choose k}` | $\binom{n}{k}$ ${n \choose k}$ |
 
 Also `\begin{CD}` diagrams, `dcases`, `smallmatrix`, `alignedat`, `\genfrac`, `\hspace`, `\rule` and `\operatorname*`. The LaTeX export loads the packages they need.

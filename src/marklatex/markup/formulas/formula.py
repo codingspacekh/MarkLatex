@@ -32,15 +32,24 @@ from PIL import Image, PngImagePlugin
 from marklatex.assets import KHMER as KHMER_FONT
 from marklatex.assets import font_file
 from marklatex.markup.formulas import grid
-from marklatex.markup.formulas.base import FAST, Formula, group_end, sidesets
+from marklatex.markup.formulas.base import (
+    ARGUMENTS,
+    COLOUR,
+    FAST,
+    Formula,
+    group_end,
+    is_light,
+    named_colour,
+    sidesets,
+)
 from marklatex.markup.formulas.chemistry import chemistry_latex
-from marklatex.markup.formulas.forms import plain_forms
+from marklatex.markup.formulas.forms import enclosing_group, plain_forms
 from marklatex.markup.khmer import KHMER, KHMER_PHRASE
 
 # LaTeX that mathtext doesn't know, and what it does know that means the same.
 ALIASES = {
     r"\le": r"\leq", r"\ge": r"\geq", r"\tfrac": r"\frac",
-    r"\implies": r"\Rightarrow", r"\iff": r"\Leftrightarrow",
+    r"\implies": r"\Longrightarrow", r"\iff": r"\Longleftrightarrow",
     r"\land": r"\wedge", r"\lor": r"\vee", r"\quad": r"\ \ \ \ ", r"\qquad": r"\ \ \ \ \ \ \ \ ",
     r"\textstyle": "", r"\dbinom": r"\binom", r"\tbinom": r"\binom",
     r"\bmod": r"\ \mathrm{mod}\ ", r"\mod": r"\quad\mathrm{mod}\ ",
@@ -58,23 +67,11 @@ ALIASES = {
     r"\pounds": r"\mathfrak{£}", r"\textsterling": r"\mathfrak{£}", r"\euro": "€", r"\middle": "",
     r"\dotsc": r"\ldots", r"\dotso": r"\ldots", r"\dotsb": r"\cdots", r"\dotsm": r"\cdots",
     r"\dotsi": r"\cdots", r"\uline": r"\underline",
-    # Sizes: a formula is drawn at one size (\displaystyle: display_fractions).
+    # Sizes: the ones at the top of a formula are drawn in pieces (grid.py), and the ones deep
+    # in it are left out (\displaystyle: display_fractions).
     r"\scriptstyle": "", r"\scriptscriptstyle": "", r"\tiny": "", r"\scriptsize": "",
     r"\footnotesize": "", r"\small": "", r"\normalsize": "", r"\large": "", r"\Large": "",
     r"\LARGE": "", r"\huge": "", r"\Huge": "",
-}
-# How many {arguments} a command takes. LaTeX lets one letter or one command go without
-# braces, \frac12 or \sqrt\pi; mathtext doesn't, so they are put in (with_braces).
-ARGUMENTS = {
-    "frac": 2, "dfrac": 2, "tfrac": 2, "cfrac": 2, "binom": 2, "dbinom": 2, "tbinom": 2,
-    "sqrt": 1, "overline": 1, "underline": 1, "overrightarrow": 1, "overleftarrow": 1,
-    "widehat": 1, "widetilde": 1, "vec": 1, "hat": 1, "bar": 1, "tilde": 1, "dot": 1, "ddot": 1,
-    "mathbf": 1, "mathrm": 1, "mathit": 1, "mathbb": 1, "mathcal": 1, "mathsf": 1, "mathtt": 1,
-    "mathfrak": 1, "boldsymbol": 1, "text": 1, "textbf": 1, "textit": 1, "textrm": 1,
-    "operatorname": 1, "boxed": 1, "fbox": 1,
-    "stackrel": 2, "overset": 2, "underset": 2, "overbrace": 1, "underbrace": 1, "cancel": 1,
-    "bcancel": 1, "xcancel": 1, "smash": 1, "hphantom": 1, "vphantom": 1, "phantom": 1,
-    "check": 1, "bm": 1, "pmb": 1, "uline": 1, "sout": 1,
 }
 # \not before a sign: mathtext strikes the letter before it instead, so the sign that is
 # already struck through is used. (Others keep \not.)
@@ -84,10 +81,6 @@ NOT = {"=": r"\neq", "<": r"\nless", ">": r"\ngtr", r"\in": r"\notin", r"\le": r
        r"\sim": r"\nsim", r"\approx": r"\napprox", r"\equiv": r"\nequiv", r"\cong": r"\ncong",
        r"\parallel": r"\nparallel", r"\mid": r"\nmid", r"\exists": r"\nexists"}
 NOT_SIGN = re.compile(r"\\not\s*(=|<|>|\\[a-zA-Z]+)")
-# \color{red} x and \textcolor{blue}{y}: a picture is drawn in one colour (the PDF's or
-# the preview's), so the colour is left out and the letters kept. (LaTeX and the web page
-# keep the colour.)
-COLOUR = re.compile(r"\\color\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}|\\textcolor\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}")
 CFRAC_SIDE = re.compile(r"\\cfrac\s*\[[lrc]\]")         # \cfrac[l]{1}{x}: where its top sits
 # \left( x \right): mathtext makes the brackets as tall as what is inside, and an x is
 # shorter than a bracket, so they come out small. An invisible ( inside keeps them at
@@ -197,6 +190,8 @@ SHAPE = re.compile(r"\\(overbrace|underbrace|cancel|bcancel|xcancel|sout|smash|v
 STEP, CANCEL = 0.0211, 0.0252
 ARROW_HEADS = {3: "right", 5: "left", 6: "both"}      # arrows: how many bars, over or under
 STRIKE = 0.0277                         # the same for \sout's line through the letters
+# The other way round, the bar over the letters the wider one: CANCEL em, \bcancel; STRIKE em,
+# \xcancel. And both of them over the letters, CANCEL em apart: \widecheck.
 
 
 def stack_mark(kind: str, bars: int) -> tuple[str, str]:
@@ -240,8 +235,11 @@ def with_shapes(latex: str, wide: bool) -> str:
             mark = opening + inside + closing
             drawn = "\\" + kind + "set{" + script + "}{" + mark + "}" if script else "{" + mark + "}"
         elif name.endswith("cancel") or name == "sout":
-            wider = CANCEL if name != "sout" else STRIKE
-            drawn = ("{" + r"\underline{\overline{" + inside + r"}\hspace{" + f"{wider}" + "}}}"
+            wider = CANCEL if name in ("cancel", "bcancel") else STRIKE
+            inner, outer = (r"\overline{", r"\underline{")
+            if name in ("bcancel", "xcancel"):
+                inner, outer = outer, inner
+            drawn = ("{" + outer + inner + inside + r"}\hspace{" + f"{wider}" + "}}}"
                      if wide else "{" + inside + "}")
         elif name == "smash":
             drawn = "{" + inside + "}"
@@ -252,6 +250,7 @@ def with_shapes(latex: str, wide: bool) -> str:
     return latex
 
 
+WIDE_CHECK = re.compile(r"\\widecheck\s*\{")
 NARROW = re.compile(r"\s*(?:[a-zA-Z]|\\[ij]math)\s*")
 NARROW_ROOM = r"\hspace{0.14}"
 
@@ -279,6 +278,18 @@ def with_arcs(latex: str, wide: bool) -> str:
     return latex
 
 
+
+
+def wide_checks(latex: str) -> str:
+    """\\widecheck{abc} as two bars over the letters, the top one CANCEL em wider, which draw_arcs
+    draws as one wide ∨."""
+    at = 0
+    while (found := WIDE_CHECK.search(latex, at)) is not None:
+        end = group_end(latex, found.end() - 1)
+        drawn = (r"\overline{\overline{" + latex[found.end():end - 1] + r"}\hspace{" + f"{CANCEL}" + "}}")
+        latex = latex[:found.start()] + drawn + latex[end:]
+        at = found.start() + 1
+    return latex
 
 
 def with_braces(latex: str) -> str:
@@ -477,7 +488,7 @@ def big_brackets(latex: str) -> str:
     return "".join(out)
 
 
-def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
+def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True, measure_khmer: bool = True) -> str:
     """Our LaTeX in words mathtext knows. A formula on its own line (display) gets
     full-size fractions, like LaTeX's \\displaystyle, which mathtext doesn't have."""
     latex = plain_forms(sidesets(chemistry_latex(latex)), display)   # \ce{2H2 + O2 -> ..}: plain LaTeX
@@ -485,9 +496,11 @@ def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     latex = CFRAC_SIDE.sub(r"\\cfrac", COLOUR.sub("", latex))
     latex = NOT_SIGN.sub(lambda found: NOT.get(found[1], found[0]), latex)
     latex = outside_words(latex, lambda part: LONE_SIGN.sub(r"\1{\2}", part))
-    latex = with_arcs(big_brackets(spaced(with_braces(hidden_khmer(latex)), display)), wide=wide_arcs)
+    latex = hidden_khmer(latex) if measure_khmer else latex      # (coloured: khmer_ink keeps its room)
+    latex = with_arcs(big_brackets(spaced(with_braces(latex), display)), wide=wide_arcs)
     latex = LEFT_BRACKET.sub(r"\1\\rlap{\\phantom{(}}", binomials(latex, display))
-    latex = re.sub(r"\\(?:wide)?check(?![a-zA-Z])\s*\{", r"\\overset{\\vee}{", latex)
+    latex = wide_checks(latex) if wide_arcs else latex.replace(r"\widecheck", r"\check")
+    latex = re.sub(r"\\check(?![a-zA-Z])\s*\{", r"\\overset{\\vee}{", latex)
     latex = with_shapes(latex, wide=wide_arcs)
     display = display or r"\displaystyle" in latex
     if display:
@@ -693,17 +706,34 @@ def draw(latex: str, size: float, color: str, dpi: int = 72, display: bool = Fal
     """The formula as a PNG picture. size is in points; at dpi=72 a point is a pixel,
     so size 15 matches a 15 pixel font. None if it can't be drawn."""
     latex = plain_forms(latex, display)
-    if r"\begin{" in latex or r"\boxed" in latex or r"\fbox" in latex:   # a matrix, a system, a box ...
-        return grid.draw(latex, size, color, dpi, display, draw)
+    if in_pieces(latex):                            # a matrix, a system, a box, {\Large words} ...
+        pieces = grid.draw(latex, size, color, dpi, display, draw)
+        if pieces is not None or grid.must_be_laid_out(latex):
+            return pieces                           # (only sizes, too deep in it: without them)
+    if COLOUR.search(latex):
+        return coloured(latex, size, color, dpi, display)
     found = ink(latex, size, dpi, display)
     if found is None:
         return None
+    return pictured(found, Image.new("RGB", found.mask.size, color), dpi)
+
+
+def in_pieces(latex: str) -> bool:
+    """A formula grid.py draws, piece by piece: with a matrix, a box, or letters of another size."""
+    return grid.has_grid(latex) or grid.has_sizes(latex)
+
+
+def pictured(found: "Ink", colours: Image.Image, dpi: int) -> Formula:
+    """The formula's picture: the colours everywhere, seen only where there is ink."""
     mask = found.mask if dpi > 100 else found.mask.point(DARKER)
-    picture = Image.new("RGBA", mask.size, color)   # the colour everywhere ...
-    picture.putalpha(mask)                          # ... seen only where there is ink
+    picture = colours.convert("RGBA")
+    picture.putalpha(mask)
     png = io.BytesIO()
     picture.save(png, format="PNG", compress_level=FAST)
     return Formula(png.getvalue(), picture.width, picture.height, found.depth)
+
+
+Frame = tuple[float, float, int, int]       # a picture's left, top, height and width (see laid_out)
 
 
 @dataclass(frozen=True)
@@ -711,6 +741,86 @@ class Ink:
     """A formula before it has a colour: for each pixel, how much ink (0 to 255)."""
     mask: Image.Image
     depth: int
+    frame: Frame | None = None              # where its corners are in mathtext's sums, if laid out here
+
+
+# ---------- colours
+def coloured(latex: str, size: float, color: str, dpi: int, display: bool) -> Formula | None:
+    """A formula with \\textcolor{red}{x} or \\color{red} in it. It is drawn in one colour, and
+    again without each coloured part (a \\phantom, which keeps its room): the ink that is
+    missing then is that part's, and gets its colour."""
+    import numpy
+    from matplotlib.font_manager import FontProperties
+    whole, parts = colour_parts(latex)
+    prop = FontProperties(size=size, math_fontfamily="cm")
+    full = ink_in(mathtext_latex(whole, display), prop, dpi)
+    if full is None:
+        found = ink(whole, size, dpi, display)
+        return None if found is None else pictured(found, Image.new("RGB", found.mask.size, color), dpi)
+    ink_there = numpy.asarray(full.mask).astype(int)
+    colours = numpy.asarray(Image.new("RGB", full.mask.size, color)).copy()
+    for without, model, name in parts:
+        rgb = named_colour(name, model, is_light(color))
+        rest = (ink_in(mathtext_latex(without, display, measure_khmer=False), prop, dpi, full.frame)
+                if rgb else None)
+        if rgb is None or rest is None:
+            continue
+        kept = numpy.zeros_like(ink_there)
+        down = (full.mask.height - full.depth) - (rest.mask.height - rest.depth)   # (level with it)
+        picture = numpy.asarray(rest.mask)[max(-down, 0):, :kept.shape[1]]
+        picture = picture[:kept.shape[0] - max(down, 0)]
+        kept[max(down, 0):max(down, 0) + picture.shape[0], :picture.shape[1]] = picture
+        if (kept - ink_there).clip(0).sum() > 0.02 * ink_there.sum():
+            continue                                             # not the same letters: never mind
+        colours[ink_there - kept > 0] = rgb
+    return pictured(full, Image.fromarray(colours), dpi)
+
+
+def ink_in(latex: str, prop, dpi: int, frame: Frame | None = None) -> Ink | None:  # type: ignore[no-untyped-def]
+    """The formula's ink, drawn here, in this frame. None if it can't be."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            found = khmer_ink(latex, prop, dpi, frame) if KHMER.search(latex) else None
+            return found or own_ink(latex, prop, dpi, frame)
+    except (ValueError, RuntimeError, ZeroDivisionError):
+        return None
+
+
+def colour_parts(latex: str) -> tuple[str, list[tuple[str, str, str]]]:
+    """The formula with no colours, and for each colour in it: the formula with that part
+    hidden, and the colour (its model, HTML or rgb, and its name)."""
+    parts = []
+    commands = len(COLOUR.findall(latex))
+    for number in range(commands):
+        without, model, name = one_colour(latex, number)
+        parts.append((without, model, name))
+    return one_colour(latex, None)[0], parts
+
+
+def one_colour(latex: str, hidden: int | None) -> tuple[str, str, str]:
+    """The formula with each coloured part in { }, the one of this number hidden."""
+    model = name = ""
+    number = 0
+    while (found := COLOUR.search(latex)) is not None:
+        start = skip_spaces(latex, found.end())
+        if found[1] == "textcolor" and latex[start:start + 1] == "{":
+            end = group_end(latex, start)
+            inside, start = latex[start + 1:end - 1], found.start()
+        elif found[1] == "textcolor":                            # \\textcolor{red} x: one letter
+            letter = re.compile(r"\\[a-zA-Z]+|\\.|.|$").match(latex, start)
+            inside, end, start = letter[0] if letter else "", letter.end() if letter else start, found.start()
+        else:                                                    # \\color{red}: to the group's end
+            begin, end = enclosing_group(latex, found.start())
+            inside, start = latex[found.end():end], found.start()
+            if latex[begin:start].strip():                       # (a + after letters keeps its room)
+                inside = "{}" + inside
+        opening = "{"
+        if number == hidden:
+            opening, model, name = r"\phantom{", found[2] or "", found[3]
+        latex = latex[:start] + opening + inside + "}" + latex[end:]
+        number += 1
+    return latex, model, name
 
 
 CACHE: dict[str, Path | None] = {"folder": None}
@@ -722,7 +832,7 @@ ENDS_IN_SPACE = re.compile(r"(?:\\[ ,;:>]|~|\\hspace\{[^{}]*\}|\\h?phantom\{[^{}
 
 
 CACHE_LIMIT = 5000                          # pictures; a few hundred bytes each
-INK_VERSION = 11                            # one more when formulas are drawn differently
+INK_VERSION = 12                            # one more when formulas are drawn differently
 
 
 def use_cache_folder(folder: Path | None) -> None:
@@ -769,10 +879,7 @@ def ink(latex: str, size: float, dpi: int, display: bool) -> Ink | None:
             warnings.simplefilter("ignore")      # a formula with no height warns while drawing
             arcs = khmer_ink(latex, prop, dpi) if KHMER.search(latex) else None
             if arcs is None and ENDS_IN_SPACE.search(latex):   # room after it, which mathtext's own
-                layout = laid_out(latex, prop, dpi)            # picture cuts off
-                if layout is not None and has_marks(latex):
-                    draw_arcs(layout, quad(prop, dpi))
-                arcs = None if layout is None else Ink(Image.fromarray(layout.image), layout.depth)
+                arcs = own_ink(latex, prop, dpi)               # picture cuts off
             if arcs is None and has_marks(latex):
                 arcs = arc_ink(latex, prop, dpi)
             if arcs is None:                     # no arcs, or mathtext changed: its own small arc
@@ -798,13 +905,20 @@ class Layout:
     top: float
     depth: int
 
+    @property
+    def frame(self) -> Frame:
+        height, width = self.image.shape
+        return self.left, self.top, height, width
 
-def laid_out(latex: str, prop, dpi: int) -> Layout | None:  # type: ignore[no-untyped-def]
+
+def laid_out(latex: str, prop, dpi: int,  # type: ignore[no-untyped-def]
+             frame: Frame | None = None) -> Layout | None:
     """mathtext lays the formula out (glyphs and bars), then draws it. Done here in two
     steps, so the bars' places are known. (It is drawn here too, the way mathtext's
     to_raster does it, but on a picture tall enough for invisible space as well: with
     a \\phantom in it, to_raster cuts the bottom off.) This uses matplotlib's inner
-    workings, which can change: if they do, None."""
+    workings, which can change: if they do, None. frame: the corners of another formula's
+    picture, to draw this one in the same place (coloured)."""
     try:
         import numpy
         from matplotlib import _mathtext
@@ -823,7 +937,10 @@ def laid_out(latex: str, prop, dpi: int) -> Layout | None:  # type: ignore[no-un
                      *[x + w for x, y, w, h in rects], box.width]) + 1
         bottom = max([*[y - info.metrics.ymin for x, y, info in glyphs],
                       *[y + h for x, y, w, h in rects], box.height + box.depth]) + 1
-        image = numpy.zeros((math.ceil(bottom - top), math.ceil(right - left)), numpy.uint8)
+        tall, broad = math.ceil(bottom - top), math.ceil(right - left)
+        if frame is not None:
+            left, top, tall, broad = frame
+        image = numpy.zeros((tall, broad), numpy.uint8)
         shifted = _mathtext.ship(box, (-left, -top))
         for x, y, info in shifted.glyphs:
             info.font.draw_glyph_to_bitmap(image, int(x), int(y - info.metrics.iceberg), info.glyph,
@@ -927,7 +1044,8 @@ class KhmerWords:
 KHMER_SIZE = 0.85
 
 
-def khmer_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-untyped-def]
+def khmer_ink(latex: str, prop, dpi: int,  # type: ignore[no-untyped-def]
+              frame: Frame | None = None) -> Ink | None:
     """The formula with its Khmer words in place, shaped like Khmer is written.
 
     Each Khmer word becomes an empty space exactly as wide as the word, starting with a
@@ -962,11 +1080,11 @@ def khmer_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-unty
         return (r"{\overline{\hspace{" + f"{tag:.4f}" + r"}}\hspace{" + f"{max(width - tag, 0):.4f}"
                 + r"}\rlap{\phantom{" + STRUT + "}}}")
 
-    layout = laid_out(KHMER_WORDS.sub(placeholder, latex), prop, dpi)
+    layout = laid_out(KHMER_WORDS.sub(placeholder, latex), prop, dpi, frame)
     if layout is None or not words:
         return None
     if has_marks(latex):
-        draw_arcs(layout, em)
+        draw_arcs(layout, em, hidden=frame is not None)
     drop = bar_to_baseline(prop, dpi)
     if drop is None:
         return None
@@ -978,6 +1096,8 @@ def khmer_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-unty
         found = next(((rect, scale) for rect in rects for scale in SCALES
                       if abs(rect[2] - word.tag * em * scale) < TAG_STEP / 4 * em * scale), None)
         if found is None:
+            if frame is not None:                      # a hidden one (coloured): only its room
+                continue
             return None
         rect, scale = found
         rects.remove(rect)
@@ -1004,26 +1124,33 @@ def khmer_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-unty
         area = canvas[top:top + bitmap.shape[0], left:left + bitmap.shape[1]]
         area[...] = numpy.maximum(area, bitmap[:area.shape[0], :area.shape[1]])
     depth = layout.depth + (height - grow_top - image.shape[0])          # deeper if a word hangs lower
-    return Ink(Image.fromarray(canvas), depth)
+    return Ink(Image.fromarray(canvas), depth, layout.frame)
 
 
 def arc_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-untyped-def]
     """The formula, with each double overline (see ARC) drawn as one arc: the two bars
     are rubbed out and an arc is drawn from the bottom one's ends up to the top one.
     None if mathtext changed (see laid_out): then it is drawn with the small arc."""
-    layout = laid_out(latex, prop, dpi)
+    return own_ink(latex, prop, dpi)
+
+
+def own_ink(latex: str, prop, dpi: int, frame: Frame | None = None) -> Ink | None:  # type: ignore[no-untyped-def]
+    """The formula laid out and drawn here (laid_out), its marks too."""
+    layout = laid_out(latex, prop, dpi, frame)
     if layout is None:
         return None
-    draw_arcs(layout, quad(prop, dpi))
-    return Ink(Image.fromarray(layout.image), layout.depth)
+    if has_marks(latex):
+        draw_arcs(layout, quad(prop, dpi), hidden=frame is not None)
+    return Ink(Image.fromarray(layout.image), layout.depth, layout.frame)
 
 
-def draw_arcs(layout: Layout, em: float) -> None:
+def draw_arcs(layout: Layout, em: float, hidden: bool = False) -> None:
     """The marks (see STEP) drawn: bars stacked over the letters, each STEP narrower going
     down, are an arc (2), an arrow (3; 5 to the left, 6 both ways) or a brace (4,
     \\overbrace); under them, each STEP wider going down, an arrow (3, 5, 6) or a brace (4,
     \\underbrace). A bar over the letters and one under
-    them CANCEL wider: a slash (\\cancel). em: mathtext's em in pixels (quad)."""
+    them CANCEL wider: a slash (\\cancel). em: mathtext's em in pixels (quad). hidden: some of
+    its letters may be missing (coloured)."""
     import numpy
     output, image, left, top = layout.output, layout.image, layout.left, layout.top
     bars = sorted(output.rects, key=lambda rect: rect[1])
@@ -1095,20 +1222,32 @@ def draw_arcs(layout: Layout, em: float) -> None:
                 paint(picture, x0, y0)
             break
     glyphs = output.glyphs
-    for upper in bars:                                           # \\cancel
+
+    def crossing(upper: tuple[float, ...], lower: tuple[float, ...]):  # type: ignore[no-untyped-def]
+        """What these two bars stand for: the line through the letters between them."""
+        return next((picture for narrow, wide, ems, picture in (
+            (upper, lower, CANCEL, slash_picture), (upper, lower, STRIKE, strike_picture),
+            (lower, upper, CANCEL, back_slash_picture), (lower, upper, STRIKE, cross_picture))
+            if wider_by(narrow, wide, ems)), None)
+
+    for upper in bars:                                           # \\cancel, \\sout, \\widecheck
         if any(upper is bar for bar in used):
             continue
-        lower = next((bar for bar in bars if bar[1] > upper[1]
-                      and (wider_by(upper, bar, CANCEL) or wider_by(upper, bar, STRIKE))
+        lower = next((bar for bar in bars if bar[1] > upper[1] and crossing(upper, bar) is not None
                       and not any(bar is done for done in used)), None)          # (the nearest)
-        if lower is None or not any(upper[0] <= x + info.metrics.xmin < upper[0] + upper[2]
-                                    and upper[1] < y < lower[1] + lower[3] for x, y, info in glyphs):
+        if lower is None:
             continue
+        line = crossing(upper, lower)
+        if not any(upper[0] <= x + info.metrics.xmin < upper[0] + min(upper[2], lower[2])
+                   and upper[1] < y < lower[1] + lower[3] for x, y, info in glyphs):
+            if line is back_slash_picture and lower[1] - upper[1] <= 6 * (upper[3] + 1):
+                line = check_picture                             # nothing between them: \\widecheck
+            elif not hidden:
+                continue
         used += [upper, lower]
         rub_out(upper)
         rub_out(lower)
         x0, x1, y0, y1 = box(upper, lower)
-        line = slash_picture if wider_by(upper, lower, CANCEL) else strike_picture
         paint(line(x1 - x0, y1 - y0, upper[3]), x0, y0)
 
 
@@ -1183,6 +1322,29 @@ def slash_picture(width: int, height: int, thickness: float):  # type: ignore[no
     return numpy.asarray(big.resize((width, height), Image.Resampling.BOX))
 
 
+def back_slash_picture(width: int, height: int, thickness: float):  # type: ignore[no-untyped-def]
+    """A line from the top left corner to the bottom right one (\\bcancel)."""
+    return slash_picture(width, height, thickness)[::-1]
+
+
+def cross_picture(width: int, height: int, thickness: float):  # type: ignore[no-untyped-def]
+    """Both of those (\\xcancel)."""
+    import numpy
+    slash = slash_picture(width, height, thickness)
+    return numpy.maximum(slash, slash[::-1])
+
+
+def check_picture(width: int, height: int, thickness: float):  # type: ignore[no-untyped-def]
+    """A wide ∨ over the letters (\\widecheck)."""
+    import numpy
+    from PIL import ImageDraw
+    big = Image.new("L", (width * 4, height * 4), 0)
+    pen = max(round(thickness * 4), 3)
+    ImageDraw.Draw(big).line((pen, pen, width * 2, height * 4 - pen, width * 4 - pen, pen), fill=255,
+                             width=pen, joint="curve")
+    return numpy.asarray(big.resize((width, height), Image.Resampling.BOX))
+
+
 def arc_picture(width: int, height: int, thickness: float):  # type: ignore[no-untyped-def]
     """An arc (the top of an ellipse) filling width x height pixels, drawn 4 times bigger
     and shrunk, so its edges are smooth."""
@@ -1196,10 +1358,10 @@ def arc_picture(width: int, height: int, thickness: float):  # type: ignore[no-u
 
 
 def is_cached(latex: str, size: float, dpi: int, display: bool = False) -> bool:
-    """True if draw() would find this formula's ink in the cache folder (a matrix or
-    a box is made of parts: never, here)."""
+    """True if draw() would find this formula's ink in the cache folder (a matrix, a box
+    or one with colours is made of parts: never, here)."""
     latex = plain_forms(latex, display)
-    if CACHE["folder"] is None or r"\begin{" in latex or r"\boxed" in latex or r"\fbox" in latex:
+    if CACHE["folder"] is None or in_pieces(latex) or COLOUR.search(latex):
         return False
     try:
         import matplotlib

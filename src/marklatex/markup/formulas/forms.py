@@ -36,10 +36,16 @@ RULE = re.compile(r"\\rule\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
 GENFRAC = re.compile(r"\\genfrac\s*\{")
 # Words with their limits under them in a formula on its own line (\mathop, \operatorname*)
 # and LaTeX's \varlimsup ...: mathtext only does that for its own (\lim, \max ...).
-OPERATOR = re.compile(r"\\(mathop|operatorname\*|varlimsup|varliminf|varinjlim|varprojlim)(?![a-zA-Z])\s*")
+OPERATOR = re.compile(r"\\(mathop|operatorname\*|varlimsup|varliminf|varinjlim|varprojlim|limsup|liminf"
+                      r"|inf|det|gcd|Pr|injlim|projlim)(?![a-zA-Z])\s*")
 VAR_LIMITS = {"varlimsup": r"\overline{\lim}", "varliminf": r"\underline{\lim}",
               "varinjlim": r"\underset{\longrightarrow}{\lim}",
-              "varprojlim": r"\underset{\longleftarrow}{\lim}"}
+              "varprojlim": r"\underset{\longleftarrow}{\lim}",
+              # and these, which mathtext has as words but with their limits at the side
+              "limsup": r"{\mathrm{lim\,sup}}", "liminf": r"{\mathrm{lim\,inf}}", "inf": r"{\mathrm{inf}}",
+              "det": r"{\mathrm{det}}", "gcd": r"{\mathrm{gcd}}", "Pr": r"{\mathrm{Pr}}",
+              "injlim": r"{\mathrm{inj\,lim}}", "projlim": r"{\mathrm{proj\,lim}}"}
+KNOWN = ("inf", "det", "gcd", "Pr")     # mathtext's own words, but for their limits
 
 
 def plain_forms(latex: str, display: bool) -> str:
@@ -218,8 +224,8 @@ def scripts(latex: str, at: int) -> tuple[str, str, int]:
         place = at
         while place < len(latex) and latex[place] == " ":
             place += 1
-        if latex.startswith(r"\limits", place):
-            at = place + len(r"\limits")
+        if latex.startswith((r"\limits", r"\nolimits"), place):
+            at = latex.index("limits", place) + len("limits")
             continue
         if place >= len(latex) or latex[place] not in "_^":
             return under, over, at
@@ -257,8 +263,17 @@ def operators(latex: str, display: bool) -> str:
             at = end
             continue
         limits = latex[end:].lstrip().startswith(r"\limits")
-        under, over, end = scripts(latex, end)
-        if (display or limits) and (under or over):
+        under, over, after = scripts(latex, end)
+        beneath = bool(under or over) and (limits or (display and not latex[end:].lstrip().startswith(
+            r"\nolimits")))
+        if name in KNOWN and not beneath:                      # mathtext draws it as LaTeX does
+            at = end
+            continue
+        end = after
+        if name in VAR_LIMITS and not name.startswith("var") and re.search(r"[\w)\]}|!']\s*$",
+                                                                            latex[:found.start()]):
+            word = r"\," + word                                 # 2 inf, not 2inf
+        if beneath:
             drawn = word
             if over:
                 drawn = r"\overset{" + over + "}{" + drawn + "}"

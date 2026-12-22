@@ -5,6 +5,8 @@ import unittest
 import warnings
 from pathlib import Path
 
+import pymupdf
+
 from marklatex.exporters import EXPORTERS
 from marklatex.exporters.html_renderer import table_html
 from marklatex.markup.latex.table_spans import Cell, continuing, merged, read_cell, runs_of
@@ -134,6 +136,31 @@ class PreviewTest(unittest.TestCase):
         named = [name for name in text.tag_names() if name.startswith(STOPS)]
         self.assertTrue(named)
         self.assertTrue(all(text.tag_cget(name, "tabs") for name in named))
+
+
+class FillTest(unittest.TestCase):
+    TABLE = ("| \\rowcolor{gray} a | b |\n|:--|--:|\n| \\cellcolor[HTML]{FFD6D6} c | $x$ |\n"
+             "| \\multicolumn{2}{c}{\\cellcolor{yellow} d} | |\n")
+
+    def test_read(self):
+        block = parse(self.TABLE)[0]
+        cells = [cell for row in merged(block.rows, len(block.align)) for cell in row]
+        self.assertEqual([(cell.text, cell.fill, cell.row_fill) for cell in cells if cell.text],
+                         [("a", "", "pale gray"), ("b", "", ""), ("c", "#ffd6d6", ""), ("$x$", "", ""),
+                          ("d", "pale yellow", "")])
+
+    def test_every_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for kind in ("pdf", "html", "tex"):
+                EXPORTERS[kind].export("n", self.TABLE, Path(folder), Path(folder) / f"n.{kind}")
+            html, tex = ((Path(folder) / f"n.{kind}").read_text(encoding="utf-8") for kind in ("html", "tex"))
+            with pymupdf.open(Path(folder) / "n.pdf") as pdf:
+                fills = {tuple(round(part * 255) for part in shape["fill"])
+                         for shape in pdf[0].get_drawings() if shape.get("fill")}
+        self.assertIn((255, 214, 214), fills)
+        self.assertIn("background: #ffd6d6;", html)
+        self.assertIn(r"\usepackage{colortbl}", tex)
+        self.assertEqual((tex.count(r"\rowcolor{"), tex.count(r"\cellcolor{")), (1, 2))
 
 
 if __name__ == "__main__":

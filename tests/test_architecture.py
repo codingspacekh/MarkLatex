@@ -61,7 +61,8 @@ class LayersTest(unittest.TestCase):
                         "circuits", "painter", "drawing"],
         "markup.formulas": ["base", "forms", "grid", "chemistry", "macros", "units", "packages", "equations",
                             "formula", "batch"],
-        "markup.latex": ["text", "table_spans", "captions", "references", "citations", "index", "includes"],
+        "markup.latex": ["blocks", "text", "table_spans", "captions", "references", "citations", "index",
+                         "includes"],
     }
 
     def test_parts_use_only_earlier_ones(self):

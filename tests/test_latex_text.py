@@ -110,5 +110,96 @@ class DressedWordsTest(unittest.TestCase):
         self.assertTrue(any(block.kind == "paragraph" for block in every_block(parse("[a]{.underline}"))))
 
 
+class MoreLatexTextTest(unittest.TestCase):
+    """Commands and environments of whole LaTeX files."""
+
+    def test_groups(self):
+        read = with_latex_text
+        self.assertEqual(read(r"{\bf old} {\it style} {\tt code} {\bfseries\itshape both}"),
+                         "**old** *style* `code` ***both***")
+        self.assertEqual(read(r"{\color{red} red} and {\Large big {\bf bold}}."),
+                         '[red]{color=red} and [big **bold**]{style="size: 1.44em"}.')
+        self.assertEqual(read(r"\small small, no braces"), "small, no braces")
+        self.assertEqual(read("{\\bf\n- a\n- b\n}"), "- a\n- b")          # a list: only its braces go
+
+    def test_marks_and_letters(self):
+        read = with_latex_text
+        self.assertEqual(read(r"\hl{marked} \st{gone} \ul{line}"), "==marked== ~~gone~~ [line]{.underline}")
+        self.assertEqual(read(r"\texttt{\textbackslash{}a\_b \textasciitilde}"), r"`\a_b ~`")
+        html = inline_html(read(r"\textbackslash{} \textasciitilde{} \textless b\textgreater"))
+        self.assertEqual(html, "\\ ~ &lt; b&gt;")
+        note = read(r"Words\marginpar{At the side}.")
+        self.assertEqual(note, "Words[^latex1].\n\n[^latex1]: At the side")
+
+    def test_colours(self):
+        self.assertEqual(with_latex_text(r"\textcolor[HTML]{1A7F37}{a} \textcolor{red}{b}"),
+                         "[a]{color=#1a7f37} [b]{color=red}")
+        self.assertRegex(with_latex_text(r"\textcolor{red!50}{b}"), r"^\[b\]\{color=#[0-9a-f]{6}\}$")
+
+    def test_the_top_of_a_file(self):
+        note = with_latex_text("\\documentclass{article}\n\\hypersetup{\n  colorlinks=true,\n}\n"
+                               "\\title{T}\\author{A \\and B}\\date{May}\n"
+                               "\\begin{document}\n\\maketitle\nHi\n"
+                               "\\appendix\n\\end{document}\n")
+        self.assertEqual(note.split(), ["#", "T", "*A,", "B*", "May", "Hi"])
+
+    def test_own_theorems_share_a_counter(self):
+        note = with_latex_text("\\newtheorem{thm}{Theorem}\n\\newtheorem{lem}[thm]{Lemma}\n"
+                               "\\newtheorem*{rem}{Remark}\n"
+                               "\\begin{thm}[Name]\\label{t}\nA\n\\end{thm}\n\\begin{lem}\nB\n\\end{lem}\n"
+                               "\\begin{rem}\nC\n\\end{rem}\n")
+        titles = [line.partition("] ")[2] for line in note.split("\n") if "[!" in line]
+        self.assertEqual(titles, ["Theorem 1 (Name) {#t}", "Lemma 2", "Remark"])
+
+    def test_exam_questions(self):
+        note = with_latex_text("\\begin{questions}\n\\question[5] One\n\\begin{parts}\n\\part a\n\\part b\n"
+                               "\\end{parts}\n\\question Two\n\\begin{choices}\n\\choice x\n\\end{choices}\n"
+                               "\\end{questions}")
+        self.assertEqual([line for line in note.split("\n") if line],
+                         ["1. (5 points) One", "   a) a", "   b) b", "2. Two", "   A. x"])
+
+    def test_long_tables(self):
+        note = with_latex_text("\\begin{longtable}{l*{2}{c}}\n"
+                               "\\caption{Long}\\label{tab:l}\\\\\nY & A & B \\\\\n"
+                               "\\endfirsthead\nagain & A & B \\\\\n\\endhead\n"
+                               "foot\n\\endfoot\n1 & 2 & 3 \\\\\n"
+                               "\\end{longtable}")
+        self.assertEqual(note.strip().split("\n"), ["Table: Long {#tab:l}", "| Y | A | B |", "|:--|:-:|:-:|",
+                                                    "| 1 | 2 | 3 |"])
+        note = with_latex_text("\\begin{tabularx}{\\textwidth}{XX}\na & b \\\\\n\\end{tabularx}")
+        self.assertIn("| a | b |", note)
+
+    def test_figures(self):
+        note = with_latex_text("\\begin{figure}\n\\begin{subfigure}{3cm}\n"
+                               "\\includegraphics{a.png}\n\\caption{A}\n"
+                               "\\end{subfigure}\n\\begin{subfigure}{3cm}\n\\includegraphics{b.png}\n\\caption{B}\n"
+                               "\\end{subfigure}\n\\caption{Both}\\label{f}\n\\end{figure}")
+        self.assertEqual([line for line in note.split("\n") if line],
+                         ["![A](a.png)", "(a) A", "![B](b.png)", "(b) B", "Figure: Both {#f}"])
+        self.assertIn("Figure: W", with_latex_text("\\begin{wrapfigure}{r}{3cm}\n\\includegraphics{a.png}\n"
+                                                   "\\caption{W}\n\\end{wrapfigure}"))
+
+    def test_other_environments(self):
+        read = with_latex_text
+        self.assertEqual(read("\\begin{minipage}[t]{3cm}\nWords\n\\end{minipage}").strip(), "Words")
+        self.assertEqual(read("\\begin{whatever}\nWords\n\\end{whatever}").strip(), "Words")
+        self.assertIn("```tikz\n\\begin{tikzpicture}",
+                      read("\\begin{tikzpicture}\n\\draw;\n\\end{tikzpicture}"))
+        self.assertEqual(read("\\begin{displaymath}\nx\n\\end{displaymath}"), "\\[\nx\n\\]")
+        self.assertIn("\\begin{cases}", read("\\textbf{a} \\begin{cases} x \\end{cases}"))
+        self.assertNotIn("newpage", read("\\begin{titlepage}\nT\n\\end{titlepage}").partition("T")[0])
+        self.assertIn("newpage", read("Above\n\n\\begin{titlepage}\nT\n\\end{titlepage}").partition("T")[0])
+
+    def test_tikz_is_drawn_by_the_latex_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "note.tex"
+            note = "\\begin{tikzpicture}\n\\draw (0,0);\n\\end{tikzpicture}\n"
+            EXPORTERS["tex"].export("note", note, Path(folder), path)
+            written = path.read_text(encoding="utf-8")
+        self.assertIn("\\usepackage{tikz}", written)
+        self.assertIn("\n\\begin{tikzpicture}\n\\draw (0,0);\n\\end{tikzpicture}\n", written)
+        self.assertNotIn("verbatim", written.partition("\\begin{document}")[2])
+
+
 if __name__ == "__main__":
     unittest.main()

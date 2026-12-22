@@ -19,6 +19,7 @@ from marklatex.markup.formulas import formula
 from marklatex.markup.hyphenation import places as hyphen_places
 from marklatex.markup.icons import PICTURED
 from marklatex.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_breaks
+from marklatex.markup.latex.references import UNKNOWN
 from marklatex.markup.parser import Span, fill_length, parse_inline
 from marklatex.markup.shapes import BOX, MIDDLE, Shape, corners, shape_of
 from marklatex.markup.shapes import size as shape_size
@@ -240,6 +241,8 @@ class Words:
             if span.kind == "index":                       # \\index{wave}: drawn as nothing, but
                 found.append(Piece(0, 0, 0, 0, color=color, mark=int(span.target)))   # its page is kept
                 continue
+            if span.kind == "page":                        # \\pageref{fig:a}: its page's number, known
+                span = Span("text", self.page_of(span))    # once the PDF has been written before
             own_colour = word_color(span.target if span.kind == "color" else span.color)
             ink = rgb(own_colour) if own_colour else color    # [words]{color=red}
             if span.kind in ("code", "kbd") and min(ink) > 200:
@@ -300,6 +303,10 @@ class Words:
             elif "mark" in (span.kind, *span.also) and len(found) > first:
                 found[first:] = self.filled(found[first:], MARK_COLOR, CODE_PAD)
         return found
+
+    def page_of(self, span: Span) -> str:
+        page = getattr(self.pdf, "known_pages", {}).get(span.target)
+        return UNKNOWN if page is None else getattr(self.pdf, "numbering", str)(page)
 
     def filled(self, pieces: list[Piece], back: tuple[int, int, int], pad: float) -> list[Piece]:
         """The pieces with a colour behind them, and room for it at both ends (a formula at an

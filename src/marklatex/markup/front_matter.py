@@ -177,6 +177,7 @@ NOTE_SETTINGS = {
     "list-indent": NoteSetting(help="2em: how far a list's words are moved in"),
     "hyphenate": NoteSetting("yes no", "long words broken by hyphens"),
     "bibliography": NoteSetting(help="refs.bib: the sources \\cite points at"),
+    "citation-style": NoteSetting("author-year numbers", "(Knuth, 1984) in place of [1]"),
 }
 FONT_SETTINGS = ("font", "khmer-font", "heading-font", "header-font", "footer-font",
                  "watermark-font")                       # their values: the computer's fonts

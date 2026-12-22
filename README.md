@@ -124,6 +124,9 @@ spans two columns (the `|` cells it covers stay empty), and `\multirow{2}{*}{Gas
 (the cell under it is left empty). The preview, the PDF, the web page and the LaTeX
 export all merge them.
 
+`\rowcolor{gray}` at the start of a row puts a colour behind it, `\cellcolor{yellow}` behind one cell
+(`blue!10` and `[HTML]{FFD6D6}` work too). The preview colours only a cell's words.
+
 The sidebar button (`Ctrl+\`) folds the list of notes into a narrow strip, for more room to write; the
 strip keeps the logo and the New note, Open and Search buttons. Every icon button names what it does when
 the mouse rests on it.
@@ -404,6 +407,9 @@ code block marked `bibtex` (not shown), `\bibitem`s, lines like
 by `bibliography: refs.bib` or `\bibliography{refs}`. The list is numbered in the order
 the sources are first cited, and goes where `\printbibliography` (or `[REFERENCES]`) is,
 or at the end. A key nothing has shows [?].
+
+`citation-style: author-year` in the settings writes names and years, not numbers: `\citep{knuth}`
+is (Knuth, 1984) and `\citet{knuth}` Knuth (1984), and the list is in the order of the names.
 
 `\index{wave}` marks a word for the index (`\index{wave!sound}` puts it under wave,
 `\index{Euler@\textit{Euler}}` sorts it as Euler, `\index{speed|see{velocity}}` points

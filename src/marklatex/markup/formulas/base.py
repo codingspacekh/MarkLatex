@@ -4,6 +4,10 @@ LaTeX's {groups}. formula.py draws a formula, and hands one with a grid in it
 import re
 from dataclasses import dataclass
 
+from PIL import ImageColor
+
+from marklatex.markup.alerts import word_color
+
 # A formula's picture is only passed on (the PDF reads its pixels and packs them its own
 # way; the preview shows it): packed quickly, not small. 1 of PNG's levels 0 to 9.
 FAST = 1
@@ -37,6 +41,68 @@ def group_end(latex: str, start: int, opening: str = "{", closing: str = "}") ->
 def png_size(png: bytes) -> tuple[int, int]:
     """A PNG file says how big it is in bytes 16 to 24."""
     return int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+
+
+# How many {arguments} a command takes. LaTeX lets one letter or one command go without
+# braces, \frac12 or \sqrt\pi; mathtext doesn't, so they are put in (with_braces).
+ARGUMENTS = {
+    "frac": 2, "dfrac": 2, "tfrac": 2, "cfrac": 2, "binom": 2, "dbinom": 2, "tbinom": 2,
+    "sqrt": 1, "overline": 1, "underline": 1, "overrightarrow": 1, "overleftarrow": 1,
+    "widehat": 1, "widetilde": 1, "vec": 1, "hat": 1, "bar": 1, "tilde": 1, "dot": 1, "ddot": 1,
+    "mathbf": 1, "mathrm": 1, "mathit": 1, "mathbb": 1, "mathcal": 1, "mathsf": 1, "mathtt": 1,
+    "mathfrak": 1, "boldsymbol": 1, "text": 1, "textbf": 1, "textit": 1, "textrm": 1,
+    "operatorname": 1, "boxed": 1, "fbox": 1,
+    "stackrel": 2, "overset": 2, "underset": 2, "overbrace": 1, "underbrace": 1, "cancel": 1,
+    "bcancel": 1, "xcancel": 1, "smash": 1, "hphantom": 1, "vphantom": 1, "phantom": 1,
+    "check": 1, "bm": 1, "pmb": 1, "uline": 1, "sout": 1,
+}
+
+# \color{red} x and \textcolor{blue}{y}: mathtext has no colours, so they are left out here,
+# and put on the picture after it is drawn (coloured in formula.py).
+COLOUR = re.compile(r"\\(textcolor|color)(?![a-zA-Z])\s*(?:\[([a-zA-Z]*)\])?\s*\{([^{}]*)\}")
+
+
+def plain_colour(name: str, model: str = "") -> str:
+    """A colour as every part of the app knows it: a name (red) as it is, and red!50 or
+    [HTML]{1A7F37} as #colour. (KaTeX and the words' {color=...} know only those.)"""
+    if not model and "!" not in name:
+        return name.strip()
+    found = named_colour(name, model)
+    return "#%02x%02x%02x" % found if found else name.partition("!")[0].strip()
+
+
+def plain_colours(latex: str) -> str:
+    """The formula with each of its colours as plain_colour writes it."""
+    return COLOUR.sub(lambda found: f"\\{found[1]}{{{plain_colour(found[3], found[2] or '')}}}", latex)
+
+
+def is_light(color: str) -> bool:
+    """True for letters light enough to be on a dark page."""
+    return sum(ImageColor.getrgb(color)[:3]) > 3 * 128
+
+
+def named_colour(name: str, model: str = "", dark: bool = False) -> tuple[int, int, int] | None:
+    """red, #1a7f37, red!50 (half of it, on white), or LaTeX's models: HTML 1A7F37, rgb 1,0,0,
+    RGB 255,0,0, gray 0.5."""
+    name = name.strip()
+    try:
+        if model == "HTML":
+            return ImageColor.getrgb("#" + name)[:3]
+        if model in ("rgb", "RGB", "gray"):
+            shares = [float(share) * (1 if model == "RGB" else 255) for share in name.split(",")]
+            shares = shares * 3 if model == "gray" else shares
+            red, green, blue = (min(max(round(share), 0), 255) for share in shares)
+            return red, green, blue
+        first, *mixed = name.split("!")
+        found = ImageColor.getrgb(word_color(first, dark) or "none")[:3]
+        if mixed:
+            share = float(mixed[0]) / 100
+            other = (named_colour(mixed[1], dark=dark) if len(mixed) > 1 else (255, 255, 255)) or found
+            red, green, blue = (round(a * share + b * (1 - share)) for a, b in zip(found, other, strict=True))
+            return red, green, blue
+        return found
+    except ValueError:                                           # not a colour we know: left as it is
+        return None
 
 
 SIDESET = re.compile(r"\\sideset\s*\{")

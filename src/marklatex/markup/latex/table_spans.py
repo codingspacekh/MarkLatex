@@ -4,6 +4,12 @@
     | \\multirow{2}{*}{Mass}  | 1 kg | 2 kg |        one cell down 2 rows
     |                        | 3 kg | 4 kg |        (the cell under it is left empty, as in LaTeX)
 
+    | \\rowcolor{gray} Mass    | 1 kg | 2 kg |        a colour behind the whole row
+    | \\cellcolor{yellow} Mass | 1 kg | 2 kg |        ... or behind one cell
+
+A colour by its name is the pale one the app has behind words; yellow!40 and [HTML]{FFF3A3} are
+just what they say.
+
 A table's rows (lists of the cells written) become rows of Cells, each knowing its first
 column and how many columns and rows it takes; the places it covers are left out. The
 preview, the PDF, the web page and the LaTeX file all lay tables out from these.
@@ -11,11 +17,13 @@ preview, the PDF, the web page and the LaTeX file all lay tables out from these.
 import re
 from dataclasses import dataclass
 
-from marklatex.markup.formulas.base import group_end
+from marklatex.markup.alerts import BADGE_COLORS
+from marklatex.markup.formulas.base import group_end, plain_colour
 
 MULTICOLUMN = re.compile(r"\s*\\multicolumn\s*\{\s*(\d+)\s*\}\s*\{")
 MULTIROW = re.compile(r"\s*\\multirow\s*(?:\[[^\]]*\]\s*)?\{\s*(\d+)\s*\}\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\}"
                       r"\s*(?:\[[^\]]*\]\s*)?\{")
+FILL = re.compile(r"\s*\\(row|cell)color\s*(?:\[(\w*)\])?\s*\{([^{}]*)\}\s*(?:\[[^\]]*\]\s*){0,2}")
 SIDES = {"l": "left", "c": "center", "r": "right", "p": "left", "m": "left", "b": "left", "X": "left"}
 
 
@@ -27,10 +35,25 @@ class Cell:
     rows: int = 1               # how many rows
     align: str = ""             # its own: "left", "center", "right" (\\multicolumn{2}{c}); "" the column's
     lines: tuple[bool, bool] = (False, False)    # \\multicolumn{1}{|c|}: a line at its left, its right
+    fill: str = ""              # \\cellcolor{yellow}: "pale yellow", or a #colour (styles.paint reads it)
+    row_fill: str = ""          # \\rowcolor{gray}: the same, behind all of its row
 
 
 def has_spans(rows: list[list[str]]) -> bool:
-    return any("\\multicolumn" in cell or "\\multirow" in cell for row in rows for cell in row)
+    """A \\multicolumn, a \\multirow or a colour in one of its cells."""
+    return any(command in cell for row in rows for cell in row
+               for command in ("\\multicolumn", "\\multirow", "\\cellcolor", "\\rowcolor"))
+
+
+def fills(text: str) -> tuple[str, str, str]:
+    """A cell's words without the colours at their start, its own colour and its row's."""
+    own = row = ""
+    while (found := FILL.match(text)) is not None:
+        name = plain_colour(found[3], found[2] or "").lower().replace("grey", "gray")
+        name = f"pale {name}" if name in BADGE_COLORS else name
+        own, row = (own, name) if found[1] == "row" else (name, row)
+        text = text[found.end():]
+    return text, own, row
 
 
 def read_cell(text: str) -> tuple[str, int, int, str, tuple[bool, bool]]:
@@ -72,10 +95,12 @@ def merged(rows: list[list[str]], count: int) -> list[list[Cell]]:
                 continue
             if column >= count:
                 break
+            written, fill, row_fill = fills(written)
             text, columns, down, align, lines = read_cell(written)
+            text, inner, _ = fills(text)             # (\\multicolumn{2}{c}{\\cellcolor{red} x})
             columns = min(columns, count - column)
             down = min(down, len(rows) - number)
-            cells.append(Cell(text, column, columns, down, align, lines))
+            cells.append(Cell(text, column, columns, down, align, lines, fill or inner, row_fill))
             for below in range(number + 1, number + down):
                 covered.update((below, place) for place in range(column, column + columns))
             column += columns

@@ -83,6 +83,8 @@ def inline_runs(text: str, base: str) -> list[Run]:
         if span.kind == "break":                         # ... unless a line ended with \
             runs.append(Run("\n", (base, "line_break")))
             continue
+        if runs and runs[-1].text.endswith("\u00a0"):    # page~\\ref{..}: Tk starts a new line at one
+            runs[-1] = dataclasses.replace(runs[-1], text=runs[-1].text[:-1] + " ")     # before other words
         first = len(runs)
         if span.kind == "text":
             runs.append(Run(span.text, (base,)))
@@ -350,6 +352,9 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             rows = [[inline_runs(cell.replace("\t", " "), "th" if number == 0 and header else "td")
                      for cell in row] for number, row in enumerate(written)]      # row 0 is the header
             rows = [[in_cell(cell) for cell in row] for row in rows]
+            if places:                                   # \\cellcolor: behind its words
+                rows = [[filled(cell, place.fill) for cell, place in zip(row, placed, strict=True)]
+                        for row, placed in zip(rows, places, strict=True)]
             runs.append(Table(rows, block.align, block.plain, header, places, down=block.down,
                               lines=block.style.removeprefix("headless").strip(), look=block.look,
                               align_all=block.look.get("align").replace("left", "") if block.look else ""))
@@ -402,6 +407,9 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                 if see:
                     runs.append(Run(f", {see}", ("li", "italic")))
                 runs.append(Run("\n", ("li",)))
+        elif block.kind == "bibliography" and block.style:   # citation-style: author-year
+            for words in block.items:
+                runs += [*inline_runs(words, "p"), Run("\n", ("p",))]
         elif block.kind == "bibliography":               # the references: [1] its words
             runs += marked_runs([f"[{number}]" for number in range(1, len(block.items) + 1)], block.items)
         elif block.kind == "toc":                        # [TOC]: the headings after it
@@ -510,6 +518,12 @@ def item_markers(block: Block) -> list[str]:
             marker = box if block.kind == "list" else f"{marker} {box}"
         markers.append(marker)
     return markers
+
+
+def filled(cell: list[Run], colour: str) -> list[Run]:
+    """A cell's words with a colour behind them ("" for none)."""
+    return [Run(run.text, (*run.tags, f"{LOOK}background: {colour}"), run.target) if colour else run
+            for run in cell]
 
 
 def marked_runs(markers: list[str], items: list[str]) -> list[Run | Table]:

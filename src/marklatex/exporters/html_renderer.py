@@ -16,11 +16,11 @@ from marklatex.markup.grid import in_order
 from marklatex.markup.icons import ICON, NAME_OF
 from marklatex.markup.khmer import KHMER_RUN, word_breaks
 from marklatex.markup.latex.index import places
-from marklatex.markup.latex.references import CONTENTS, heading_id
+from marklatex.markup.latex.references import CONTENTS, PAGE, heading_id, label_id
 from marklatex.markup.latex.table_spans import Cell, has_spans, merged
 from marklatex.markup.list_looks import shown_marker
 from marklatex.markup.numbering import CSS_KINDS, style_parts
-from marklatex.markup.parser import Block, bare, every_block, parse, parse_inline, task
+from marklatex.markup.parser import Block, bare, block_words, every_block, parse, parse_inline, task
 from marklatex.markup.shapes import shape_of
 from marklatex.markup.spacing import Length, css_length, is_thin
 from marklatex.markup.styles import LETTERS, SIDES, Look, look_of, paint
@@ -89,6 +89,8 @@ def inline_html(text: str) -> str:
                          f"{words}</a></sup>")
         elif span.kind == "index":                        # \\index{wave}: a place to link to
             parts.append(f'<span id="idx-{escape(span.target)}"></span>')
+        elif span.kind == "page":                         # \\pageref{fig:a}: no pages here, so a link
+            parts.append(f'<a href="#{escape(label_id(span.target))}">{words}</a>')
         elif span.kind == "fill":                         # {fill}: a dotted line to write on
             length = f' style="width: {css_length(span.target)}"' if span.target else ""
             classes = "fill" + " fixed" * bool(span.target) + " solid" * ("solid" in span.also)
@@ -243,9 +245,13 @@ def table_html(block: Block) -> str:
     """<table> with the header row in <thead>, written the way the markdown library does."""
     def row(cells: list[Cell], tag: str) -> str:
         parts = []
+        row_fill = next((cell.row_fill for cell in cells if cell.row_fill), "")   # \\rowcolor{gray}
         for cell in cells:
             align = cell.align or block.align[cell.column]
-            style = f' style="text-align: {align};"' if align else ""
+            css = [f"text-align: {align};"] * bool(align)
+            if back := paint(cell.fill or row_fill, behind=True):
+                css.append(f"background: {back};")
+            style = f' style="{" ".join(css)}"' if css else ""
             span = (f' colspan="{cell.columns}"' if cell.columns > 1 else "") + \
                    (f' rowspan="{cell.rows}"' if cell.rows > 1 else "")
             parts.append(f"<{tag}{span}{style}>{inline_html(cell.text)}</{tag}>")
@@ -315,6 +321,9 @@ def problems_html(source: str) -> str:
 
 
 def block_html(block: Block) -> str:
+    if block.label and ANCHORS.get():                     # a place for \\pageref to link to
+        place = f'<a id="{escape(label_id(block.label))}"></a>'
+        return place + block_html(dataclasses.replace(block, label=""))
     if block.small:                                       # ::: small: in a <div class="small">
         return f'<div class="small">{block_html(dataclasses.replace(block, small=False))}</div>'
     if block.kind == "heading":                           # ## Lesson {.band}: class="band"
@@ -405,6 +414,9 @@ def block_html(block: Block) -> str:
             lines.append(f'<p class="index-{level}">{inline_html(words)}{", " + more if more else ""}</p>')
         return f'<section class="index">\n<h2 id="index">{escape(block.title)}</h2>\n' + "\n".join(lines) + \
             "\n</section>"
+    if block.kind == "bibliography" and block.style:      # citation-style: author-year: no numbers
+        items = "\n".join(f"<li>{inline_html(words)}</li>" for words in block.items)
+        return f'<ul class="references author-year">\n{items}\n</ul>'
     if block.kind == "bibliography":                      # the references: [1] its words
         items = "\n".join(f'<li id="ref-{number}"><span class="ref-label">[{number}]</span> '
                           f"{inline_html(words)}</li>" for number, words in enumerate(block.items, start=1))
@@ -463,8 +475,9 @@ def to_html(text: str) -> str:
 
 
 def blocks_html(blocks: list[Block]) -> str:
-    """With a [TOC], the headings get ids, for its links to go to."""
-    anchors = ANCHORS.set(any(block.kind == "toc" for block in every_block(blocks)))
+    """With a [TOC] or a \\pageref, the headings and what has a name get ids, for links to go to."""
+    anchors = ANCHORS.set(any(block.kind == "toc" or any(PAGE in words for words in block_words(block))
+                              for block in every_block(blocks)))
     try:
         return "\n".join(block_html(block) for block in blocks)
     finally:

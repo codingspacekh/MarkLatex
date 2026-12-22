@@ -45,3 +45,23 @@ class MacrosTest(unittest.TestCase):
     def test_every_part_of_the_app_gets_them(self):
         blocks = parse("$\\newcommand{\\R}{\\mathbb{R}}$\n\n$$x \\in \\R$$\n")
         self.assertEqual([block.text for block in blocks if block.kind == "math"], ["x \\in \\mathbb{R}"])
+
+
+class WordsTest(unittest.TestCase):
+    """Commands defined and used in the words."""
+
+    def test_in_words_and_formulas(self):
+        note = ("\\newcommand{\\school}{Sisowath}\n\\newcommand{\\R}{\\ensuremath{\\mathbb{R}}}\n"
+                "\\newcommand{\\key}[2][red]{\\textcolor{#1}{#2}}\n\n"
+                "At \\school{}, \\R{} and $x \\in \\R$: \\key{a}.\n")
+        self.assertEqual(with_macros(note), "\nAt Sisowath, $\\mathbb{R}$ and $x \\in {\\mathbb{R}}$: "
+                                            "\\textcolor{red}{a}.\n")
+
+    def test_environments_and_colours(self):
+        note = ("\\newenvironment{rule}[1]{\\textbf{#1}: }{ (end)}\n\\definecolor{brand}{HTML}{1A7F37}\n"
+                "\\begin{rule}{Name}words\\end{rule} \\textcolor{brand}{x}")
+        self.assertEqual(with_macros(note), "\\textbf{Name}: words (end) \\textcolor{#1a7f37}{x}")
+
+    def test_code_is_left(self):
+        note = "\\newcommand{\\a}{b}\n`\\a` \\a\n\n```\n\\newcommand{\\a}{c}\n```\n"
+        self.assertEqual(with_macros(note), "`\\a` b\n\n```\n\\newcommand{\\a}{c}\n```\n")

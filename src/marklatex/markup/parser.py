@@ -14,15 +14,16 @@ from dataclasses import dataclass, field
 from marklatex.markup import list_looks, variation
 from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.formulas import equations
-from marklatex.markup.formulas.base import sidesets
+from marklatex.markup.formulas.base import plain_colours, sidesets
 from marklatex.markup.formulas.chemistry import chemistry_latex
-from marklatex.markup.formulas.macros import formula_pieces, with_macros
+from marklatex.markup.formulas.macros import formula_pieces
 from marklatex.markup.formulas.packages import with_packages
 from marklatex.markup.formulas.units import with_units
 from marklatex.markup.front_matter import formulas_left, split_front_matter
 from marklatex.markup.grid import arrange
 from marklatex.markup.icons import icon_words, with_icons, without_icons
 from marklatex.markup.latex import captions
+from marklatex.markup.latex.captions import Target
 from marklatex.markup.latex.citations import MARK as CITATIONS_MARK
 from marklatex.markup.latex.citations import with_citations
 from marklatex.markup.latex.index import TITLE as INDEX_TITLE
@@ -126,6 +127,7 @@ ENTITY = r"&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});"      
 INLINE = re.compile(
     r"(?P<line_break>\u2028[ \t\n]*|<br[ \t]*/?>[ \t]*)"
     r"|(?P<index_mark>\ue003(?P<index_number>\d+)\ue003)"
+    r"|(?P<page_ref>\ue005(?P<page_label>[^\ue005]*)\ue005(?P<page_words>[^\ue005]*)\ue005)"
     r"|(?P<code>`(?P<code_text>[^`]+)`)"
     r"|(?P<dollar>\\\$)"                                 # \$ is just a dollar sign
     rf"|(?P<math>{MATH})"
@@ -161,7 +163,8 @@ class Block:
                                 # note's footnotes, at its end: items, numbered 1, 2, 3),
                                 # definitions (rows of [word, meaning]), caption (Figure 1:
                                 # words, numbered by captions.py; its title is Figure or Table),
-                                # bibliography (the references a note cites: items, as [1] [2] ...),
+                                # bibliography (the references a note cites: items, as [1] [2] ...,
+                                # or with no numbers: its style is author-year),
                                 # index (\printindex: rows of [level, words, "see x", its marks'
                                 # numbers]; items: the heading each mark is under; text: each
                                 # mark's entry as written, a line each), space ({vspace 1cm}: its
@@ -176,7 +179,7 @@ class Block:
     rows: list[list[str]] = field(default_factory=list)   # for table: the header row first (if any)
     align: list[str] = field(default_factory=list)  # for table: "left", "center", "right" or ""
     number: str = ""            # for math: its equation number, like "1", or "" for none
-    label: str = ""             # for math, a heading or a caption: the name \label{energy} (or
+    label: str = ""             # for math, a heading, a caption or an alert: the name \label{energy} (or
                                 # {#energy}) gives it, for \ref (references.py, captions.py)
     environment: str = ""       # for math: align, gather or multline, written on its own (equations.py)
     row_numbers: list[str] = field(default_factory=list)   # for align and gather: each row's number,
@@ -214,7 +217,8 @@ class Span:
                                 # fill ({fill}: its target is its length, like "4cm", or "" for
                                 # the rest of the line), space (the same, with no dots), strike,
                                 # mark, kbd, sub, sup, footnote (its
-                                # text is its number)
+                                # text is its number), page (\\pageref: its target is the name
+                                # it points at, its text what is there: Figure 1)
     text: str                   # what is shown (for an image: the alt text)
     target: str = ""            # where a link goes, or the image file, a badge's colour, a font
     color: str = ""             # inside [words]{color=red}: the colour of its bold words, formulas ...
@@ -397,7 +401,8 @@ def parse_quote(lines: list[str]) -> Block:
     if lines and (match := ALERT.match(lines[0].strip())):
         alert, title = match[1].lower(), match[2].strip() or match[1].capitalize()
         lines = lines[1:]
-    return Block("quote", text, blocks=parse_blocks("\n".join(lines)), alert=alert, title=title)
+    title, label = captions.named(title) if alert else (title, "")     # Theorem 1 {#thm:a}
+    return Block("quote", text, blocks=parse_blocks("\n".join(lines)), alert=alert, title=title, label=label)
 
 
 def div(line: str) -> tuple[str, str] | None:
@@ -569,8 +574,9 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
 
 
 def portable(latex: str) -> str:
-    """A formula written so every part of the app draws it: \\ce{..} and \\sideset as plain LaTeX."""
-    return sidesets(chemistry_latex(latex))
+    """A formula written so every part of the app draws it: \\ce{..} and \\sideset as plain LaTeX,
+    and red!50 as a #colour."""
+    return plain_colours(sidesets(chemistry_latex(latex)))
 
 
 def parse(text: str) -> list[Block]:
@@ -603,13 +609,13 @@ def parse_body(settings: dict[str, str], body: str,
     body, entries = with_index(body)
     body = in_words(lambda words: with_lengths(words, settings), with_latex_text(body))
     cited = with_citations(body, settings, read)
-    body, notes = footnotes(with_packages(with_units(with_macros(cited.body))))
+    body, notes = footnotes(with_packages(with_units(cited.body)))
     blocks = parse_blocks(body)
     names = captions.numbered(every_block(blocks), settings)   # sections, figures, tables
     if has_references(body) or any(has_references(note) for note in notes):
-        numbers = {block.label: block.number for block in every_block(blocks)
+        numbers = {block.label: Target(block.number, "Equation") for block in every_block(blocks)
                    if block.kind == "math" and block.label and block.number} | names
-        numbers.update((label, number) for block in every_block(blocks)    # a row of an align
+        numbers.update((label, Target(number, "Equation")) for block in every_block(blocks)   # an align's row
                        for label, number in zip(block.row_labels, block.row_numbers, strict=True)
                        if label and number)
         body, notes = with_references(body, numbers), [with_references(note, numbers) for note in notes]
@@ -617,7 +623,8 @@ def parse_body(settings: dict[str, str], body: str,
         captions.numbered(every_block(blocks), settings)
     contents(blocks)
     if cited.references:                               # the list of references, where its mark is
-        blocks = [Block("bibliography", items=cited.references) if block.kind == "paragraph"
+        blocks = [Block("bibliography", items=cited.references,
+                        style="author-year" if cited.author_year else "") if block.kind == "paragraph"
                   and block.text.strip() == CITATIONS_MARK else block for block in blocks]
     if notes:
         blocks.append(Block("footnotes", items=notes))
@@ -894,6 +901,8 @@ def parse_inline(text: str) -> list[Span]:
             spans.append(Span("break", ""))
         elif match["index_mark"]:                        # \index{wave}: nothing shown (index.py)
             spans.append(Span("index", "", match["index_number"]))
+        elif match["page_ref"]:                          # \pageref{fig:a} (references.py)
+            spans.append(Span("page", unmarked(match["page_words"]), match["page_label"]))
         elif match["code"]:
             spans.append(Span("code", match["code_text"]))
         elif match["dollar"]:

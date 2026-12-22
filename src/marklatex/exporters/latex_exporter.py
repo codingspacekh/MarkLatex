@@ -42,13 +42,13 @@ from marklatex.markup.front_matter import (
 )
 from marklatex.markup.icons import PICTURED
 from marklatex.markup.khmer import KHMER_PHRASE, has_khmer
-from marklatex.markup.latex.references import CONTENTS_LEVELS
+from marklatex.markup.latex.references import CONTENTS_LEVELS, PAGE, label_id
 from marklatex.markup.latex.table_spans import Cell, continuing, has_spans, merged, runs_of
 from marklatex.markup.list_looks import shown_marker
 from marklatex.markup.note import Note, NoteFonts, note_fonts
 from marklatex.markup.numbering import list_marker, style_parts
 from marklatex.markup.page_border import Stroke, page_border
-from marklatex.markup.parser import Block, is_web_address, parse_inline, task
+from marklatex.markup.parser import Block, block_words, every_block, is_web_address, parse_inline, task
 from marklatex.markup.shapes import BOX, shape_of
 from marklatex.markup.spacing import Length, is_thin, latex_width, spacing
 from marklatex.markup.styles import LETTERS, SIDES, Look, look_of, paint
@@ -131,6 +131,9 @@ def escape(text: str) -> str:
     return SPECIAL_LETTER.sub(lambda found: SPECIAL[found[0]], text).replace("\u2003", r"\quad{}")
 
 
+HEX_COLOUR = re.compile(r"\\(textcolor|color)\{#([0-9a-fA-F]{6})\}")     # (xcolor writes it another way)
+
+
 def maths(latex: str) -> str:
     """A formula the way LaTeX wants it. The app's formulas are LaTeX already; only
     what the app allows and LaTeX doesn't is changed: Khmer words straight in a
@@ -141,6 +144,7 @@ def maths(latex: str) -> str:
     latex = "".join(piece if TEXT_GROUP.fullmatch(piece)
                     else KHMER_PHRASE.sub(lambda found: rf"\text{{{found[0]}}}", piece) for piece in pieces)
     latex = ARC.sub(r"\\overset{\\frown}{", latex)
+    latex = HEX_COLOUR.sub(lambda found: rf"\{found[1]}[HTML]{{{found[2].upper()}}}", latex)
     pieces = re.split(f"({TEXT_GROUP.pattern})", latex)   # in words, \text{25 °C}, ° stays: ^ is maths only
     return "".join(piece if TEXT_GROUP.fullmatch(piece) else piece.replace("°", r"^{\circ}")
                    for piece in pieces)
@@ -180,6 +184,7 @@ class LatexWriter:
         self.icon_lines: dict[str, str] = {}               # how icons and emoji are drawn, if it has some
         self.split_khmer = False                           # Khmer letters in a font of their own
         self.footnotes: list[str] = []                     # the note's footnotes: [^1] is the first
+        self.paged: set[str] = set()                       # what a \\pageref points at
         self.contents = False                              # past the note's [TOC]: its headings are listed
 
     # ---------- the whole document
@@ -190,6 +195,8 @@ class LatexWriter:
         self.footnotes = next((block.items for block in note.blocks if block.kind == "footnotes"), [])
         self.index_entries = next((block.text.split("\n") for block in note.blocks
                                    if block.kind == "index"), [])
+        self.paged = {label for block in every_block(note.blocks) for words in block_words(block)
+                      for label in re.findall(f"{PAGE}([^{PAGE}]*){PAGE}[^{PAGE}]*{PAGE}", words)}
         body = self.blocks(note.blocks)
         if re.search(r"\\(?:[bx]?cancel|cancelto)\b", body):
             self.packages.add("cancel")                    # \cancel{x}: a slash through x
@@ -631,6 +638,10 @@ class LatexWriter:
 
     def block(self, block: Block) -> str:
         written = self.block_itself(block)
+        for label in (block.label, *block.row_labels):
+            if label in self.paged:                        # \\pageref points at it
+                words = written.rstrip("\n")
+                written = f"{words}\\label{{{label_id(label)}}}" + (written[len(words):] or "\n")
         if block.small:                                    # ::: small: small grey words
             return f"{{\\small\\color{{gray}}\n{written}\\par}}\n\n"
         return written
@@ -683,6 +694,10 @@ class LatexWriter:
             return "\\newpage\n\n"
         if block.kind == "index":                          # \\printindex (made by makeindex)
             return "\\printindex\n\n"
+        if block.kind == "bibliography" and block.style:   # citation-style: author-year
+            items = "\n".join(rf"\item {self.inline(words)}" for words in block.items)
+            return ("\\begin{list}{}{\\setlength{\\leftmargin}{1.5em}\\setlength{\\itemindent}{-1.5em}}\n"
+                    f"{items}\n\\end{{list}}\n\n")
         if block.kind == "bibliography":                   # the references: [1] its words
             items = "\n".join(f"\\item[{{[{number}]}}] {self.inline(words)}"
                               for number, words in enumerate(block.items, start=1))
@@ -695,6 +710,10 @@ class LatexWriter:
             return "\\begin{description}\n" + "\n".join(rows) + "\n\\end{description}\n\n"
         if block.kind == "code" and block.language == "plot":
             return self.drawing(block.text)
+        if block.kind == "code" and block.language == "tikz":   # LaTeX's own drawings: it draws them
+            needs = (("circuitikz", "{circuitikz}"), ("forest", "{forest}"), ("pgfplots", "{axis}"))
+            self.packages |= {name for name, sign in needs if sign in block.text} or {"tikz"}
+            return f"{block.text}\n\n"
         if block.kind == "code":
             note = "% A Mermaid diagram: LaTeX can't draw it, so here is its text.\n" \
                 if block.language == "mermaid" else ""
@@ -986,6 +1005,10 @@ class LatexWriter:
                 if cell.rows > 1:
                     self.packages.add("multirow")
                     words = rf"\multirow{{{cell.rows}}}{{*}}{{{words}}}"
+                for said, command in ((cell.fill, "cellcolor"), (cell.row_fill, "rowcolor")):
+                    if back := paint(said, behind=True) if said else "":
+                        self.packages.add("colortbl")
+                        words = rf"\{command}{{{self.colour(back)}}}{words}"
                 parts.append(self.across(cell.columns, words, column, cell.align, align)
                              if cell.columns > 1 or cell.align else words)
                 column += cell.columns
@@ -1114,6 +1137,8 @@ class LatexWriter:
                 number = int(span.target)
                 if number < len(self.index_entries):
                     parts.append(rf"\index{{{self.index_entries[number]}}}")
+            elif span.kind == "page":                      # \\pageref{fig:a}
+                parts.append(rf"\pageref{{{label_id(span.target)}}}")
             elif span.kind == "footnote":                  # [^1]: LaTeX puts it at the page's foot
                 number = int(span.text) if span.text.isdigit() else 0
                 text = self.footnotes[number - 1] if 0 < number <= len(self.footnotes) else span.text

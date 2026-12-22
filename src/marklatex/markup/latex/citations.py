@@ -24,6 +24,12 @@ The references are numbered in the order the note first cites them, and listed u
 thebibliography list is, or else at the note's end. Only the ones cited are listed
 (\\nocite{key} lists one more; \\nocite{*} all of them). A key with nothing written for
 it shows [?], as in LaTeX. Code is left as it is.
+
+With citation-style: author-year at the note's top (natbib's way), names and years take the
+place of the numbers, and the list is in the order of the names:
+
+    \\citep[see][p.~5]{young}, [see @young, p. 5]     (see Young, 1807, p. 5)
+    \\citet{young}, \\cite{young}, @young             Young (1807)
 """
 import re
 import unicodedata
@@ -37,7 +43,7 @@ KEY = r"[A-Za-z0-9_][\w:.\-/+]*"
 DEFINITION = re.compile(rf"^\[@({KEY})\]:[ \t]?(.*)$")             # [@key]: its words
 # \cite[pre][post]{a,b}, and the commands like it in natbib and biblatex
 LATEX_CITE = re.compile(r"\\(cite|citep|citet|parencite|textcite|autocite|footcite|citeauthor|citeyear"
-                        r"|citealp|citealt|Citet|Textcite|nocite)\*?\s*(?:\[([^\]]*)\])?\s*(?:\[([^\]]*)\])?"
+                        r"|citeyearpar|citealp|citealt|Citet|Citep|Textcite|Parencite|nocite)\*?\s*(?:\[([^\]]*)\])?\s*(?:\[([^\]]*)\])?"
                         r"\s*\{([^{}]*)\}")
 BRACKETED = re.compile(rf"\[((?:[^\[\]]*?)@{KEY}[^\[\]]*)\](?![(:\[])")   # [@a; see @b, p. 5]
 IN_BRACKETS = re.compile(rf"(?:^|(?<=\s))-?@({KEY}\w|[A-Za-z0-9])")   # @ at a word's start
@@ -52,6 +58,8 @@ BIBITEM = re.compile(rf"\\bibitem\s*(?:\[[^\]]*\])?\s*\{{({KEY})\}}")
 MARK = "\ue002references\ue002"         # where the list goes, till the blocks are read
 TITLE = "References"
 UNKNOWN = "?"
+SETTING = "citation-style"
+NO_YEAR = "n.d."
 
 
 @dataclass
@@ -67,6 +75,7 @@ class Found:
     body: str                           # its text: citations as numbers, a mark where the list goes
     references: list[str]               # the list, in order: [1], [2] ...
     title: str = TITLE
+    author_year: bool = False           # no numbers: names and years
 
 
 def has_citations(body: str) -> bool:
@@ -93,6 +102,8 @@ def with_citations(body: str, settings: dict[str, str] | None = None,
                     entries.setdefault(key, entry)
     numbers: dict[str, int] = {}
     everything = False
+    by_name = (settings or {}).get(SETTING, "").strip().lower() in ("author-year", "authoryear")
+    years: dict[str, str] = {}                         # with by_name: 1984, or 1984a and 1984b
 
     def number(key: str) -> int | None:
         if key not in entries:
@@ -108,6 +119,8 @@ def with_citations(body: str, settings: dict[str, str] | None = None,
                 number(key)
             return ""
         pre, post = (first or "", second or "") if second is not None else ("", first or "")
+        if by_name:
+            return named(command, keys, pre, post)
         if command == "citeauthor":
             return " and ".join(author(entries.get(key)) or UNKNOWN for key in keys)
         if command == "citeyear":
@@ -119,6 +132,21 @@ def with_citations(body: str, settings: dict[str, str] | None = None,
             return ", ".join(str(number(key) or UNKNOWN) for key in keys)
         return bracket([number(key) for key in keys], pre, post)
 
+    def named(command: str, keys: list[str], pre: str = "", post: str = "") -> str:
+        """The same with names and years: (Young, 1807), Young (1807)."""
+        parts = []
+        for key in keys:
+            number(key)
+            who, year = author(entries.get(key)) or key, years.get(key, NO_YEAR)
+            if key not in entries:
+                who, year = key, UNKNOWN
+            last = (f", {post}" if post else "") if key == keys[-1] else ""
+            parts.append({"citeauthor": who, "citeyear": year, "citeyearpar": f"({year}{last})",
+                          "citealt": f"{who} {year}{last}", "citealp": f"{who}, {year}{last}"}.get(
+                command, f"{who}, {year}{last}" if command in IN_BRACKETS_TOO else f"{who} ({year}{last})"))
+        words = "; ".join(parts).replace("~", "\u00a0")
+        return f"({pre + ' ' if pre else ''}{words})" if command in IN_BRACKETS_TOO else words
+
     def pandoc(found: re.Match[str]) -> str:
         parts = [part.strip() for part in found[1].split(";")]
         keys = [IN_BRACKETS.search(part) for part in parts]
@@ -128,32 +156,47 @@ def with_citations(body: str, settings: dict[str, str] | None = None,
         for part, key in zip(parts, keys, strict=True):
             assert key is not None
             pre, post = part[:key.start()].strip(), part[key.end():].strip().lstrip(",").strip()
+            if by_name:
+                written.append(named("citep", [key[1]], pre, post)[1:-1])
+                continue
             written.append(bracket([number(key[1])], pre, post)[1:-1])
-        return "[" + ", ".join(written) + "]"
+        return f"({'; '.join(written)})" if by_name else "[" + ", ".join(written) + "]"
 
     def in_text(found: re.Match[str]) -> str:
         key = found[1]
         if key not in entries:
             return found[0]                            # an e-mail's @, or a name: left as it is
+        if by_name:
+            return named("citet", [key])
         return f"{author(entries[key]) or key} [{number(key)}]"
 
-    out, fence = [], ""
-    for line in body.splitlines(keepends=True):
-        opening = FENCE.match(line)
-        if fence:
-            if opening and opening[1][0] == fence[0] and len(opening[1]) >= len(fence):
-                fence = ""
-            out.append(line)
-            continue
-        if opening:
-            fence = opening[1]
-            out.append(line)
-            continue
-        pieces = re.split(r"(`+.*?`+)", line)          # (code, in the odd pieces)
-        out.append("".join(piece if piece.startswith("`") else
-                           IN_TEXT.sub(in_text, BRACKETED.sub(pandoc, LATEX_CITE.sub(latex, piece)))
-                           for piece in pieces))
-    body = "".join(out)
+    def cited(body: str) -> str:
+        out, fence = [], ""
+        for line in body.splitlines(keepends=True):
+            opening = FENCE.match(line)
+            if fence:
+                if opening and opening[1][0] == fence[0] and len(opening[1]) >= len(fence):
+                    fence = ""
+                out.append(line)
+                continue
+            if opening:
+                fence = opening[1]
+                out.append(line)
+                continue
+            pieces = re.split(r"(`+.*?`+)", line)          # (code, in the odd pieces)
+            out.append("".join(piece if piece.startswith("`") else
+                               IN_TEXT.sub(in_text, BRACKETED.sub(pandoc, LATEX_CITE.sub(latex, piece)))
+                               for piece in pieces))
+        return "".join(out)
+
+    if by_name:                                        # which are cited first: years need all of them
+        cited(body)
+        for key in entries if everything else ():
+            number(key)
+        numbers = {key: place for place, key in enumerate(sorted(numbers, key=lambda key: by_author(
+            entries[key])), start=1)}
+        years = letters_after_years(entries, list(numbers))
+    body = cited(body)
     if everything:
         for key in entries:
             number(key)
@@ -163,8 +206,33 @@ def with_citations(body: str, settings: dict[str, str] | None = None,
     if place is None:
         body = body.rstrip("\n") + f"\n\n{MARK}\n"
     body = body.replace(MARK, f"\n## {title} {{-}}\n\n{MARK}\n", 1)
-    listed = [entries[key].text for key in sorted(numbers, key=numbers.__getitem__)]
-    return Found(body, listed, title)
+    listed = [with_year(entries[key], years[key]) if by_name else entries[key].text
+              for key in sorted(numbers, key=numbers.__getitem__)]
+    return Found(body, listed, title, by_name)
+
+
+IN_BRACKETS_TOO = ("citep", "Citep", "parencite", "Parencite", "autocite", "footcite")   # (Young, 1807)
+
+
+def by_author(entry: Entry) -> tuple[list[str], str, str]:
+    """The order of an author-year list: by the names, then the year."""
+    return [name.casefold() for name in entry.names] or [entry.text.casefold()], entry.year, entry.text
+
+
+def letters_after_years(entries: dict[str, Entry], keys: list[str]) -> dict[str, str]:
+    """Each one's year, with a letter after it when the same people wrote two that year:
+    1984a, 1984b."""
+    same: dict[tuple[str, str], list[str]] = {}
+    for key in keys:
+        same.setdefault((author(entries[key]) or key, entries[key].year), []).append(key)
+    return {key: (year or NO_YEAR) + (chr(97 + place % 26) if len(alike) > 1 else "")
+            for (_, year), alike in same.items() for place, key in enumerate(alike)}
+
+
+def with_year(entry: Entry, year: str) -> str:
+    """The reference as it is listed, its year with the letter after it."""
+    start = entry.text.rfind(entry.year) if entry.year and year != entry.year else -1
+    return entry.text if start < 0 else entry.text[:start] + year + entry.text[start + len(entry.year):]
 
 
 def bracket(numbers: list[int | None], pre: str, post: str) -> str:
