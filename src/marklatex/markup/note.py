@@ -10,6 +10,7 @@ from pathlib import Path
 
 from marklatex import assets
 from marklatex.markup.front_matter import is_khmer_digits, note_title, split_front_matter
+from marklatex.markup.includes import Find, has_includes, with_includes
 from marklatex.markup.khmer import has_khmer
 from marklatex.markup.parser import Block, parse_body
 
@@ -25,11 +26,40 @@ class Note:
 
 
 def read_note(text: str, title: str, folder: Path | None = None) -> Note:
-    """folder: the notes folder, where a .bib file the note names is."""
+    """folder: the notes folder, where the notes it puts in (![[Chapter 1]]) and a .bib
+    file it names are. title is the note's own name."""
     settings, body = split_front_matter(text)
+    if folder is not None and has_includes(body):
+        body = with_includes(body, notes_in(folder), (title.casefold(),))
     khmer = has_khmer(body) or has_khmer(" ".join(settings.values())) or is_khmer_digits(settings)
     read = None if folder is None else files_in(folder)
     return Note(text, note_title(settings, title), settings, body, parse_body(settings, body, read), khmer)
+
+
+def notes_in(folder: Path) -> Find:
+    """find(name): the note (or .tex file) called name in folder, as (its name, its
+    text); upper or lower case alike, like [[links]]. None if there is none."""
+    read = files_in(folder)
+
+    def find(name: str) -> tuple[str, str] | None:
+        tries = [name] if Path(name).suffix.lower() in (".md", ".tex", ".txt") else \
+            [name + ".md", name + ".tex", name]
+        wanted = [Path(candidate).name.casefold() for candidate in tries]
+        place = (folder / name).parent
+        names = {}
+        try:                                           # its name as the folder has it
+            inside = ".." not in Path(name).parts and place.resolve().is_relative_to(folder.resolve())
+            if inside and place.is_dir():
+                names = {path.name.casefold(): path for path in place.iterdir()}
+        except OSError:
+            pass
+        for candidate, key in zip(tries, wanted, strict=True):
+            path = names.get(key)
+            text = read(str(place.relative_to(folder) / path.name)) if path else read(candidate)
+            if text is not None:
+                return (path.stem if path else Path(candidate).stem), text
+        return None
+    return find
 
 
 def files_in(folder: Path) -> Callable[[str], str | None]:
