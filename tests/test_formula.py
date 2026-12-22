@@ -221,6 +221,48 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class WordsInFormulasTest(unittest.TestCase):
+    """\\text{...}: mathtext writes what is in it as it is, so LaTeX in it, and the letters
+    the formula fonts hold wrongly, are taken out first."""
+
+    def test_a_degree_sign_in_words_stays_one(self):
+        self.assertEqual(mathtext_latex(r"25\,\text{°C}", False), r"25\,{\degree }\text{C}")
+        self.assertEqual(mathtext_latex(r"\text{at 20 °C}", False), r"\text{at 20 }{\degree }\text{C}")
+        self.assertEqual(mathtext_latex(r"90^\circ + 45°", False), r"90\degree  + 45\degree")
+
+    def test_bold_italic_and_maths_in_words(self):
+        for latex, written in ((r"\text{the \textbf{bold} word}", r"\text{the }\mathbf{bold}\text{ word}"),
+                               (r"\text{an \emph{odd} one}", r"\text{an }\mathit{odd}\text{ one}"),
+                               (r"\text{if $x > 0$, 50\% off}", r"\text{if }{x > 0}\text{, 50% off}")):
+            self.assertEqual(mathtext_latex(latex, False), written)
+        for latex in (r"\text{if $x > 0$}", r"\text{\{a\}~b}", r"\text{ចម្ងាយ ៥ °C}", r"\mbox{a \textit{b}}"):
+            self.assertIsNotNone(draw(latex, 15, "#000000"), latex)
+
+    def test_letters_the_fonts_hold_wrongly(self):
+        for letter, latex in (("±", r"\pm"), ("µ", r"\mu"), ("x²", "x^{2}"), ("§", r"\S"),
+                              ("½", r"{}^{1}\!/{}_{2}")):
+            with self.subTest(letter=letter):
+                self.assertEqual(draw(letter, 15, "#000000").png, draw(latex, 15, "#000000").png)
+        for code in range(0xA0, 0xC5):                   # every one draws, in maths and in words
+            if code > 0xA0:                              # (a space alone draws nothing)
+                self.assertIsNotNone(draw(chr(code), 15, "#000000"), hex(code))
+            self.assertIsNotNone(draw(r"\text{a " + chr(code) + " b}", 15, "#000000"), hex(code))
+
+    def test_other_names_for_brackets_grow_too(self):
+        for name, plain in ((r"\lbrace", r"\{"), (r"\lvert", "|"), (r"\lVert", r"\Vert")):
+            right = name.replace(r"\l", r"\r", 1)
+            plain_right = {r"\{": r"\}"}.get(plain, plain)
+            with self.subTest(name=name):
+                named = draw(rf"\left{name} \frac{{a}}{{b}} \right{right}", 15, "#000000")
+                self.assertEqual(named.png, draw(rf"\left{plain} \frac{{a}}{{b}} \right{plain_right}", 15,
+                                                 "#000000").png)
+
+    def test_the_latex_file_keeps_a_degree_sign_in_words(self):
+        from marklatex.exporters.latex_exporter import maths
+        self.assertEqual(maths(r"25\,\text{°C} + 45°"), r"25\,\text{°C} + 45^{\circ}")
+        self.assertEqual(maths(r"\text{at \textbf{20 °C}}"), r"\text{at \textbf{20 °C}}")
+
+
 class MoreCommandsTest(unittest.TestCase):
     """LaTeX that mathtext doesn't have, which the app draws: braces, \\cancel, \\stackrel ..."""
 

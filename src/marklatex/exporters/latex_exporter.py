@@ -59,7 +59,8 @@ HEADINGS = {1: r"\section*", 2: r"\subsection*", 3: r"\subsubsection*", 4: r"\pa
 
 # Khmer inside a formula: LaTeX's maths letters have none, so the words go in \text{}.
 MATH_WORDS = re.compile(r"\\(mathrm|mathbf|mathit|mathsf|operatorname)\{([^{}]*)\}")
-TEXT_GROUP = re.compile(r"\\(?:text|textbf|textit|textrm|mbox)\{(?:[^{}]|\{[^{}]*\})*\}")
+TEXT_GROUP = re.compile(r"\\(?:text|textbf|textit|textrm|textup|textnormal|textsf|texttt|emph|mbox)"
+                        r"\{(?:[^{}]|\{[^{}]*\})*\}")
 # The app's own short ways of writing, the standard LaTeX way.
 ARC = re.compile(r"\\(?:overarc|arc|wideparen|overparen)\s*\{")
 
@@ -114,13 +115,16 @@ def escape(text: str) -> str:
 def maths(latex: str) -> str:
     """A formula the way LaTeX wants it. The app's formulas are LaTeX already; only
     what the app allows and LaTeX doesn't is changed: Khmer words straight in a
-    formula go in \\text{}, \\arc{AB} becomes \\overset{\\frown}{AB}, and ° becomes ^\\circ."""
+    formula go in \\text{}, \\arc{AB} becomes \\overset{\\frown}{AB}, and ° becomes ^\\circ
+    (but not in words, \\text{°C}, where ^ is not allowed)."""
     latex = MATH_WORDS.sub(lambda found: rf"\text{{{found[2]}}}" if has_khmer(found[2]) else found[0], latex)
     pieces = re.split(f"({TEXT_GROUP.pattern})", latex)   # (the words in \text{} are left alone)
     latex = "".join(piece if TEXT_GROUP.fullmatch(piece)
                     else KHMER_PHRASE.sub(lambda found: rf"\text{{{found[0]}}}", piece) for piece in pieces)
     latex = ARC.sub(r"\\overset{\\frown}{", latex)
-    return latex.replace("°", r"^{\circ}")
+    pieces = re.split(f"({TEXT_GROUP.pattern})", latex)   # in words, \text{25 °C}, ° stays: ^ is maths only
+    return "".join(piece if TEXT_GROUP.fullmatch(piece) else piece.replace("°", r"^{\circ}")
+                   for piece in pieces)
 
 
 def display(latex: str, number: str = "") -> str:

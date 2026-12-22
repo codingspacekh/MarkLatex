@@ -143,6 +143,8 @@ $$
 | `\SI{3}{m/s}`, `\si{\kilo\ohm}`, `\SI{20}{\celsius}` | \SI{3}{m/s}, \si{\kilo\ohm}, \SI{20}{\celsius} |
 | `\num{6.02e23}`, `\ang{30}` | \num{6.02e23}, \ang{30} |
 | `\boxed{x = 4}` | $\boxed{x = 4}$ |
+| `\text{at 20 °C, \textbf{boiling}}` | $\text{at 20 °C, \textbf{boiling}}$ |
+| `\left\lvert \frac{a}{b} \right\rvert` | $\left\lvert \frac{a}{b} \right\rvert$ |
 | `\textbf{bold}` in maths | $\textbf{bold}$ |
 | `\vec{F}` `\overline{AB}` | $\vec{F}$ $\overline{AB}$ |
 

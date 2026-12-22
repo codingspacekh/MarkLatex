@@ -21,6 +21,7 @@ import io
 import math
 import re
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -38,8 +39,8 @@ from marklatex.markup.khmer import KHMER, KHMER_PHRASE
 
 # LaTeX that mathtext doesn't know, and what it does know that means the same.
 ALIASES = {
-    r"\le": r"\leq", r"\ge": r"\geq", r"\tfrac": r"\frac", r"\lvert": "|", r"\rvert": "|",
-    r"\lVert": r"\Vert", r"\rVert": r"\Vert", r"\implies": r"\Rightarrow", r"\iff": r"\Leftrightarrow",
+    r"\le": r"\leq", r"\ge": r"\geq", r"\tfrac": r"\frac",
+    r"\implies": r"\Rightarrow", r"\iff": r"\Leftrightarrow",
     r"\land": r"\wedge", r"\lor": r"\vee", r"\quad": r"\ \ \ \ ", r"\qquad": r"\ \ \ \ \ \ \ \ ",
     r"\textstyle": "", r"\dbinom": r"\binom", r"\tbinom": r"\binom",
     r"\bmod": r"\ \mathrm{mod}\ ", r"\mod": r"\quad\mathrm{mod}\ ",
@@ -145,6 +146,22 @@ TEXT_STYLES = {"textbf": "mathbf", "textit": "mathit", "emph": "mathit", "textrm
                "textup": "mathrm", "textnormal": "mathrm", "textsf": "mathsf", "texttt": "mathtt",
                "textsc": "mathrm"}
 TEXT_COMMAND = re.compile(r"\\(" + "|".join(TEXT_STYLES) + r")\{([^{}]*)\}")
+# Plain words, \text{at 25 °C}: mathtext writes what is in them as it is, commands and all
+# ("\textbf" in letters). So what LaTeX allows in them comes out first (words_apart), and
+# nothing that changes the maths (° -> \degree ...) reaches inside (outside_words).
+WORDS = re.compile(r"\\(?:text|textrm|textup|textnormal|mbox)\s*\{")
+# The formula fonts (Computer Modern) keep TeX's old order of letters: from U+00A0 to
+# U+00C4 they hold other letters (° is fl, ± ffi, ² ffl, µ an accent, £ Θ ...). Those are
+# written as LaTeX's own symbols, or else taken from the normal font (\mathdefault).
+ODD_LETTER = re.compile("[\u00a0-\u00c4]")
+LETTERS = {"°": r"\degree ", "±": r"\pm ", "µ": r"\mu ", "¹": "^{1}", "²": "^{2}", "³": "^{3}",
+           "½": r"{}^{1}\!/{}_{2}", "¼": r"{}^{1}\!/{}_{4}", "¾": r"{}^{3}\!/{}_{4}", "§": r"\S ",
+           "¶": r"\P ", "©": r"\copyright ", "®": r"\circledR ", "£": r"\mathfrak{£}", "\u00a0": r"\ "}
+TEXT_ESCAPES = {"%": "%", "&": "&", "_": "_", "#": "#", " ": " ", ",": " ", ";": " ", ":": " ", "!": ""}
+# Other names for brackets: \left only sizes the ones it knows, so they are swapped first.
+BRACKET_NAMES = {"lbrace": r"\{", "rbrace": r"\}", "lvert": "|", "rvert": "|", "lVert": r"\Vert",
+                 "rVert": r"\Vert"}
+BRACKET_NAME = re.compile(r"\\(" + "|".join(BRACKET_NAMES) + r")(?![a-zA-Z])")
 
 
 
@@ -426,6 +443,7 @@ def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     """Our LaTeX in words mathtext knows. A formula on its own line (display) gets
     full-size fractions, like LaTeX's \\displaystyle, which mathtext doesn't have."""
     latex = plain_forms(chemistry_latex(latex), display)   # \ce{2H2 + O2 -> 2H2O}: plain LaTeX first
+    latex = BRACKET_NAME.sub(lambda found: BRACKET_NAMES[found[1]], words_apart(latex))
     latex = CFRAC_SIDE.sub(r"\\cfrac", COLOUR.sub("", latex))
     latex = NOT_SIGN.sub(lambda found: NOT.get(found[1], found[0]), latex)
     latex = with_arcs(big_brackets(spaced(with_braces(hidden_khmer(latex)))), wide=wide_arcs)
@@ -455,10 +473,97 @@ def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     latex = re.sub(r"\s*\n\s*", " ", latex)     # a new line is a space, like in LaTeX; mathtext fails on it
     latex = re.sub(r"(?<!\\)\\&", "&", latex)          # \& (a grid's cells are cut at & before this)
     # := as one sign, ≔: mathtext puts a space after a colon, LaTeX doesn't between two relations
-    latex = latex.replace(":=", r"\;≔\;").replace("=:", r"\;≕\;").replace("£", r"\mathfrak{£}")
-    latex = DEGREE.sub(r"\\degree ", LONE_PLUS.sub("^{+}", LONE_MINUS.sub(r"^{\\minus}", latex)))
+    def maths(part: str) -> str:
+        part = part.replace(":=", r"\;≔\;").replace("=:", r"\;≕\;")
+        part = DEGREE.sub(r"\\degree ", LONE_PLUS.sub("^{+}", LONE_MINUS.sub(r"^{\\minus}", part)))
+        return ODD_LETTER.sub(lambda found: letter_form(found[0]), part)
+    latex = outside_words(latex, maths)
     latex = PMOD.sub(r"\\quad(\\mathrm{mod}\\ \1)", TEXT_COMMAND.sub(words, latex))
     return long_arrows(COMMAND.sub(swap, latex).strip())
+
+
+def words_apart(latex: str) -> str:
+    """Plain words with LaTeX in them, \\text{the \\textbf{bold} word, if $x > 0$}, as
+    pieces mathtext can draw: \\text{the }\\textbf{bold}\\text{ word, if }{x > 0}."""
+    out, at = [], 0
+    for found in WORDS.finditer(latex):
+        if found.start() < at:
+            continue
+        end = group_end(latex, found.end() - 1)
+        inside = latex[found.end():end - 1]
+        out.append(latex[at:found.start()])
+        plain = "\\" not in inside and "$" not in inside and not ODD_LETTER.search(inside)
+        out.append(found[0] + inside + "}" if plain else word_pieces(inside))
+        at = end
+    return "".join(out) + latex[at:]
+
+
+def word_pieces(inside: str) -> str:
+    """What is in a \\text{}: words, \\textbf{..} and the like, $maths$ and commands."""
+    pieces: list[str] = []
+    words = ""
+    def words_done() -> None:
+        nonlocal words
+        if words:
+            pieces.append(r"\text{" + words + "}")
+        words = ""
+    at = 0
+    while at < len(inside):
+        letter = inside[at]
+        if letter == "$":
+            end = inside.find("$", at + 1)
+            end = len(inside) if end < 0 else end
+            words_done()
+            pieces.append("{" + inside[at + 1:end] + "}")
+            at = end + 1
+        elif letter == "\\" and at + 1 < len(inside) and not inside[at + 1].isalpha():
+            if inside[at + 1] in TEXT_ESCAPES:                # \%, \&, \_ ... and spaces
+                words += TEXT_ESCAPES[inside[at + 1]]
+            else:                                         # \{, \}, \$: as maths
+                words_done()
+                pieces.append("{\\" + inside[at + 1] + "}")
+            at += 2
+        elif letter == "\\":
+            name = re.match(r"\\([a-zA-Z]+)\s*", inside[at:])
+            assert name is not None
+            start = at + name.end()
+            words_done()
+            if start < len(inside) and inside[start] == "{" and (name[1] in TEXT_STYLES or WORDS.match(
+                    inside, at)):
+                end = group_end(inside, start)
+                pieces.append(words_apart(inside[at:end]))   # \textbf{..}: drawn as \mathbf
+                at = end
+            else:
+                pieces.append("{\\" + name[1] + "}")         # \LaTeX, \quad ...: as maths
+                at = start
+        elif ODD_LETTER.match(letter):                    # °, ±, ² ...: see LETTERS
+            words_done()
+            pieces.append("{" + letter_form(letter, after_words=True) + "}")
+            at += 1
+        else:
+            words += " " if letter == "~" else letter
+            at += 1
+    words_done()
+    return "".join(pieces)
+
+
+def letter_form(letter: str, after_words: bool = False) -> str:
+    """One of the letters the formula fonts hold wrongly (ODD_LETTER), as mathtext draws it
+    right. After words, a ² has nothing to sit on: it gets an empty one, {}^{2}."""
+    form = LETTERS.get(letter, r"\mathdefault{" + letter + "}")
+    return "{}" + form if after_words and form.startswith("^") else form
+
+
+def outside_words(latex: str, change: Callable[[str], str]) -> str:
+    """latex with change made to it, but not to the plain words in its \\text{}."""
+    out, at = [], 0
+    for found in WORDS.finditer(latex):
+        if found.start() < at:
+            continue
+        end = group_end(latex, found.end() - 1)
+        out += [change(latex[at:found.start()]), latex[found.start():end]]
+        at = end
+    return "".join(out) + change(latex[at:])
 
 
 def binomials(latex: str, display: bool) -> str:
