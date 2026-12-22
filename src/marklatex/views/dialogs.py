@@ -2,7 +2,7 @@
 and the view uses one of these. That keeps tkinter out of the presenters."""
 import tkinter
 from pathlib import Path
-from tkinter import filedialog, messagebox
+from tkinter import filedialog
 
 import customtkinter as ctk
 
@@ -147,11 +147,52 @@ def ask_save(parent, name):
 
 
 def show_info(parent, title, message):
-    messagebox.showinfo(title, message, parent=parent)
+    """A message to read, with OK: in the app's look, not the system's plain box."""
+    ask_choice(parent, title, message, [("OK", True, "primary")], cancel=True)
 
 
 def show_error(parent, message):
-    messagebox.showerror("Oops", message, parent=parent)
+    ask_choice(parent, "Something went wrong", message, [("OK", True, "primary")], cancel=True)
+
+
+class ShortcutsDialog:
+    """Help ▸ Keyboard Shortcuts: each key in a little box, and what it does, in two
+    columns. shortcuts: (key, what it does), like ("Cmd+B", "Bold")."""
+
+    def __init__(self, parent, shortcuts):
+        self.window = window = small_window(parent, "Keyboard shortcuts")
+        ctk.CTkLabel(window, text="Keyboard shortcuts", font=ui_font(17, "bold"), anchor="w").pack(
+            fill="x", padx=22, pady=(20, 2))
+        ctk.CTkLabel(window, text="They are also in the menus, and in each button's tooltip.",
+                     text_color=MUTED, anchor="w").pack(fill="x", padx=22, pady=(0, 12))
+        columns = ctk.CTkFrame(window, fg_color="transparent")
+        columns.pack(fill="x", padx=22)
+        half = (len(shortcuts) + 1) // 2
+        for number, part in enumerate((shortcuts[:half], shortcuts[half:])):
+            column = ctk.CTkFrame(columns, fg_color="transparent")
+            column.grid(row=0, column=number, sticky="n", padx=(0, 28) if number == 0 else 0)
+            for row, (key, does) in enumerate(part):
+                ctk.CTkLabel(column, text=key_words(key), font=ui_font(13, "bold"), fg_color=HOVER,
+                             corner_radius=6, height=24, width=64).grid(row=row, column=0, sticky="w", pady=3)
+                ctk.CTkLabel(column, text=does, anchor="w", font=ui_font(14)).grid(
+                    row=row, column=1, sticky="w", padx=(12, 0))
+        row = ctk.CTkFrame(window, fg_color="transparent")
+        row.pack(fill="x", padx=22, pady=(18, 20))
+        ctk.CTkButton(row, text="Close", width=96, height=34, font=ui_font(14, "bold"),
+                      command=window.destroy).pack(side="right")
+        window.bind("<Return>", lambda event: window.destroy())
+        center_on_screen(window, over=parent.winfo_toplevel())
+
+
+def key_words(key):
+    """ "Cmd+B" as a Mac writes it, ⌘B; "Ctrl+B" stays."""
+    return "⌘" + key[4:] if key.startswith("Cmd+") else key
+
+
+def show_shortcuts(parent, shortcuts):
+    dialog = ShortcutsDialog(parent, shortcuts)
+    dialog.window.after(50, dialog.window.grab_set)
+    parent.wait_window(dialog.window)
 
 
 def ask_folder(parent, title="Open a project: choose its folder"):

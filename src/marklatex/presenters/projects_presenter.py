@@ -132,12 +132,12 @@ class ProjectsPresenter:
 
     def project_menu(self):
         """The project button at the foot of the sidebar: switch, make, close."""
-        items = [("New Project…", self.new_project), ("Open Project…", self.open_project)]
+        items = [("New Project…", self.new_project, "plus"), ("Open Project…", self.open_project, "folder")]
         recent = [project for project in self.welcome_page().recent if project.exists]
         if recent:
             items.append(None)
-            items += [(project.name, lambda folder=project.folder: self.open_project(folder))
+            items += [(project.name, lambda folder=project.folder: self.open_project(folder), "")
                       for project in recent[:8]]
         if self.projects.current is not None:
-            items += [None, ("Close Project", self.close_project)]
+            items += [None, ("Close Project", self.close_project, "close")]
         self.sidebar.show_project_menu(items)

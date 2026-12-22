@@ -23,7 +23,7 @@ class SidebarView(Protocol):
     def confirm(self, question, action="Yes"): ...  # action: the yes button's words
     def show_error(self, message): ...
     def ask_folder(self): ...
-    def show_project_menu(self, items): ...      # [(label, does) or None for a line]
+    def show_project_menu(self, items): ...      # [(label, does, icon) or None for a line]
 
 
 class TabsView(Protocol):

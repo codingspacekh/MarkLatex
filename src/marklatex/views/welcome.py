@@ -57,6 +57,8 @@ class Welcome(ctk.CTkFrame):
         self.link(start, "plus", "New project…", presenter.new_project)
         self.link(start, "folder", "Open project…", presenter.open_project)
         self.link(start, "markdown", f"Open a Markdown file…  ({KEY}O)", self.actions.get("open file"))
+        if page.project:
+            self.link(start, "close", f"Close {page.project}", presenter.close_project)
         learn = self.part(row, "Learn")
         learn.pack(side="left", anchor="n", fill="x", expand=True, padx=(30, 0))
         self.link(learn, "help", "Cheat sheets", self.actions.get("cheat sheets"))

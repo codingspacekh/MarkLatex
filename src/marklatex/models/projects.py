@@ -39,11 +39,17 @@ class Projects:
         self.store = store
         if not settings.projects_ready:
             self.make_ready(first_folder)
+        if not settings.copies_put_away:
+            if first_folder is not None and first_folder.is_dir():
+                put_away_copies(first_folder)
+            settings.copies_put_away = True
+            settings.save()
 
     def make_ready(self, first_folder: Path | None) -> None:
         """Before 1.2 there was one notes folder, with copies of the cheat sheets in it:
         it becomes a project, with its pins, and the copies nobody changed go (the app
-        opens the cheat sheets itself now). A new user starts on the welcome page."""
+        opens the cheat sheets itself now: put_away_copies). A new user starts on the
+        welcome page."""
         settings = self.settings
         folder = Path(settings.notes_folder) if settings.notes_folder else first_folder
         if folder is not None and folder.is_dir() and any(folder.glob(f"*{EXTENSION}")):
@@ -51,7 +57,6 @@ class Projects:
             settings.recent_projects = [str(folder)]
             if settings.pinned:
                 settings.pins[str(folder)] = list(settings.pinned)
-            remove_unchanged_copies(folder)
         else:
             settings.notes_folder = ""
         settings.pinned = []
@@ -123,21 +128,40 @@ def starting_notes(kind: str, name: str) -> tuple[dict[str, str], str]:
         return {name: examples["Example - Physics paper"]}, name
     if kind == "Worksheet":
         return {name: examples["Example - Worksheet"]}, name
-    return {name: f"# {name}\n\n"}, name
+    return {"Untitled": ""}, "Untitled"                    # Empty: one empty note
 
 
-def remove_unchanged_copies(folder: Path) -> None:
-    """The cheat sheets and samples that the app before 1.2 copied into the notes
-    folder, if they are still word for word as the app has them (a changed one is the
-    user's: it stays)."""
-    originals = dict(guides())
+OLD_COPIES = "Old copies of the cheat sheets"      # a folder in the old notes folder
+FIRST_NOTE = "Welcome"                             # the note the app before 1.2 started with
+
+
+def put_away_copies(folder: Path) -> None:
+    """The cheat sheets, examples and samples that the app before 1.2 copied into the
+    notes folder (and its Welcome note) leave the project's list: a copy still word for
+    word as the app has it goes, with its older versions; one that differs (changed, or
+    from an older version of the app) moves to a folder inside, OLD_COPIES, so nothing
+    of the user's is lost."""
+    originals: dict[str, str | None] = dict(guides())
     originals.update({SAMPLE_PREFIX + sample.name: sample_text(sample.name) for sample in samples()})
+    originals[FIRST_NOTE] = None
+    originals.update({path.stem: None for path in folder.glob(f"{SAMPLE_PREFIX}*{EXTENSION}")
+                      if path.stem not in originals})      # samples the app has no more
     for name, text in originals.items():
         path = folder / f"{name}{EXTENSION}"
         try:
-            if path.is_file() and path.read_text(encoding="utf-8") == text:
+            if not path.is_file():
+                continue
+            if path.read_text(encoding="utf-8") == text:
                 path.unlink()
                 shutil.rmtree(folder / HISTORY / name, ignore_errors=True)
+                continue
+            old = folder / OLD_COPIES
+            old.mkdir(exist_ok=True)
+            if not (old / path.name).exists():             # never over one put there before
+                path.rename(old / path.name)
+                if (folder / HISTORY / name).is_dir():
+                    (old / HISTORY).mkdir(exist_ok=True)
+                    (folder / HISTORY / name).rename(old / HISTORY / name)
         except (OSError, UnicodeDecodeError):
             pass                                           # leave anything odd as it is
 

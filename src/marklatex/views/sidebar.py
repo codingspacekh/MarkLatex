@@ -1,12 +1,11 @@
 import sys
-import tkinter
 
 import customtkinter as ctk
 from PIL import Image
 
 from marklatex.config import APP_NAME
 from marklatex.views import dialogs
-from marklatex.views.dropdown import Dropdown
+from marklatex.views.dropdown import Dropdown, Popup, Row
 from marklatex.views.icon import ICON_PNG
 from marklatex.views.icons import icon
 from marklatex.views.repaint import quiet_scrollbar
@@ -104,6 +103,7 @@ class Sidebar(ctk.CTkFrame):
                                     compound="left", **dict(QUIET, text_color=MUTED), corner_radius=8,
                                     font=ui_font(12), command=lambda: self.projects.project_menu())
         tip(self.folder, "This project: click to open another, make a new one, or close it")
+        self.project_popup = Popup(self.folder)
         self.folder.pack(side="left", fill="x", expand=True)
 
     def switch_mode(self, mode):
@@ -144,15 +144,9 @@ class Sidebar(ctk.CTkFrame):
                               font=ui_font(12, "bold" if name else "normal"))
 
     def show_project_menu(self, items):
-        """items: (label, does) or None for a line, popped up over the project button."""
-        menu = tkinter.Menu(self, tearoff=False)
-        for item in items:
-            if item is None:
-                menu.add_separator()
-            else:
-                menu.add_command(label=item[0], command=item[1])
-        button = self.folder
-        menu.tk_popup(button.winfo_rootx(), button.winfo_rooty() - 10 - 24 * len(items))
+        """items: (label, does, icon) or None for a line, in a list over the project button."""
+        self.project_popup.toggle([item and Row(item[0], item[1], icon=item[2]) for item in items],
+                                  width=250)
 
     def on_tag_menu(self, label):
         self.presenter.tag_chosen(self.tag_labels.get(label))   # None for ALL_NOTES

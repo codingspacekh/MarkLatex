@@ -65,7 +65,7 @@ class SamplesTest(unittest.TestCase):
 
     def test_each_has_a_title(self):
         found = samples()
-        self.assertGreaterEqual(len(found), 9)
+        self.assertGreaterEqual(len(found), 7)
         for sample in found:
             with self.subTest(sample=sample.name):
                 self.assertTrue(sample.title)

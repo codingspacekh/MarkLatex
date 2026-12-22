@@ -13,6 +13,7 @@ class Settings:
     notes_folder: str = ""             # the project open last ("" = none: the welcome page)
     recent_projects: list[str] = field(default_factory=list)   # project folders, latest first
     projects_ready: bool = False       # the notes folder of before 1.2 is a project by now
+    copies_put_away: bool = False      # ... and the cheat sheets copied into it are out of its list
     autosave: bool = True              # save by itself a moment after you stop typing
     show_sidebar: bool = True          # the list of notes on the left
     split: float = 0.5                 # how much of the width the editor gets; the preview has the rest

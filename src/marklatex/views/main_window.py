@@ -90,6 +90,7 @@ class MainWindow(ctk.CTk):
             self.welcome = Welcome(self)              # in the panes' place, while no note is open
             self.welcome.grid(row=2, column=1, sticky="nsew")
             self.welcome.grid_remove()
+            self.welcome_shown = False
             self.split = 0.5                      # how much of the width the editor gets
             self.preview_visible = True
             self.set_split(self.split)
@@ -151,8 +152,7 @@ class MainWindow(ctk.CTk):
                 self.editor.take_key(sequence, handler)
 
     def show_shortcuts(self):
-        lines = [f"{key_name(key):<9} {description}" for key, description, _ in self.shortcuts]
-        dialogs.show_info(self, "Keyboard shortcuts", "\n".join(lines))
+        dialogs.show_shortcuts(self, [(key_name(key), description) for key, description, _ in self.shortcuts])
 
     # ---------- called by presenters ----------
     def show_title(self, name, dirty):
@@ -277,14 +277,21 @@ class MainWindow(ctk.CTk):
 
     # ---------- projects (for the ProjectsPresenter) ----------
     def show_welcome(self, page, presenter):
+        """No note open: the welcome page in the panes' place, and no toolbar (it has
+        nothing to work on)."""
         self.welcome.show(page, presenter)
+        self.welcome_shown = True
         self.panes.grid_remove()
+        self.toolbar.grid_remove()
         self.welcome.grid()
 
     def hide_welcome(self):
-        if self.welcome.winfo_ismapped() or not self.panes.winfo_ismapped():
-            self.welcome.grid_remove()
-            self.panes.grid()
+        if not self.welcome_shown:              # (called each time a tab is chosen)
+            return
+        self.welcome_shown = False
+        self.welcome.grid_remove()
+        self.toolbar.grid()
+        self.panes.grid()
 
     def show_read_only(self, read_only, can_copy):
         """The bar over a cheat sheet or a sample: it can't be changed here, but copied."""

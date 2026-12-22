@@ -185,15 +185,14 @@ class NotesPresenter:
         if not self.store.is_open:
             self.sidebar.show_error(NO_PROJECT)
             return
-        name = self.sidebar.ask_name("New note", self.store.unique_name())
-        if name is not None:                   # None means Cancel
-            self.create_and_open(name)
+        self.create_and_open(self.store.unique_name(), heading=False)   # Untitled, Untitled 2 ...: empty
 
-    def create_and_open(self, name):
-        """Make a note that starts with its name as a heading, then open it."""
+    def create_and_open(self, name, heading=True):
+        """Make a note, then open it. heading: it starts with its name as a heading (a
+        note made from a [[link]]); a new note starts empty."""
         try:
             name = check_name(name)            # tidy it first, so the heading matches the name
-            self.store.create(name, f"# {name}\n\n")
+            self.store.create(name, f"# {name}\n\n" if heading else "")
         except (NoteError, OSError) as error:
             self.sidebar.show_error(str(error))
             return

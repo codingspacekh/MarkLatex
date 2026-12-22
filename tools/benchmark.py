@@ -55,8 +55,9 @@ from marklatex import __version__  # noqa: E402
 
 SAVED = ROOT / "benchmark"
 SAMPLES = ROOT / "src" / "marklatex" / "assets" / "samples"
-# Formulas, Khmer, drawings, an exam: the samples timed when not --all.
-USUAL = ("9709 Mathematics cheat sheet", "Khmer physics cheat sheet", "Geometry lesson", "Bac II mock exam")
+# Formulas, Khmer, drawings, a worksheet: the samples timed when not --all.
+USUAL = ("9709 Mathematics cheat sheet", "Khmer physics cheat sheet", "Geometry lesson",
+         "Chemistry worksheet")
 SLOWER = 0.15                  # a time this much longer (and 0.2 s or more) is shown as slower
 MEASURES = ("first PDF", "PDF", "preview", "web page", "LaTeX file")
 

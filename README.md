@@ -31,17 +31,21 @@ recent projects, like VS Code's; so does the project's name at the foot of the s
 
 | Kind | Starts with |
 |:--|:--|
-| Empty | one empty note |
+| Empty | one empty note, Untitled |
 | Book | a book note with the contents and `\include{Chapter 1}`, `\include{Chapter 2}`, and the two chapter notes: export the book note for the whole book |
 | Exam paper | an exam paper with a front page, to change |
 | Worksheet | a worksheet with name and class boxes, to change |
 
-Any folder can be opened as a project: its .md files are the notes. File ▸ Close Project
-goes back to the welcome page. Pinned notes are kept for each project.
+Any folder can be opened as a project: its .md files are the notes. **New note** (+, or
+Ctrl+N) makes an empty note called Untitled (then Untitled 2 ...): rename it with the
+pencil. Close Project (in the project's menu, on the welcome page, or in File) goes back
+to the welcome page, where the toolbar is hidden until a note is open. Pinned notes are
+kept for each project.
 
-(Before 1.2 there was one notes folder, ~/MarkLatex/notes: it becomes the first project,
-and the copies of the cheat sheets in it that were never changed are taken out, since the
-app opens the cheat sheets itself now. Before 1.0 the app was called Markdown Notes, with
+(Before 1.2 there was one notes folder, ~/MarkLatex/notes: it becomes the first project.
+The app opens the cheat sheets itself now, so the copies of them in it leave its list: a
+copy never changed is deleted, and any other (with the old Welcome note and the samples'
+copies) moves to a folder inside it, "Old copies of the cheat sheets", so nothing is lost. Before 1.0 the app was called Markdown Notes, with
 a folder MarkdownNotes: the first start renames it to MarkLatex, so your notes come along.)
 
 You can also open any Markdown file on your computer with Open (Ctrl+O), or by naming it:
@@ -62,8 +66,7 @@ in a note opens the cheat sheet when the project has no note of that name.
 
 The **Samples** tab in the sidebar lists whole documents made with the app: cheat sheets
 for Cambridge 9702 Physics and 9709 Mathematics and the IMO, a geometry lesson (in one
-and two columns), a chemistry worksheet, a Khmer physics cheat sheet, and Bac II maths
-papers in Khmer. Click one to read it or export it; like a cheat sheet, it opens
+and two columns), a chemistry worksheet and a Khmer physics cheat sheet. Click one to read it or export it; like a cheat sheet, it opens
 read-only, and Copy into this project makes it a note of your own (a note of the same
 name is never written over: the copy gets a free name).
 

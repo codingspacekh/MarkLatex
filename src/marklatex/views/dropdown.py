@@ -54,6 +54,7 @@ class Popup:
         self.watching = False               # the window's clicks and moves, once open() is first used
 
     def toggle(self, rows, width=0):
+        """rows: Row, or None for a line."""
         if self.window is not None:
             self.close()
         else:
@@ -62,6 +63,9 @@ class Popup:
     def open(self, rows, width=0):
         owner = self.owner
         window = self.window = tk.Toplevel(owner)
+        # Under the owner from the start, so it never shows at the screen's corner first.
+        # (Not hidden till then: withdraw() or -alpha makes a Mac's round corners black.)
+        window.wm_geometry(f"+{owner.winfo_rootx()}+{owner.winfo_rooty() + owner.winfo_height() + 4}")
         window.wm_overrideredirect(True)        # no title bar
         if sys.platform == "darwin":            # see-through round corners (a Mac "help"
             window.configure(background="systemTransparent")      # window draws them black)
@@ -87,7 +91,10 @@ class Popup:
             inside = ctk.CTkFrame(frame, fg_color="transparent")
             inside.pack(fill="both", expand=True, padx=5, pady=5)
         for row in rows:
-            self.add_row(inside, row)
+            if row is None:                     # a line between groups
+                ctk.CTkFrame(inside, height=1, fg_color=LINE).pack(fill="x", padx=6, pady=4)
+            else:
+                self.add_row(inside, row)
 
         window.update_idletasks()
         height = window.winfo_reqheight()
@@ -95,8 +102,9 @@ class Popup:
         top = owner.winfo_toplevel()
         right = top.winfo_rootx() + top.winfo_width() - 8      # inside the window, at the right
         x = max(0, min(x, right - width, owner.winfo_screenwidth() - width))
-        if y + height > owner.winfo_screenheight() - 40:       # no room below: above
-            y = owner.winfo_rooty() - height - 4
+        bottom = min(top.winfo_rooty() + top.winfo_height(), owner.winfo_screenheight() - 40)
+        if y + height > bottom:                  # no room below, in the window: above
+            y = max(0, owner.winfo_rooty() - height - 4)
         window.wm_geometry(f"{width}x{height}+{x}+{y}")
         window.bind("<Escape>", lambda event: self.close())
         if not self.watching:

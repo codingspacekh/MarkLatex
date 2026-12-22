@@ -6,7 +6,7 @@ from pathlib import Path
 
 from marklatex.models.history import VersionHistory
 from marklatex.models.note_store import NoteError, NoteStore
-from marklatex.models.projects import KINDS, Projects
+from marklatex.models.projects import KINDS, OLD_COPIES, Projects
 from marklatex.models.settings import Settings
 from marklatex.models.starter_notes import FIRST_GUIDE, guides
 from marklatex.models.workspace import Workspace
@@ -51,8 +51,28 @@ class ProjectsTest(Home):
         self.assertEqual([project.name for project in projects.recent()], ["notes"])
         self.assertEqual(self.settings.pins_of(notes), ["Plan"])
         self.assertFalse((notes / f"{FIRST_GUIDE}.md").exists())         # the app has it
-        self.assertTrue((notes / "Cheat sheet - Math.md").exists())      # the user's: kept
+        self.assertFalse((notes / "Cheat sheet - Math.md").exists())     # changed: put away,
+        self.assertEqual((notes / OLD_COPIES / "Cheat sheet - Math.md").read_text(encoding="utf-8"),
+                         "my own changes")                               # not lost
         self.assertTrue((notes / "Plan.md").exists())
+
+    def test_copies_from_an_older_app_are_put_away(self):
+        notes = self.folder("notes", "Plan", "Welcome", "Sample - Old paper", "Cheat sheet - Drawings")
+        history = notes / ".history" / "Welcome"
+        history.mkdir(parents=True)
+        (history / "2026-12-01 10-00-00.md").write_text("# Hello", encoding="utf-8")
+        self.settings.projects_ready = True                  # 1.2 started once already
+        projects = Projects(self.settings, self.store, first_folder=notes)
+        projects.open(notes)
+        self.assertEqual([note.name for note in self.store.list_notes()], ["Plan"])
+        old = notes / OLD_COPIES
+        self.assertEqual(sorted(path.name for path in old.glob("*.md")),
+                         ["Cheat sheet - Drawings.md", "Sample - Old paper.md", "Welcome.md"])
+        self.assertTrue((old / ".history" / "Welcome" / "2026-12-01 10-00-00.md").is_file())
+        self.assertTrue(Settings.load(self.settings.path).copies_put_away)
+        (notes / "Welcome.md").write_text("mine", encoding="utf-8")           # once only:
+        Projects(self.settings, self.store, first_folder=notes)
+        self.assertTrue((notes / "Welcome.md").exists())                      # a new one stays
 
     def test_it_is_made_ready_once(self):
         notes = self.folder("notes", "Plan")
@@ -80,8 +100,11 @@ class ProjectsTest(Home):
             project, first = projects.create(self.home, f"My {kind}", kind)
             with self.subTest(kind=kind):
                 self.assertEqual(projects.current, project)
-                self.assertEqual(first, f"My {kind}")
-                self.assertTrue(self.store.read(first))
+                if kind == "Empty":                              # one empty note, Untitled
+                    self.assertEqual((first, self.store.read(first)), ("Untitled", ""))
+                else:
+                    self.assertEqual(first, f"My {kind}")
+                    self.assertTrue(self.store.read(first))
         projects.open(self.home / "My Book")
         self.assertEqual(sorted(note.name for note in self.store.list_notes()),
                          ["Chapter 1", "Chapter 2", "My Book"])

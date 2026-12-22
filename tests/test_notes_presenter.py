@@ -50,7 +50,7 @@ class NotesPresenterTest(unittest.TestCase):
 
     def test_the_samples_tab_lists_every_sample(self):
         self.assertIn("Geometry lesson", self.sidebar.samples)
-        self.assertIn("Bac II maths paper 1", self.sidebar.samples)
+        self.assertIn("Chemistry worksheet", self.sidebar.samples)
 
     def test_a_sample_opens_read_only_and_can_be_copied_into_the_project(self):
         self.presenter.open_sample("Geometry lesson")
@@ -98,21 +98,13 @@ class NotesPresenterTest(unittest.TestCase):
         self.assertEqual(self.workspace.active.text, "# Banana\n")
         self.assertEqual(self.sidebar.selected, "Banana")
 
-    def test_new_note_offers_a_free_name(self):
-        self.sidebar.names_to_type = ["Cherry"]
+    def test_new_note_is_empty_and_untitled(self):
         self.presenter.new_note()
-        self.assertEqual(self.sidebar.offered_name, "Untitled")
-        self.assertIn("Cherry", self.sidebar.notes)
-        self.assertEqual(self.presenter.current, "Cherry")
-
-    def test_new_note_cancel_does_nothing(self):
-        self.presenter.new_note()                         # no names to type = Cancel
-        self.assertEqual(self.sidebar.notes, ["Apple", "Banana"])
-
-    def test_new_note_with_taken_name_shows_error(self):
-        self.sidebar.names_to_type = ["apple"]
-        self.presenter.new_note()
-        self.assertEqual(len(self.sidebar.errors), 1)
+        self.assertEqual(self.store.read("Untitled"), "")
+        self.assertEqual(self.presenter.current, "Untitled")
+        self.assertIn("Untitled", self.sidebar.notes)
+        self.presenter.new_note()                          # the next one: a free name
+        self.assertEqual(self.presenter.current, "Untitled 2")
 
     def test_rename(self):
         self.presenter.open("Apple")
@@ -182,11 +174,6 @@ class NotesPresenterTest(unittest.TestCase):
         self.presenter.delete_note()
         self.assertEqual(self.presenter.pinned, [])
         self.assertEqual(self.history.versions("Apple"), [])
-    def test_new_note_heading_uses_the_tidy_name(self):
-        self.sidebar.names_to_type = ["  Big   plan "]
-        self.presenter.new_note()
-        self.assertEqual(self.store.read("Big plan"), "# Big plan\n\n")
-
     def test_delete_a_note_already_deleted_outside_the_app(self):
         self.presenter.open("Apple")
         (self.home / "notes" / "Apple.md").unlink()
