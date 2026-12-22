@@ -202,7 +202,8 @@ def ask_folder(parent, title="Open a project: choose its folder"):
 KIND_WORDS = {"Empty": "One empty note to start from.",
               "Book": "A book note with the contents, and two chapter notes it puts together.",
               "Exam paper": "An exam paper: a front page with a box for the candidate, and questions.",
-              "Worksheet": "A worksheet: name and class boxes, and questions with space to answer."}
+              "Worksheet": "A worksheet: name and class boxes, and questions with space to answer.",
+              "Cheat sheet": "A maths cheat sheet to change: a note for each topic, and a style they share."}
 
 
 class NewProjectDialog:
@@ -220,7 +221,7 @@ class NewProjectDialog:
         ctk.CTkLabel(window, text="Name", anchor="w", font=ui_font(13, "bold")).pack(fill="x", padx=22)
         self.entry = ctk.CTkEntry(window, width=380, height=36, corner_radius=8, border_width=1,
                                   border_color=LINE, font=ui_font(15))
-        self.entry.pack(padx=22, pady=(2, 12))
+        self.entry.pack(fill="x", padx=22, pady=(2, 12))
 
         ctk.CTkLabel(window, text="Where", anchor="w", font=ui_font(13, "bold")).pack(fill="x", padx=22)
         where = ctk.CTkFrame(window, fg_color="transparent")

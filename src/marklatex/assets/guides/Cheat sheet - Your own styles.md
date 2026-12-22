@@ -47,6 +47,10 @@ The style is a file, `school.style`, next to the notes. It is in the list under 
 
 A style can also be in a note: put a `style` block in it (three backquotes and `style`, then the lines, then three backquotes). It is for that note alone, like the one at the top of this cheat sheet; but `style: school` can ask for a note called `school` too, and then that note is under Styles. `style: school, exam` takes both, the second over the first.
 
+### A whole example to learn from
+
+**Maths cheat sheet**, in the Samples tab, is a finished one: a border, icons, coloured boxes and tables, all from the `style` block at its top. To change it, make it a project: **File ▸ New Project…**, then **Cheat sheet**. It has a note for each topic, one that joins them, and `maths.style`, which they share. Change one colour there and look at any of the notes.
+
 ### Three that come with the app
 
 | Ask for | What it is | Its own names |

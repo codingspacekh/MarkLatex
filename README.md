@@ -35,6 +35,7 @@ recent projects, like VS Code's; so does the project's name at the foot of the s
 | Book | a book note with the contents and `\include{Chapter 1}`, `\include{Chapter 2}`, and the two chapter notes: export the book note for the whole book |
 | Exam paper | an exam paper with a front page, to change |
 | Worksheet | a worksheet with name and class boxes, to change |
+| Cheat sheet | a maths cheat sheet to change: a note for each topic, one that joins them, and the style they share (`maths.style`) |
 
 Any folder can be opened as a project: its .md files are the notes. **New note** (+, or
 Ctrl+N) makes an empty note called Untitled (then Untitled 2 ...): rename it with the
@@ -69,7 +70,8 @@ The **Samples** tab in the sidebar lists whole documents made with the app: the
 **MarkLatex user guide**, a book about the app (a title page, contents, chapters, figures
 and an index) to learn from and copy; cheat sheets
 for Cambridge 9702 Physics and 9709 Mathematics and the IMO, a geometry lesson (in one
-and two columns), a chemistry worksheet and a Khmer physics cheat sheet. Click one to read it or export it; like a cheat sheet, it opens
+and two columns), a chemistry worksheet, a Khmer physics cheat sheet, and a **Maths cheat sheet** that shows what a
+style can do (its `style` block is at its top). Click one to read it or export it; like a cheat sheet, it opens
 read-only, and Copy into this project makes it a note of your own (a note of the same
 name is never written over: the copy gets a free name).
 

@@ -4,11 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from marklatex.markup.note import read_note
 from marklatex.models.history import VersionHistory
 from marklatex.models.note_store import NoteError, NoteStore
 from marklatex.models.projects import KINDS, OLD_COPIES, Projects
 from marklatex.models.settings import Settings
-from marklatex.models.starter_notes import FIRST_GUIDE, guides
+from marklatex.models.starter_notes import FIRST_GUIDE, guides, sample_text
 from marklatex.models.workspace import Workspace
 from marklatex.presenters.editor_presenter import EditorPresenter
 from marklatex.presenters.notes_presenter import NotesPresenter
@@ -109,6 +110,20 @@ class ProjectsTest(Home):
         self.assertEqual(sorted(note.name for note in self.store.list_notes()),
                          ["Chapter 1", "Chapter 2", "My Book"])
         self.assertIn("\\include{Chapter 2}", self.store.read("My Book"))
+
+    def test_a_cheat_sheet_project_is_the_sample_in_parts(self):
+        project, first = Projects(self.settings, self.store).create(self.home, "Revision", "Cheat sheet")
+        self.assertEqual([style.label for style in self.store.list_styles()], ["maths.style"])
+        self.assertEqual([note.name for note in self.store.list_notes()],
+                         ["1 Functions", "2 Derivatives", "3 Integrals", "4 Complex numbers",
+                          "5 Vectors in space", "6 Probability", "Revision"])
+        whole = read_note(self.store.read(first), first, project.folder)
+        sample = read_note(sample_text("Maths cheat sheet"), "Maths cheat sheet", None)
+        self.assertEqual((list(whole.problems), list(sample.problems)), ([], []))
+        self.assertEqual([(block.kind, block.text, block.look) for block in whole.blocks],
+                         [(block.kind, block.text, block.look) for block in sample.blocks])
+        for note in self.store.list_notes():
+            self.assertFalse(read_note(self.store.read(note.name), note.name, project.folder).problems)
 
     def test_a_new_project_never_goes_into_a_full_folder(self):
         self.folder("Taken", "Plan")

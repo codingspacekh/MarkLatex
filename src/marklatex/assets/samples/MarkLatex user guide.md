@@ -36,7 +36,7 @@ A **project**\index{project} is a folder of notes: a book, a course, a set of ex
 | switch to another | click the project's name at the foot of the list |
 | close it | **Close Project**, in that same menu |
 
-A new project starts **Empty** (one empty note, Untitled), as a **Book** (a book note and two chapters, already joined: see section \ref{books}), an **Exam paper** or a **Worksheet**, ready to change.
+A new project starts **Empty** (one empty note, Untitled), as a **Book** (a book note and two chapters, already joined: see section \ref{books}), an **Exam paper**, a **Worksheet** or a **Cheat sheet** (a note for each topic, and a style they share), ready to change.
 
 ### The welcome page
 

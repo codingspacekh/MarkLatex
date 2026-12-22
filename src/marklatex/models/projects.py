@@ -3,19 +3,23 @@
 One project is open at a time, and the sidebar lists only its notes. The ones opened
 before are remembered (settings.recent_projects, latest first) for the welcome page,
 and the one open last opens again when the app starts. New Project makes a folder
-with notes to start from: empty, a book of chapters, an exam paper or a worksheet.
+with notes to start from: empty, a book of chapters, an exam paper, a worksheet, or a cheat
+sheet (a note for each topic, and a style they share).
 """
+import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from marklatex.markup.front_matter import split_front_matter
+from marklatex.markup.note import style_blocks
 from marklatex.models.history import FOLDER as HISTORY
 from marklatex.models.note_store import EXTENSION, NoteError, NoteStore, check_name
 from marklatex.models.settings import Settings
 from marklatex.models.starter_notes import SAMPLE_PREFIX, guides, sample_text, samples
 
 MAX_RECENT = 10
-KINDS = ("Empty", "Book", "Exam paper", "Worksheet")
+KINDS = ("Empty", "Book", "Exam paper", "Worksheet", "Cheat sheet")
 
 
 @dataclass(frozen=True)
@@ -115,6 +119,8 @@ class Projects:
         project = self.open(folder)
         for note, text in notes.items():
             self.store.write(note, text)
+        if kind == "Cheat sheet":
+            self.store.create_style(CHEAT_STYLE, cheat_sheet_parts()[0])
         return project, first
 
 
@@ -128,7 +134,36 @@ def starting_notes(kind: str, name: str) -> tuple[dict[str, str], str]:
         return {name: examples["Example - Physics paper"]}, name
     if kind == "Worksheet":
         return {name: examples["Example - Worksheet"]}, name
+    if kind == "Cheat sheet":
+        return cheat_sheet(name), name
     return {"Untitled": ""}, "Untitled"                    # Empty: one empty note
+
+
+CHEAT_SHEET, CHEAT_STYLE = "Maths cheat sheet", "maths"     # the sample it is made from, its style's name
+NEW_PAGE = "\\newpage"
+
+
+def cheat_sheet_parts() -> tuple[str, list[str]]:
+    """The sample cheat sheet, taken apart: its style, and its topics (each from its # heading)."""
+    _, body = split_front_matter(sample_text(CHEAT_SHEET))
+    blocks, body = style_blocks(body)
+    topics = re.split(r"^(?=# )", body, flags=re.MULTILINE)[1:]        # (before the first: a comment)
+    return "\n".join(blocks) + "\n", [topic.strip() for topic in topics]
+
+
+def cheat_sheet(name: str) -> dict[str, str]:
+    """The sample cheat sheet as a project: a note for each topic, and one that joins them. They
+    all ask for one style, which is a file."""
+    notes, joined = {}, []
+    for number, topic in enumerate(cheat_sheet_parts()[1], 1):
+        title = re.sub(r":[a-z-]+: *", "", topic.partition("\n")[0].removeprefix("# "))    # (not its icon)
+        note = f"{number} {title}"
+        joined.append(f"![[{note}]]")
+        if topic.endswith(NEW_PAGE):                       # between two topics: the joining note's
+            topic = topic.removesuffix(NEW_PAGE).rstrip()
+            joined.append(NEW_PAGE)
+        notes[note] = f"---\ntitle: {title}\nstyle: {CHEAT_STYLE}\n---\n\n{topic}\n"
+    return {name: JOINED.format(title=name, style=CHEAT_STYLE, notes="\n\n".join(joined)), **notes}
 
 
 OLD_COPIES = "Old copies of the cheat sheets"      # a folder in the old notes folder
@@ -177,6 +212,17 @@ footer: | {{page}} |
 \\include{{Chapter 1}}
 
 \\include{{Chapter 2}}
+"""
+
+JOINED = """---
+title: {title}
+style: {style}
+---
+
+<!-- This note joins the others: export it for the whole cheat sheet. How they all look is in
+{style}.style, under Styles in the list: change a colour there, and every note changes. -->
+
+{notes}
 """
 
 CHAPTER = """# Chapter {number}
