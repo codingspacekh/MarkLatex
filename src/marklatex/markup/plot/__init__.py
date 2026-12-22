@@ -30,6 +30,7 @@ from marklatex.markup.plot.drawing import (
     beside_source,
     draw,
     placement,
+    problems,
     render,
     share,
     svg_data,
@@ -40,5 +41,5 @@ from marklatex.markup.plot.parts import COLORS, FLAGS, SIDES, point
 from marklatex.markup.plot.reader import define, read, read_line
 
 __all__ = ["COLORS", "Colours", "Drawing", "FLAGS", "Painter", "PlotError", "SHARE", "SIDES",
-           "alignment", "beside_source", "define", "draw", "placement", "point", "read",
-           "read_line", "render", "share", "svg_data", "value"]
+           "alignment", "beside_source", "define", "draw", "placement", "point",
+           "problems", "read", "read_line", "render", "share", "svg_data", "value"]

@@ -49,6 +49,7 @@ def keep_pages(pdf: FPDF, headings: int, numbering: Callable[[int], str]) -> Non
     def write(pdf: FPDF, outline: list[OutlineSection]) -> None:
         # (the headers and footers are drawn by now, with page breaks off: on again here)
         auto, trigger_margin, saved_top = pdf.auto_page_break, pdf.b_margin, pdf.t_margin
+        before = pdf.drawn() if isinstance(pdf, NotesPDF) else {}
         pdf.set_top_margin(top)
         pdf.set_auto_page_break(True, bottom)
         try:
@@ -56,6 +57,9 @@ def keep_pages(pdf: FPDF, headings: int, numbering: Callable[[int], str]) -> Non
         finally:
             pdf.set_top_margin(saved_top)
             pdf.set_auto_page_break(auto, trigger_margin)
+        if isinstance(pdf, NotesPDF):                      # font-size: 9: the pages are shrunk already,
+            for number in range(page, pdf.page + 1):       # so the contents on them is too
+                pdf.shrink_drawn(number, before.get(number, (0, 0)))
 
     pdf.insert_toc_placeholder(write, pages=pages)
 

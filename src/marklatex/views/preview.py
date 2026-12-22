@@ -558,6 +558,9 @@ class Preview(ctk.CTkFrame):
         if base == "alert_title":                # in an alert's title: the title's colour
             kind = next(tag for tag in run.tags if tag.startswith("alert_title_"))
             color = self.text.tag_cget(kind, "foreground") or color
+        dressed = next((tag for tag in run.tags if tag.startswith(COLOR)), None)
+        if dressed:                              # in [words]{color=red}
+            color = word_color(dressed[len(COLOR):], is_dark()) or color
         font = tkfont.Font(font=self.text.tag_cget(base, "font") or self.text.tag_cget("p", "font"))
         # LaTeX's letters are smaller than most fonts' at the same size, so formulas are
         # drawn 1.2 times bigger to match the words (GitHub's KaTeX uses 1.21).

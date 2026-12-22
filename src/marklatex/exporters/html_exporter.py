@@ -178,6 +178,7 @@ PAGE = """<!DOCTYPE html>
   .page-break {{ border-top: 1px dashed #d0d7de; margin: 24px 0; }}
   figure.plot {{ margin: 16px 0; text-align: center; }}
   figure.plot img {{ max-width: 100%; }}
+  .plot-problem {{ margin: 4px 0; color: #cf222e; font-size: 0.85em; }}
   /* place: right in a plot block: the drawing beside the words that follow it */
   figure.plot-right {{ float: right; width: 40%; margin: 4px 0 8px 20px; }}
   figure.plot-left {{ float: left; width: 40%; margin: 4px 20px 8px 0; }}

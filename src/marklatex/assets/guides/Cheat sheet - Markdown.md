@@ -43,6 +43,7 @@ With no note open, the welcome page offers new and recent projects.
 | `[OK]{.green}` | a badge: [OK]{.green} |
 | `$x^2$` | a formula: $x^2$ |
 | `\$5` | a dollar sign: \$5 |
+| `\*` `\_` `\#` `1\.` | the mark itself: \* \_ \# 1\. |
 | `~~old~~` | struck out: ~~old~~ |
 | `==key words==` | marked in yellow: ==key words== |
 | `H~2~O` `x^2^` | small and low, small and high: H~2~O, x^2^ |

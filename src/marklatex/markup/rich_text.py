@@ -85,7 +85,8 @@ def inline_runs(text: str, base: str) -> list[Run]:
             runs.append(Run(fill_dots(span.target), (base, "muted")))   # them to the line's end
         else:                                            # bold, italic, code, link
             runs.append(Run(span.text, (base, span.kind), span.target))
-        runs[first:] = [Run(run.text, run.tags + hang, run.target) for run in runs[first:]]
+        colour = (COLOR + span.color,) if span.color else ()   # bold, a formula ... in [ ]{color=red}
+        runs[first:] = [Run(run.text, run.tags + colour + hang, run.target) for run in runs[first:]]
     return glue_punctuation(runs)
 
 
@@ -107,7 +108,8 @@ def glue_punctuation(runs: list[Run]) -> list[Run]:
     for run in runs:
         before = glued[-1] if glued else None
         found = PUNCTUATION.match(run.text) if "math" not in run.tags else None
-        if before is not None and "math" in before.tags and found and len(run.tags) == 1:
+        if before is not None and "math" in before.tags and found and len(run.tags) == 1 \
+                and not any(tag.startswith(COLOR) for tag in before.tags):
             glued[-1] = Run(before.text + found[0], before.tags, before.target)
             run = Run(run.text[found.end():], run.tags, run.target)
             if not run.text:

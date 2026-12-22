@@ -161,8 +161,10 @@ class Words:
             if span.kind == "index":                       # \\index{wave}: drawn as nothing, but
                 found.append(Piece(0, 0, 0, 0, color=color, mark=int(span.target)))   # its page is kept
                 continue
+            own_colour = word_color(span.target if span.kind == "color" else span.color)
+            ink = rgb(own_colour) if own_colour else color    # [words]{color=red}
             if span.kind == "math":
-                drawn = formula.draw(span.text, self.size * self.fonts.math_scale, "#%02x%02x%02x" % color,
+                drawn = formula.draw(span.text, self.size * self.fonts.math_scale, "#%02x%02x%02x" % ink,
                                      dpi=DPI)
                 if drawn is not None:
                     width, height, depth = (pixels / DPI * MM
@@ -172,8 +174,6 @@ class Words:
                 span = Span("code", f"${span.text}$")      # can't be drawn: its LaTeX
             letters = style + {"bold": "B", "italic": "I", "link": "U", "badge": "B",
                                "underline": "U"}.get(span.kind, "")
-            own_colour = word_color(span.target) if span.kind == "color" else ""   # [words]{color=red}
-            ink = rgb(own_colour) if own_colour else color
             kind = "code" if span.kind in ("code", "kbd") else "".join(sorted(set(letters), key="BIU".index))
             self.scale = SCRIPT if span.kind in RISES else 1.0
             link = span.target if span.kind == "link" else ""
@@ -185,13 +185,15 @@ class Words:
             words = f"[{span.text}]" if span.kind == "image" else span.text
             first = len(found)
             for word in WORD.findall(words):
-                bare = safe(word.rstrip(), pdf)
+                bare = word.rstrip()                       # (an invisible &#8203; only joins or parts words)
+                bare = safe(bare if has_khmer(bare) else bare.strip(ZERO_WIDTH_SPACE), pdf)
                 space = width_of(pdf, " ") * (len(word) - len(word.rstrip()))
                 if not bare:                               # just spaces: they go after the last piece
                     if found:
                         found[-1].space += space
                     continue
-                for khmer_word in word_breaks(bare) if has_khmer(bare) else [bare]:   # Khmer: a line
+                for khmer_word in (word_breaks(bare) if has_khmer(bare)               # Khmer: a line
+                                   else re.split(f"{ZERO_WIDTH_SPACE}+", bare)):
                     khmer_word = khmer_word.replace(ZERO_WIDTH_SPACE, "")              # may break between
                     upright = kind.replace("I", "") if has_khmer(khmer_word) else kind   # words. Khmer is
                     for part, part_style, family in self.by_font(khmer_word, upright, own):  # never
@@ -369,6 +371,8 @@ class Words:
         """Write the text with its baseline at (x, baseline). fpdf2's text() can't shape
         Khmer; its cell() can, so a PDF with shaping on writes with cell() instead."""
         pdf = self.pdf
+        if not text:                                       # (an item with no words)
+            return
         if not pdf.text_shaping:
             pdf.text(x, baseline, text)
             return

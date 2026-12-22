@@ -20,6 +20,7 @@ import matplotlib
 from marklatex import assets
 from marklatex.assets import KHMER, font_file
 from marklatex.exporters.base import Exporter
+from marklatex.exporters.html_renderer import UNCOLOURED
 from marklatex.markup import plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look, word_color
 from marklatex.markup.font_finder import APP_FONTS, find_font
@@ -652,7 +653,13 @@ class LatexWriter:
 
     def drawing(self, source: str) -> str:
         """A ```plot drawing, saved as a PDF file (sharp at any size) and shown with
-        \\includegraphics. place: right puts it beside the words (wrapfigure)."""
+        \\includegraphics. place: right puts it beside the words (wrapfigure). The lines it
+        couldn't read are named under it, in red."""
+        problems = "".join(rf"\noindent\textcolor{{red}}{{\footnotesize plot: {escape(problem)}}}" + "\n\n"
+                           for problem in plot.problems(source))
+        return self.picture_of(source) + problems
+
+    def picture_of(self, source: str) -> str:
         panels, _ = plot.read(source)
         if not panels:
             return ""
@@ -743,6 +750,8 @@ class LatexWriter:
                              rf"{{\textbf{{{words}}}}}}}")
             else:                                          # text, and links to other notes
                 parts.append(words)
+            if span.color and span.kind not in UNCOLOURED and (colour := word_color(span.color)):
+                parts[-1] = rf"\textcolor{{{self.colour(colour)}}}{{{parts[-1]}}}"
         return "".join(parts)
 
     def picture(self, alt: str, src: str) -> str:

@@ -48,7 +48,7 @@ This paper is an example that comes with MarkLatex. Its settings at the top make
    ```plot
    axes: x "t / s", y "v / m s⁻¹", numbers 5, x from 0 to 21, y from 0 to 18
    path: (0, 0) (5, 15) (15, 15) (20, 0), blue, thick
-   width: 8
+   width: 7.1
    ```
 
    a) Calculate the acceleration of the car during the first 5 s. **[2]**
@@ -82,7 +82,7 @@ This paper is an example that comes with MarkLatex. Its settings at the top make
    text: (2.7, 4.4) "V", bold
    circle: (4, 0) radius 0.35, fill white
    text: (4, 0) "A", bold
-   width: 6
+   width: 5.4
    ```
 
    a) Calculate the combined resistance of the 6 Ω and 3 Ω resistors. **[2]**
@@ -117,7 +117,7 @@ This paper is an example that comes with MarkLatex. Its settings at the top make
    ```plot
    squares: (0, 0) (1.2, 5), every 0.05 by 0.2
    axes: x "l / m", y "T² / s²", numbers, x from 0 to 1.2, y from 0 to 5
-   width: 11
+   width: 7.9
    height: 10
    ```
 
@@ -137,7 +137,7 @@ This paper is an example that comes with MarkLatex. Its settings at the top make
    point: (10, 0), label "F" below
    point: (-10, 0), label "F" below
    arrow: (-30, 0) (-30, 2), thick, label "object" left
-   width: 12
+   width: 9.6
    height: 4
    ```
 

@@ -6,6 +6,7 @@ It understands a useful part of Markdown, not all of it: for example, you can't
 put bold text inside a link. Day 56 compares it with the real markdown library.
 """
 import dataclasses
+import html
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -27,7 +28,7 @@ from marklatex.markup.latex.index import rows as index_rows
 from marklatex.markup.latex.index import sections, with_index
 from marklatex.markup.latex.references import CONTENTS_LEVELS, TOC_LINE, has_references, with_references
 from marklatex.markup.latex.text import with_latex_text
-from marklatex.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
+from marklatex.markup.numbering import NUMBERED, interrupts, list_marker, starts_list, style_and_number
 
 # "# Title #" may end with closing marks, but only after a space: "# Learn C#" keeps its "#".
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
@@ -62,17 +63,22 @@ PIPE = re.compile(r"(?<!\\)\|")                        # a | that isn't written 
 # so all three always agree on what counts as a tag or a link.
 # A tag is # then a letter, then letters, digits, - or _.  "# Title" (with a space)
 # is a heading, and "C#" or "&#39;" have something stuck in front, so they don't count.
-TAG = r"(?<![\w#&])#(?P<tag_name>[^\W\d_][\w-]*)"
+TAG = r"(?<![\w#&\\])#(?P<tag_name>[^\W\d_][\w-]*)"
 WIKILINK = r"\[\[(?P<wiki_name>[^\[\]\n]+)\]\]"
 # A formula in a sentence: $x^2$. So that "it costs $5 and $10" stays text, like on
 # GitHub: no space just inside the $ signs, and no digit straight after the closing $.
 MATH = r"(?<![\\$])\$(?P<math_text>[^\s$](?:[^$\n]*?[^\s\\$])?)\$(?![\d$])"
 PAREN_MATH = r"\\\((?P<paren_text>[^\n]+?)\\\)"          # \(x^2\), the LaTeX way to write $x^2$
-BADGE = r"\[(?P<badge_text>[^\]\n]+)\]\{\.(?P<badge_color>[\w-]+)\}"   # [EASY]{.green}
+# The words in [ ]: a ] inside a $formula$ doesn't end them: [$x \in [0, 1]$]{color=red}.
+def bracketed(name: str) -> str:
+    return rf"\[(?P<{name}>(?>\$[^\s$](?:[^$\n]*?[^\s\\$])?\$(?![\d$])|[^\]\n])+)\]"
+
+
+BADGE = bracketed("badge_text") + r"\{\.(?P<badge_color>[\w-]+)\}"   # [EASY]{.green}
 # [words]{.underline} (Pandoc's way) and [words]{color=red}: underlined, and coloured words.
-DRESSED = (r'\[(?P<dressed_text>[^\]\n]+)\]\{\s*(?:\.(?P<underline>underline)'
+DRESSED = (bracketed("dressed_text") + r'\{\s*(?:\.(?P<underline>underline)'
            r'|colou?r\s*=\s*"?(?P<dressed_color>#[0-9a-fA-F]{3,6}|[a-zA-Z]+)"?)\s*\}')
-FONT_SPAN = (r'\[(?P<font_text>[^\]\n]+)\]\{\s*font\s*=\s*'          # [សាលារៀន]{font="Moul"}: words
+FONT_SPAN = (bracketed("font_text") + r'\{\s*font\s*=\s*'          # [សាលារៀន]{font="Moul"}: words
              r'(?:"(?P<font_quoted>[^"\n]+)"|(?P<font_bare>[^}\s]+))\s*\}')   # in a font of their own
 
 # A line that ends with \ (or two spaces) breaks there: the next one starts a new line in
@@ -93,6 +99,11 @@ SUP = r"\^(?P<sup_text>[^\^\s\[\]]+)\^"
 MARK = r"==(?P<mark_text>[^=\s](?:[^=\n]*[^=\s])?)=="
 KBD = r"<kbd>(?P<kbd_text>[^<\n]+)</kbd>"
 
+# A mark written to be seen, not to do its work: \* \_ \# 1\. (Markdown's own way). Not
+# \, \; \: \' \" \\, which are LaTeX's.
+ESCAPE = r"\\(?P<escape_text>[-.()*_#\[\]{}|<>+~`%&!=^@])"
+ENTITY = r"&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});"      # &nbsp; &#8203;
+
 INLINE = re.compile(
     r"(?P<line_break>\u2028[ \t\n]*)"
     r"|(?P<index_mark>\ue003(?P<index_number>\d+)\ue003)"
@@ -100,6 +111,8 @@ INLINE = re.compile(
     r"|(?P<dollar>\\\$)"                                 # \$ is just a dollar sign
     rf"|(?P<math>{MATH})"
     rf"|(?P<paren>{PAREN_MATH})"
+    rf"|(?P<escape>{ESCAPE})"
+    rf"|(?P<entity>{ENTITY})"
     rf"|(?P<wikilink>{WIKILINK})"
     rf"|(?P<footnote_ref>{FOOTNOTE_REF})"
     r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
@@ -167,6 +180,8 @@ class Span:
                                 # text is its number)
     text: str                   # what is shown (for an image: the alt text)
     target: str = ""            # where a link goes, or the image file, a badge's colour, a font
+    color: str = ""             # inside [words]{color=red}: the colour of its bold words, formulas ...
+                                # (its plain words are of the kind "color", with it as their target)
 
 
 def fill_length(length: str, em: float) -> float | None:
@@ -343,15 +358,16 @@ def parse_quote(lines: list[str]) -> Block:
 
 def parse_div(name: str, count: str, text: str) -> list[Block]:
     """::: grid (or ::: grid 3): the items of the list inside, in columns, as a
-    table with no header or lines. Without a count, as many columns as fit. Any
-    other ::: just holds its blocks; ::: small makes them small and grey."""
+    table with no header or lines (a 1. or ក. list keeps its numbers). Without a
+    count, as many columns as fit. Any other ::: just holds its blocks; ::: small makes
+    them small and grey."""
     inside = parse_blocks(text)
     if name in ("small", "note"):
         return [dataclasses.replace(block, small=True) for block in inside]
     if name == "frame":                                    # ::: frame red: a box with red corners
         colour = count.lower() if count.lower() in BADGE_COLORS else "blue"
         return [Block("frame", blocks=inside, style=colour)]
-    items = [item for block in inside if block.kind in ("list", "numbered") for item in block.items]
+    items = grid_items(inside)
     if name != "grid" or not items:
         return inside
     columns = int(count) if count.isdigit() else grid_columns(items)
@@ -359,6 +375,24 @@ def parse_div(name: str, count: str, text: str) -> list[Block]:
     rows = [items[start:start + columns] for start in range(0, len(items), columns)]
     rows[-1] += [""] * (columns - len(rows[-1]))
     return [Block("table", rows=rows, align=[""] * columns, plain=True)]
+
+
+def grid_items(inside: list[Block]) -> list[str]:
+    """The words of each answer in a ::: grid, a numbered one's number first. A formula on
+    its own line goes into the words. [] if an answer holds more than words (a table, a
+    list ...): that is no grid."""
+    items = []
+    for block in inside:
+        if block.kind not in ("list", "numbered"):
+            continue
+        for number, item in enumerate(block.items, start=1):
+            parts = [list_marker(block, number)] * (block.kind == "numbered") + [item] * bool(item)
+            for under in block.nested.get(number - 1, []):
+                if under.kind != "math" or under.environment or "$" in under.text:
+                    return []
+                parts.append(r"$\displaystyle " + under.text.replace("\n", " ") + "$")
+            items.append(" ".join(parts))
+    return items
 
 
 def shown_length(item: str) -> int:
@@ -389,6 +423,13 @@ def goes_on(lines: list[str], i: int, base: int) -> bool:
     while j < len(lines) and not lines[j].strip():
         j += 1
     return i < j < len(lines) and indent(lines[j]) >= base + 2
+
+
+def starts_formula(line: str, after: list[str], base: int) -> bool:
+    """True if a list item's words start a formula on lines of its own ($$ .. $$, \\[ .. \\]),
+    whose other lines (after) are moved in under the item."""
+    found = parse_math([line, *after], 0)
+    return found is not None and all(indent(other) >= base + 2 for other in after[:found[2] - 1])
 
 
 def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
@@ -432,6 +473,11 @@ def parse_list(lines: list[str], i: int) -> tuple[Block, int]:
                 items.append("")                            # line. It is read as if "ក. Solve ..."
                 lines[i] = " " * match.start(match.re.groups) + words   # were on the next line,
                 continue                                    # under the item (lines is our own copy)
+            formula = " " * max(match.start(match.re.groups), base + 2) + words
+            if starts_formula(formula, lines[i + 1:], base):      # 3. $$x = 1$$: the same
+                items.append("")
+                lines[i] = formula
+                continue
             items.append(with_break(words))
             i += 1
         else:                                                # another kind of list: a new one
@@ -727,6 +773,10 @@ def parse_inline(text: str) -> list[Span]:
             spans.append(Span("code", match["code_text"]))
         elif match["dollar"]:
             spans.append(Span("text", "$"))
+        elif match["escape"]:                            # \*: just the *
+            spans.append(Span("text", match["escape_text"]))
+        elif match["entity"]:                            # &nbsp; as on a web page
+            spans.append(Span("text", html.unescape(match["entity"])))
         elif match["math"]:
             spans.append(Span("math", portable(match["math_text"])))
         elif match["paren"]:
@@ -772,12 +822,36 @@ def parse_inline(text: str) -> list[Span]:
         position = match.end()
     if position < len(text):
         spans.append(Span("text", text[position:]))
-    return spans
+    return joined(spans)
+
+
+def joined(spans: list[Span]) -> list[Span]:
+    """Plain words next to each other as one span: "1", "." and " x" from 1\\. x."""
+    found: list[Span] = []
+    for span in spans:
+        if found and span.kind == found[-1].kind == "text":
+            found[-1] = Span("text", found[-1].text + span.text)
+        else:
+            found.append(span)
+    return found
+
+
+MARKS = re.compile(r"[*_#\[\]{}~^=`$<&|]")
+
+
+def as_written(text: str) -> str:
+    """Words to be shown just as they are, with a \\ before each mark Markdown would read."""
+    return MARKS.sub(r"\\\g<0>", text)
 
 
 def styled(kind: str, text: str, target: str = "") -> list[Span]:
     """Bold or italic words, which may hold a formula or a link: **so $x = 2$**. Their
-    words are bold (or italic); a formula stays a formula."""
+    words are bold (or italic); a formula stays a formula. In coloured words, all of it
+    has the colour (unless it has one of its own)."""
+    if kind == "color":
+        return [Span(kind, span.text, target) if span.kind == "text"
+                else span if span.kind == "color" or span.color else dataclasses.replace(span, color=target)
+                for span in parse_inline(text)]
     return [Span(kind, span.text, target) if span.kind == "text" else span for span in parse_inline(text)]
 
 

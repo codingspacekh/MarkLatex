@@ -57,21 +57,21 @@ def share(source: str) -> float:
 BESIDE = 7.0                                               # cm: a drawing beside the words
 
 
-ROOMIER = 1.35                                             # ... drawn this much wider, then shrunk
+ROOMIER = 1.35                                             # ... if it is wider than this many times that,
+DRAWN_AT = 1.05                                            # it is drawn again, this many times as wide
 
 
 def beside_source(source: str, cm: float = BESIDE) -> str:
     """A drawing with place: right goes beside the words, about 7 cm wide. Drawn at its
-    own size (5 inches) and then shrunk, its words would come out half size; drawn 7 cm
-    wide, they would crowd it. So it is drawn 9.5 cm wide (width: 9.5): its words come
-    out three quarters size. Not if it says its own width, or is already narrower
-    (unless it says how wide it is shown, place: right 50%: then it is that wide)."""
+    own size (5 inches) and then shrunk, its words would come out too small. So it is
+    drawn about as wide as it is shown (width: 7.4). Not if it says its own width, or
+    isn't much wider already (unless it says how wide it is shown, place: right 50%)."""
     if re.search(r"^\s*width\s*:", source, re.MULTILINE | re.IGNORECASE):
         return source
-    wide = round(cm * ROOMIER, 1)
+    wide = round(cm * DRAWN_AT, 1)
     chosen = (found := PLACED.search(source)) is not None and bool(found[2])
     drawn = None if chosen else draw(source, dpi=50)
-    if not chosen and (drawn is None or drawn.width / 50 * 2.54 <= wide):
+    if not chosen and (drawn is None or drawn.width / 50 * 2.54 <= round(cm * ROOMIER, 1)):
         return source
     return f"{source}\nwidth: {wide:g}"
 
@@ -95,7 +95,7 @@ TEXT_SIZE = 9.0                                            # points
 WIDTH = 5.0                                                # inches: a graph's width
 
 
-DRAWING_VERSION = 9       # change it when drawings change: old ones in the cache are then not used
+DRAWING_VERSION = 11      # change it when drawings change: old ones in the cache are then not used
 
 
 @lru_cache(maxsize=1)
@@ -150,6 +150,13 @@ def draw(source: str, dpi: int = 100, dark: bool = False, paper: str = "#ffffff"
             except OSError:                                # no room, no permission: don't keep it
                 pass
     return found
+
+
+def problems(source: str) -> list[str]:
+    """What is wrong with a block, to be shown under its drawing: its lines that can't be
+    read, or that there is nothing in it to draw."""
+    panels, found = read(source)
+    return found if panels else found or ["nothing to draw"]
 
 
 def svg_data(source: str) -> str | None:
@@ -236,27 +243,56 @@ def render(panels: list[Panel], dpi: int, colours: Colours, kind: str) -> bytes:
         quiet.setLevel(level)
 
 
+PAD = 0.05                      # inches left round a drawing when it is cut to size
+AXES_SHARE = 0.775              # how much of a figure matplotlib gives to what is drawn in it
+CLOSE = 0.01                    # inches: a drawing this near the size it asked for is that size
+
+
 def figure_bytes(panels: list[Panel], dpi: int, colours: Colours, kind: str, settings: dict) -> bytes:
+    """The picture, cut to what is drawn. matplotlib's own size for it is with room all round,
+    so to be as wide as its width: says (and as high as its height:), it is drawn, measured,
+    and drawn again with what was missing added."""
     from matplotlib import rc_context
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-    from matplotlib.figure import Figure
     with rc_context(settings), warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        width = WIDTH if len(panels) == 1 else min(6.5, 2.4 * len(panels))
-        if len(panels) == 1 and keeps_shape(panels[0]):    # a tall drawing gets narrower instead
-            left, right, bottom, top = bounds(panels[0].items)
-            tall = (top - bottom) * y_scale(panels[0])
-            width = min(WIDTH, max(0.8, TALLEST * (right - left) / max(tall, 1e-9)))
-        chosen = {item.kind: item.numbers[0] / 2.54 for panel in panels for item in panel.items
-                  if item.kind in ("width", "height")}     # width: 12, height: 6 (cm)
-        width = chosen.get("width", width)
-        each = width / len(panels)
-        height = chosen.get("height", max(panel_height(panel, each, len(panels)) for panel in panels))
-        figure = Figure(figsize=(width, height))
-        FigureCanvasAgg(figure)
-        for axes, panel in zip(figure.subplots(1, len(panels), squeeze=False)[0], panels, strict=True):
-            Painter(axes, panel, colours).paint()
-        khmer_with_maths(figure)
+        asked = {item.kind: item.numbers[0] / 2.54 for panel in panels for item in panel.items
+                 if item.kind in ("width", "height")}      # width: 12, height: 6 (cm)
+        room = {name: size / AXES_SHARE for name, size in asked.items()}
+        figure = drawn_figure(panels, colours, room)
+        for _ in range(4 if asked else 0):
+            box = figure.get_tightbbox(figure.canvas.get_renderer())
+            missing = {name: asked[name] - 2 * PAD - size for name, size in
+                       (("width", box.width), ("height", box.height)) if name in asked}
+            if all(abs(size) < CLOSE for size in missing.values()):
+                break
+            # (never more than twice: a drawing that keeps its shape can't fill any size)
+            larger = {name: min(max(room[name] + size / AXES_SHARE, 0.3), 2 * asked[name])
+                      for name, size in missing.items()}
+            if larger == room:
+                break
+            room = larger
+            figure = drawn_figure(panels, colours, room)
         output = io.BytesIO()
-        figure.savefig(output, format=kind, dpi=dpi, bbox_inches="tight", pad_inches=0.05, transparent=True)
+        figure.savefig(output, format=kind, dpi=dpi, bbox_inches="tight", pad_inches=PAD, transparent=True)
     return output.getvalue()
+
+
+def drawn_figure(panels: list[Panel], colours: Colours, chosen: dict[str, float]):  # type: ignore[no-untyped-def]
+    """The panels on a figure as wide and high as chosen (inches), or as they need."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
+    width = WIDTH if len(panels) == 1 else min(6.5, 2.4 * len(panels))
+    if len(panels) == 1 and keeps_shape(panels[0]):    # a tall drawing gets narrower instead
+        left, right, bottom, top = bounds(panels[0].items)
+        tall = (top - bottom) * y_scale(panels[0])
+        width = min(WIDTH, max(0.8, TALLEST * (right - left) / max(tall, 1e-9)))
+    width = chosen.get("width", width)
+    each = width / len(panels)
+    height = chosen.get("height", max(panel_height(panel, each, len(panels), "width" in chosen)
+                                              for panel in panels))
+    figure = Figure(figsize=(width, height))
+    FigureCanvasAgg(figure)
+    for axes, panel in zip(figure.subplots(1, len(panels), squeeze=False)[0], panels, strict=True):
+        Painter(axes, panel, colours).paint()
+    khmer_with_maths(figure)
+    return figure

@@ -11,6 +11,8 @@ from marklatex.markup.plot.parts import ON_A_WIRE, ROUND, SOLIDS, Item, Panel, f
 from marklatex.markup.plot.solids import outline
 
 TALLEST = 2.6                                              # inches: a drawing narrows to stay below it
+PAGE_TALL = 11.0                # inches: ... or with a width: of its own, below about 21 cm (once
+                                # matplotlib's room round it is cut off)
 
 
 def is_graph(panel: Panel) -> bool:
@@ -45,12 +47,14 @@ def number_text(x: float) -> str:
     return f"{round(x, 9):g}".replace("-", "−")
 
 
-def panel_height(panel: Panel, width: float, panels: int) -> float:
-    """A graph is half as tall as it is wide; a drawing keeps its own shape."""
+def panel_height(panel: Panel, width: float, panels: int, said: bool = False) -> float:
+    """A graph is half as tall as it is wide; a drawing keeps its own shape, up to TALLEST
+    (or, with a width: it says itself, up to a page: PAGE_TALL)."""
     if not keeps_shape(panel):
         return width * (0.5 if panels == 1 else 0.8)
     left, right, bottom, top = bounds(panel.items)
-    tallest = TALLEST if panels == 1 else width * 0.9          # a tall drawing on its own keeps its shape
+    # a tall drawing on its own keeps its shape
+    tallest = (PAGE_TALL if said else TALLEST) if panels == 1 else width * 0.9
     tall = (top - bottom) * y_scale(panel)
     return min(max(width * tall / max(right - left, 1e-9), width * 0.2), tallest)
 

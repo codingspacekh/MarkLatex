@@ -42,9 +42,10 @@ from marklatex.markup.alerts import alert_colors, badge_colors, heading_look
 from marklatex.markup.formulas import formula
 from marklatex.markup.latex.captions import TABLE_WORDS
 from marklatex.markup.numbering import list_marker
-from marklatex.markup.parser import Block, parse_inline, task
+from marklatex.markup.parser import Block, as_written, parse_inline, task
 
 PICTURE_WIDTH = 300                     # a picture's width, in fpdf2's pixels (72 to the inch)
+PROBLEM = (207, 34, 46)                 # red: a line of a ```plot block that couldn't be read
 CAPTION_ROOM = 3 * LINE                 # room under a picture or table for its caption (mm), with
                                         # the gaps between them
 
@@ -96,8 +97,10 @@ def beside_side(block: Block, pdf: FPDF) -> str:
 
 def flows_beside(block: Block) -> bool:
     """Words that can go beside a drawing: paragraphs, lists and formulas (a wide one
-    is made smaller to fit). A heading, table, another drawing ... starts under it."""
-    return block.kind in ("paragraph", "list", "numbered", "math") and not block.nested
+    is made smaller to fit), and lists with those inside. A heading, table, another
+    drawing ... starts under it."""
+    return block.kind in ("paragraph", "list", "numbered", "math") and all(
+        flows_beside(inner) for under in block.nested.values() for inner in under)
 
 
 def display_formula(latex: str, pdf: FPDF) -> formula.Formula | None:
@@ -168,6 +171,7 @@ class BlockWriter:
         self.indent: float = 0                            # mm: more inside a quote
         self.in_item = 0                                  # > 0 under a list item
         self.lead: tuple[str, float] | None = None        # VI. ក.: the "VI. " (and its width) before ក.
+        self.beside_formula: tuple[str, float] | None = None   # 3. $$x$$: its "3. " and where that goes
         self.italic = False                               # True inside a quote
         self.color: tuple[int, int, int] = TEXT_COLOR     # the words' colour
         self.justify = getattr(pdf, "justify", False) is True   # align: justify
@@ -207,6 +211,10 @@ class BlockWriter:
                 block.text, self.least(following) if following is not None and following.plain
                 else CAPTION_ROOM if captioned(following) else 0):
             pass                                           # drawn, by drawing()
+        elif block.kind == "code" and block.language == "plot":
+            self.write(dataclasses.replace(block, language=""))   # nothing to draw: its text, and why
+            self.plot_problems(plot.problems(block.text))
+            return
         elif block.kind == "code":
             pdf.ln(LINE * 0.2)
             if pdf.get_y() + self.least(block) > pdf.page_break_trigger and not at_page_top(pdf):
@@ -319,7 +327,11 @@ class BlockWriter:
                 measure = Words(pdf, self.size, gap=0)     # how wide its marker is: "III. "
                 room = measure.width(measure.pieces(marker(number))) + width_of(pdf, " ")
                 inner_blocks = block.nested.get(number - 1, [])
-                if self.lead:                              # VI. ក. ...: this list is on the line
+                if not item and inner_blocks and inner_blocks[0].kind == "math":
+                    lead, back = self.lead or ("", 0)      # 3. $$x = 1$$: its number goes beside
+                    self.lead = None                       # the formula (display)
+                    self.beside_formula = (lead + marker(number), self.indent + 6 - back)
+                elif self.lead:                              # VI. ក. ...: this list is on the line
                     lead, back = self.lead                 # of the item it is in, after its number
                     self.lead = None
                     self.lines([item], indent=self.indent + 6 - back, italic=self.italic, start=number,
@@ -376,8 +388,18 @@ class BlockWriter:
         left = pdf.l_margin + self.indent + {"left": 0, "right": space}.get(plot.alignment(source), space / 2)
         pdf.image(io.BytesIO(drawn.data), x=left, y=pdf.get_y(), w=width, h=height)
         pdf.set_y(pdf.get_y() + height)
+        self.plot_problems(drawn.problems)
         pdf.ln(LINE * 0.3)
         return True
+
+    def plot_problems(self, problems: list[str]) -> None:
+        """The lines of a ```plot block that couldn't be read, small and red under its
+        drawing, as in the preview."""
+        size, line = self.size, self.line
+        self.size, self.line = SIZE * SMALL, LINE * SMALL
+        self.lines([as_written(f"plot: {problem}") for problem in problems], indent=self.indent,
+                   color=PROBLEM)
+        self.size, self.line = size, line
 
     def drawing_size(self, source: str, drawn: plot.Drawing) -> tuple[float, float]:
         """How big a drawing is on the page (mm): as drawn, never wider than the column."""
@@ -410,6 +432,7 @@ class BlockWriter:
         height = width * drawn.height / drawn.width
         if pdf.get_y() + height > pdf.page_break_trigger and not at_page_top(pdf):
             next_area(pdf)
+        self.plot_problems(drawn.problems)                 # (over it: its words go beside it)
         top = pdf.get_y() + LINE * 0.2
         left = pdf.l_margin + pdf.epw - width if side == "right" else pdf.l_margin + self.indent
         pdf.image(io.BytesIO(drawn.data), x=left, y=top, w=width, h=height)
@@ -443,6 +466,8 @@ class BlockWriter:
         if block.kind == "quote":                          # an alert's title, and what's under it
             title = 1.5 * LINE if block.alert else 0.5 * LINE
             return title + (self.least(block.blocks[0]) if block.blocks else LINE)
+        if block.items and not block.items[0] and block.nested.get(0):   # 1. $$x$$: the formula
+            return self.least(block.nested[0][0])
         if block.kind in ("paragraph", "list", "numbered") and (block.text or block.items):
             heights = self.line_heights(block.items[0] if block.items else block.text)
             # Its first two lines. With 3 or fewer it can't be split (no widows or
@@ -611,6 +636,8 @@ class BlockWriter:
                 mark = words.pieces(marker(number), color=ACCENT if bullet else color)
             room = words.width(mark) + (width_of(pdf, " ") if mark else 0)
             rest = words.pieces(text, "I" if italic else "", color)
+            if mark and not rest:                         # an item with no words: its marker alone
+                rest = [Piece(0, 0, 0.75 * words.em, 0.25 * words.em)]
             while rest:                                   # (the marker goes before the first line)
                 left_over = self.wrapped_lines(words, rest, indent, room, mark, center, underline, color,
                                                justify)
@@ -663,12 +690,14 @@ class BlockWriter:
         multline's one number is level with its last row (on_last_row)."""
         pdf = self.pdf
         drawn = display_formula(latex, pdf)
+        mark, self.beside_formula = self.beside_formula, None
         pdf.ln(LINE * FORMULA_GAP)
         top = pdf.get_y()
         if drawn is None:                                  # can't be drawn: show the LaTeX
             pdf.set_font(fonts(pdf).code, size=SIZE)
             pdf.multi_cell(0, LINE, safe(f"$${latex}$$", pdf), align="C")
             height = pdf.get_y() - top
+            self.item_mark(mark, top + SIZE / pdf.k)
         else:
             width, height = drawn.width / DPI * MM, drawn.height / DPI * MM
             room = pdf.epw - self.indent
@@ -683,6 +712,8 @@ class BlockWriter:
             pdf.image(io.BytesIO(drawn.png), x=x, y=top, w=width, h=height)
             hidden_latex(pdf, latex, x, top, width, height)
             pdf.set_y(top + height)
+            first = drawn.rows[0][1] if len(drawn.rows) > 1 else drawn.height - drawn.depth
+            self.item_mark(mark, top + first * height / drawn.height)
             numbers = rows or ([""] * (len(drawn.rows) - 1) + [number] if on_last_row and number else [])
             if numbers and len(numbers) == len(drawn.rows):
                 self.row_numbers(numbers, [top + baseline * height / drawn.height
@@ -699,6 +730,17 @@ class BlockWriter:
             pdf.cell(pdf.epw, LINE, f"({number})", align="R")
             pdf.set_xy(pdf.l_margin, below)
         pdf.ln(LINE * FORMULA_GAP)
+
+    def item_mark(self, mark: tuple[str, float] | None, baseline: float) -> None:
+        """The number of a list item that starts with a formula, level with it: 3.   x = 1"""
+        if mark is not None:
+            words = Words(self.pdf, self.size, gap=0)
+            bullet = mark[0].startswith(BULLET)
+            pieces = words.pieces(mark[0], color=ACCENT if bullet else self.color)
+            below = self.pdf.get_y()
+            words.draw_line(pieces, self.pdf.l_margin + mark[1], baseline, above=0)
+            self.pdf.set_xy(self.pdf.l_margin, below)
+            self.pdf.set_text_color(*self.color)
 
     def row_numbers(self, numbers: list[str], baselines: list[float]) -> None:
         """(1), (2) ... at the right, each on its row's baseline (mm from the page's top)."""

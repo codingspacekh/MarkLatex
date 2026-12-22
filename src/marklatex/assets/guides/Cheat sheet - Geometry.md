@@ -68,7 +68,7 @@ circle: through A B C, dashed, grey
 point: I, blue
 point: O
 label: A, B, C, I "I" left, O right
-width: 5
+width: 4
 ```
 
 ```plot
@@ -83,7 +83,7 @@ circle: through A B C, dashed, grey
 point: I, blue
 point: O
 label: A, B, C, I "I" left, O right
-width: 5
+width: 4
 ```
 
 ## Altitudes and the orthocentre
@@ -105,7 +105,7 @@ right angle: E from A to B
 right angle: F from B to C
 point: H, red
 label: A, B, C, D, E, F below, H "H" below right
-width: 5
+width: 4
 ```
 
 ```plot
@@ -125,7 +125,7 @@ right angle: E from A to B
 right angle: F from B to C
 point: H, red
 label: A, B, C, D, E, F below, H "H" below right
-width: 5
+width: 4
 ```
 
 ## Equal sides and equal angles
@@ -143,7 +143,7 @@ angle: A from B to C, double
 angle: B from C to A, double
 right angle: M from B to C
 label: A, B, C, M below
-width: 5
+width: 4
 ```
 
 ```plot
@@ -159,7 +159,7 @@ angle: A from B to C, double
 angle: B from C to A, double
 right angle: M from B to C
 label: A, B, C, M below
-width: 5
+width: 4
 ```
 
 ## Tangents from a point
@@ -178,7 +178,7 @@ right angle: S from O to P
 right angle: T from P to O
 ticks: P S, P T
 label: O left, P, S above, T below
-width: 5
+width: 4
 ```
 
 ```plot
@@ -195,7 +195,7 @@ right angle: S from O to P
 right angle: T from P to O
 ticks: P S, P T
 label: O left, P, S above, T below
-width: 5
+width: 4
 ```
 
 ## Angles in a circle
@@ -212,7 +212,7 @@ line: O B
 angle: O from A to B, label "2x"
 angle: C from A to B, label "x"
 label: O right, A, B, C
-width: 4
+width: 3
 ```
 
 ```plot
@@ -227,7 +227,7 @@ line: O B
 angle: O from A to B, label "2x"
 angle: C from A to B, label "x"
 label: O right, A, B, C
-width: 4
+width: 3
 ```
 
 A sector, and a line that cuts a circle:
@@ -241,7 +241,7 @@ arc: O radius 4, from 60° to 360°, dashed, grey
 angle: O from A to B, label "θ"
 length: O A "r"
 label: O below, A, B
-width: 3.5
+width: 2.8
 ```
 
 ```plot
@@ -253,7 +253,7 @@ arc: O radius 4, from 60° to 360°, dashed, grey
 angle: O from A to B, label "θ"
 length: O A "r"
 label: O below, A, B
-width: 3.5
+width: 2.8
 ```
 
 ```text
@@ -265,7 +265,7 @@ A, A2 = meet P B, circle O radius 3
 line: P B
 points: A A2 O
 label: O below, P, A above, A2 above, B
-width: 5
+width: 4
 ```
 
 ```plot
@@ -277,7 +277,7 @@ A, A2 = meet P B, circle O radius 3
 line: P B
 points: A A2 O
 label: O below, P, A above, A2 above, B
-width: 5
+width: 4
 ```
 
 ## On a grid
@@ -295,7 +295,7 @@ fill: A B C, pale blue
 polygon: A B C, blue
 line: C M, dashed
 label: A "A(2, 1)" below, B "B(6, 2)" right, C "C(4, 5)" above, M below
-width: 5
+width: 4
 ```
 
 ```plot
@@ -309,7 +309,7 @@ fill: A B C, pale blue
 polygon: A B C, blue
 line: C M, dashed
 label: A "A(2, 1)" below, B "B(6, 2)" right, C "C(4, 5)" above, M below
-width: 5
+width: 4
 ```
 
 A translation by the vector $\vec{u} = (4, -1)$:
@@ -326,7 +326,7 @@ polygon: A B C, blue
 polygon: A' B' C', orange
 arrow: C C', dashed, grey, label "u" above
 label: A left, B, C left, A' below, B' below, C'
-width: 5
+width: 4
 ```
 
 ```plot
@@ -341,7 +341,7 @@ polygon: A B C, blue
 polygon: A' B' C', orange
 arrow: C C', dashed, grey, label "u" above
 label: A left, B, C left, A' below, B' below, C'
-width: 5
+width: 4
 ```
 
 ## Solids
@@ -366,7 +366,7 @@ line: B F
 line: C G
 line: D H
 label: A, B, C, D, E, F, G, H
-width: 4
+width: 3
 ```
 
 ```plot
@@ -387,7 +387,7 @@ line: B F
 line: C G
 line: D H
 label: A, B, C, D, E, F, G, H
-width: 4
+width: 3
 ```
 
 ```text
@@ -408,7 +408,7 @@ line: S O, dashed
 line: A C, dotted, grey
 line: B D, dotted, grey
 label: A, B, C, D, S, O below
-width: 4
+width: 3
 ```
 
 ```plot
@@ -429,7 +429,7 @@ line: S O, dashed
 line: A C, dotted, grey
 line: B D, dotted, grey
 label: A, B, C, D, S, O below
-width: 4
+width: 3
 ```
 
 Ready-made solids draw their own hidden edges `dashed`. A box is two opposite corners; `cube: (0, 0, 0), side 2`; a prism is its base and `height`; a pyramid is its base, then `to` its top. Add `fill pale blue` to shade the faces you see.
@@ -442,7 +442,7 @@ panel: "prism"
 prism: (0, 0, 0) (2, 0, 0) (0, 2.5, 0), height 2.5
 panel: "pyramid"
 pyramid: (0, 0, 0) (2, 0, 0) (2, 2, 0) (0, 2, 0) to (1, 1, 3), fill pale orange
-width: 9
+width: 7
 ```
 
 ```plot
@@ -453,7 +453,7 @@ panel: "prism"
 prism: (0, 0, 0) (2, 0, 0) (0, 2.5, 0), height 2.5
 panel: "pyramid"
 pyramid: (0, 0, 0) (2, 0, 0) (2, 2, 0) (0, 2, 0) to (1, 1, 3), fill pale orange
-width: 9
+width: 7
 ```
 
 A cone, a cylinder and a sphere are drawn upright, the way textbooks draw them: the centre of the base, then `radius` and `height`. A cone with a `height` below 0 points down.
@@ -470,7 +470,7 @@ panel: "sphere"
 sphere: (0, 0) radius 1.5
 point: (0, 0)
 line: (0, 0) (1.5, 0), label "R"
-width: 9
+width: 7
 ```
 
 ```plot
@@ -485,7 +485,7 @@ panel: "sphere"
 sphere: (0, 0) radius 1.5
 point: (0, 0)
 line: (0, 0) (1.5, 0), label "R"
-width: 9
+width: 7
 ```
 
 > [!TIP] Getting a figure right

@@ -59,7 +59,7 @@ class BesideTest(unittest.TestCase):
 
     def test_drawn_at_the_width_it_is_shown(self):
         source = 'place: right\naxes: x "x", y "y"\ncurve: y = x^2 for x from -2 to 2'
-        self.assertTrue(plot.beside_source(source).endswith("\nwidth: 9.5"))
+        self.assertTrue(plot.beside_source(source).endswith("\nwidth: 7.4"))
         own = source + "\nwidth: 6"
         self.assertEqual(plot.beside_source(own), own)                     # its own width stays
 

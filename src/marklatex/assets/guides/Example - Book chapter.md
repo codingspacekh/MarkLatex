@@ -59,7 +59,7 @@ u_0 + u_1 + \dots + u_n = u_0\,\frac{1 - q^{n+1}}{1 - q} \label{geometric}
 ```plot
 axes: x "n", y "uₙ", numbers
 points: (0, 1) (1, 0.8) (2, 0.64) (3, 0.51) (4, 0.41) (5, 0.33) (6, 0.26) (7, 0.21) (8, 0.17), blue
-width: 8
+width: 6.8
 height: 4
 ```
 

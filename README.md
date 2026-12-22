@@ -458,11 +458,12 @@ other Markdown tools show them as plain words.
 | `## Title {.band .pale .orange}` | a pale band with dark words |
 | `#### Part A {.blue}` | the heading's words in a colour (the badges' colours) |
 | `## Answer {.center .underline}` | the heading in the middle of the page, underlined (either one alone too) |
-| `::: grid` … `:::` | the list inside laid out in equal columns, as many as fit, like a test's answers A to E |
+| `::: grid` … `:::` | the list inside laid out in equal columns, as many as fit, like a test's answers A to E (a `1.` or `ក.` list keeps its numbers) |
 | `::: grid 2` | the same, in 2 columns |
 | `::: small` … `:::` | the words inside small and grey, like a note under a figure |
 | `::: frame` … `:::` | a thin box around what's inside, its corners in a colour (`::: frame red`): an exam's front page |
 | `Name: {fill}` | a dotted line to write on, to the end of the line or table cell; two on one line share it, like LaTeX's `\dotfill` |
+| `1\.` `\*` `\_` `\#` | the mark itself, not a list, *slanted* words or a tag |
 | `force = {fill 4cm} N` | a dotted line 4 cm long (`cm`, `mm` or `em`) |
 
 A table whose header row is empty (`| | |` on top) is a form: no header row, as wide

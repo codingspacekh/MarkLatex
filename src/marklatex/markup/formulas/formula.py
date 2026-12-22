@@ -98,7 +98,27 @@ LEFT_BRACKET = re.compile(r"(\\left\s*(?:\\[{}|]|\\(?:langle|lfloor|lceil|vert|V
 FUNCTIONS = ("arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "sin", "cos", "tan", "cot", "sec",
              "csc", "ln", "log", "lg", "exp", "det", "gcd")
 FUNCTION_AFTER = re.compile(r"(?<=[\w)\]}|!'])(\\(?:" + "|".join(FUNCTIONS) + r"))(?![a-zA-Z])")
+# The same before a limit, a sum or an integral: 2 lim, (1/2) ∑. Not after a command
+# (\cdot \lim has its space, \displaystyle \int needs none), but after a Greek letter.
+OPERATOR_AFTER = re.compile(r"(?<=[\w)\]}|!'])\s*(\\(?:lim|limsup|liminf|max|min|sup|inf|sum|prod|int|iint"
+                            r"|iiint|oint))(?![a-zA-Z])")
+GREEK = re.compile(r"\\(?:alpha|beta|gamma|delta|(?:var)?epsilon|zeta|eta|(?:var)?theta|iota|kappa|lambda|mu"
+                   r"|nu|xi|pi|rho|sigma|tau|upsilon|(?:var)?phi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma"
+                   r"|Upsilon|Phi|Psi|Omega|infty)$")
 INTEGRAL = re.compile(r"\\(?:int|iint|iiint|oint)(?![a-zA-Z])")
+# The top of a big ∫ leans over what comes next (with limits, they make the room): so
+# many em more.
+INTEGRAL_LEAN = r"\hspace{0.3}"
+# A + or - with nothing before it to add to or take from is a sign, close to its number:
+# (1, -2), \left(-3\right), x \to -1. mathtext knows that only at a formula's start
+# and after some signs, so the others are written {-}, which it draws close.
+RELATIONS = ("to|rightarrow|leftarrow|Rightarrow|Leftarrow|Leftrightarrow|leftrightarrow|longrightarrow"
+             "|implies|iff|Longrightarrow|Longleftrightarrow|mapsto|le|leq|leqslant|ge|geq|geqslant|ne|neq|approx|equiv|sim"
+             "|simeq|cong|in|notin|times|cdot|div|pm|mp|cup|cap|ln|log|sin|cos|tan|exp")
+LONE_SIGN = re.compile(
+    r"((?:(?<!\\)[,;(\[=<>:]|\\\{|\\left\s*(?:\\[{}|]|\\[a-zA-Z]+|[()\[\]|.])|\\(?:" + RELATIONS
+    + r")(?![a-zA-Z]))"
+    r"(?:\s|~|\||\\[ ,;:!]|\\q?quad(?![a-zA-Z]))*)([-+]|\\(?:pm|mp)(?![a-zA-Z]))(?![-+=>])")
 # \big( ... \big): brackets bigger than the letters inside need. mathtext sizes \left(
 # ... \right) to what is inside, so a pair gets a tall invisible strut inside it.
 BIG = re.compile(r"\\(big|Big|bigg|Bigg)([lrm]?)\s*"
@@ -232,6 +252,10 @@ def with_shapes(latex: str, wide: bool) -> str:
     return latex
 
 
+NARROW = re.compile(r"\s*(?:[a-zA-Z]|\\[ij]math)\s*")
+NARROW_ROOM = r"\hspace{0.14}"
+
+
 def with_arcs(latex: str, wide: bool) -> str:
     """\\arc{AB} (or \\overset{\\frown}{AB}, \\overarc, \\wideparen ...) as the double overline
     that arc_ink draws as one wide arc; or, not wide, as mathtext's own small arc."""
@@ -244,6 +268,8 @@ def with_arcs(latex: str, wide: bool) -> str:
         inside = latex[found.end():end - 1]
         if found["arrow"]:
             arrow = found["arrow"]
+            if wide and NARROW.fullmatch(inside):       # one letter: the arrow is longer than it
+                inside = NARROW_ROOM + inside.strip() + NARROW_ROOM
             mark, closing = stack_mark(*ARROW_BARS[arrow]) if wide else (SMALL_ARROWS[arrow], "}")
         else:
             mark, closing = stack_mark("over", 2) if wide else (r"\overset{\frown}{", "}")
@@ -327,21 +353,29 @@ def command_with_arguments(latex: str, at: int) -> tuple[str, int]:
     return "".join(out), at
 
 
-def spaced(latex: str) -> str:
+def spaced(latex: str, display: bool = False) -> str:
     """The thin spaces LaTeX puts in and mathtext doesn't: before a function after a
-    letter (2\\sin x, A\\cos t), and after an integral's limits (so the ∫ doesn't touch
-    what is being added up)."""
+    letter (2\\sin x, A\\cos t) and an operator (\\frac{1}{2}\\lim), and after an integral's
+    limits (so the ∫ doesn't touch what is being added up). With no limits, a big ∫
+    (display) needs more."""
     latex = FUNCTION_AFTER.sub(r"\\,\1", latex)
+    def operator(found: re.Match[str]) -> str:
+        before = latex[:found.start()]
+        command = re.search(r"\\[a-zA-Z]+$", before)
+        return found[0] if command and not GREEK.search(before) else r"\," + found[1]
+    latex = OPERATOR_AFTER.sub(operator, latex)
     out, at = [], 0
     for found in INTEGRAL.finditer(latex):
         if found.start() < at:
             continue
         end = found.end()
+        limits = False
         while True:                                        # skip \limits and the limits
             end = skip_spaces(latex, end)
             if latex.startswith((r"\limits", r"\nolimits"), end):
                 end = latex.index("limits", end) + len("limits")
             elif end < len(latex) and latex[end] in "_^":
+                limits = True
                 end = skip_spaces(latex, end + 1)
                 if end < len(latex) and latex[end] == "{":
                     end = group_end(latex, end)
@@ -352,6 +386,8 @@ def spaced(latex: str) -> str:
             else:
                 break
         out.append(latex[at:end])
+        if display and not limits and end < len(latex) and not latex.startswith((r"\int", r"\!"), end):
+            out.append(INTEGRAL_LEAN)
         if end < len(latex) and not latex.startswith(("\\,", "\\;", "\\!", "\\ ", "\\quad", "}"), end):
             out.append(r"\,")
         at = end
@@ -368,14 +404,14 @@ def display_fractions(latex: str) -> str:
     ones become \\dfrac and the rest stay \\frac."""
     out, at = [], 0
     small = [False]                                        # each { } group: inside a fraction or a script?
-    pending: list[bool] = []                               # what the next groups will be
+    waiting: list[list[bool]] = [[]]                       # in each group: what the next groups in it will be
     while at < len(latex):
         found = COMMAND.match(latex, at)
         if found:
             name = found[0]
             if name in FRACTIONS:
                 out.append(r"\dfrac" if name == r"\frac" and not small[-1] else name)
-                pending = [True, True]
+                waiting[-1] = [True, True]
             else:
                 out.append(name)
             at = found.end()
@@ -384,12 +420,14 @@ def display_fractions(latex: str) -> str:
             at += 2
         else:
             char = latex[at]
-            if char in "^_":
-                pending = [True]
+            if char in "^_":                               # (x^2: no group of its own)
+                waiting[-1] = [True] if latex[skip_spaces(latex, at + 1):].startswith("{") else []
             elif char == "{":
-                small.append(pending.pop(0) if pending else small[-1])
+                small.append(waiting[-1].pop(0) if waiting[-1] else small[-1])
+                waiting.append([])
             elif char == "}" and len(small) > 1:
                 small.pop()
+                waiting.pop()
             out.append(char)
             at += 1
     return "".join(out)
@@ -442,11 +480,12 @@ def big_brackets(latex: str) -> str:
 def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     """Our LaTeX in words mathtext knows. A formula on its own line (display) gets
     full-size fractions, like LaTeX's \\displaystyle, which mathtext doesn't have."""
-    latex = plain_forms(chemistry_latex(latex), display)   # \ce{2H2 + O2 -> 2H2O}: plain LaTeX first
+    latex = plain_forms(sidesets(chemistry_latex(latex)), display)   # \ce{2H2 + O2 -> ..}: plain LaTeX
     latex = BRACKET_NAME.sub(lambda found: BRACKET_NAMES[found[1]], words_apart(latex))
     latex = CFRAC_SIDE.sub(r"\\cfrac", COLOUR.sub("", latex))
     latex = NOT_SIGN.sub(lambda found: NOT.get(found[1], found[0]), latex)
-    latex = with_arcs(big_brackets(spaced(with_braces(hidden_khmer(latex)))), wide=wide_arcs)
+    latex = outside_words(latex, lambda part: LONE_SIGN.sub(r"\1{\2}", part))
+    latex = with_arcs(big_brackets(spaced(with_braces(hidden_khmer(latex)), display)), wide=wide_arcs)
     latex = LEFT_BRACKET.sub(r"\1\\rlap{\\phantom{(}}", binomials(latex, display))
     latex = re.sub(r"\\(?:wide)?check(?![a-zA-Z])\s*\{", r"\\overset{\\vee}{", latex)
     latex = with_shapes(latex, wide=wide_arcs)
@@ -479,7 +518,7 @@ def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
         return ODD_LETTER.sub(lambda found: letter_form(found[0]), part)
     latex = outside_words(latex, maths)
     latex = PMOD.sub(r"\\quad(\\mathrm{mod}\\ \1)", TEXT_COMMAND.sub(words, latex))
-    return long_arrows(COMMAND.sub(swap, latex).strip())
+    return long_arrows(grid.trimmed(COMMAND.sub(swap, latex)))   # (a "\\ " at its end stays)
 
 
 def words_apart(latex: str) -> str:
@@ -677,8 +716,13 @@ class Ink:
 CACHE: dict[str, Path | None] = {"folder": None}
 
 
+# A formula that ends in a space, or in {} (a piece with a matrix after it: grid.py): the
+# room after its last letter is part of it.
+ENDS_IN_SPACE = re.compile(r"(?:\\[ ,;:>]|~|\\hspace\{[^{}]*\}|\\h?phantom\{[^{}]*\}|\{\})\s*$")
+
+
 CACHE_LIMIT = 5000                          # pictures; a few hundred bytes each
-INK_VERSION = 9                             # one more when formulas are drawn differently
+INK_VERSION = 11                            # one more when formulas are drawn differently
 
 
 def use_cache_folder(folder: Path | None) -> None:
@@ -724,6 +768,11 @@ def ink(latex: str, size: float, dpi: int, display: bool) -> Ink | None:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")      # a formula with no height warns while drawing
             arcs = khmer_ink(latex, prop, dpi) if KHMER.search(latex) else None
+            if arcs is None and ENDS_IN_SPACE.search(latex):   # room after it, which mathtext's own
+                layout = laid_out(latex, prop, dpi)            # picture cuts off
+                if layout is not None and has_marks(latex):
+                    draw_arcs(layout, quad(prop, dpi))
+                arcs = None if layout is None else Ink(Image.fromarray(layout.image), layout.depth)
             if arcs is None and has_marks(latex):
                 arcs = arc_ink(latex, prop, dpi)
             if arcs is None:                     # no arcs, or mathtext changed: its own small arc

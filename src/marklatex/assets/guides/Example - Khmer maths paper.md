@@ -97,7 +97,7 @@ VI. 1. $\lim\limits_{x\to-\infty}f(x)=\lim\limits_{x\to-\infty}\left(xe^x-e^x\ri
        line: (0.5, -1.36) (2, 2.72), red, label "(T)" right
        point: (0, -1), label "−1" left
        point: (1, 0)
-       width: 7
+       width: 6
        height: 3.6
        ```
 

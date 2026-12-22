@@ -161,10 +161,21 @@ class NotesPDF(FPDF):
             page = self.pages[number]
             width, height = page.dimensions()
             page.set_dimensions(width * self.scale, height * self.scale)
-            commands = contents(self, number)
-            commands[0:0] = b"q %.5f 0 0 %.5f 0 0 cm\n" % (self.scale, self.scale)
+            self.shrink_drawn(number)
+
+    def drawn(self) -> dict[int, tuple[int, int]]:
+        """How much is on each page: (its drawing commands' length, its links)."""
+        return {number: (len(contents(self, number)), len(page.annots or ()))
+                for number, page in self.pages.items()}
+
+    def shrink_drawn(self, number: int, since: tuple[int, int] = (0, 0)) -> None:
+        """Shrink what is on a page, or only what was put there since (drawn)."""
+        page, (start, links) = self.pages[number], since
+        commands = contents(self, number)
+        if self.scale != 1 and (len(commands) > start or not start):
+            commands[start:start] = b"q %.5f 0 0 %.5f 0 0 cm\n" % (self.scale, self.scale)
             commands += b"\nQ\n"
-            for link in page.annots or ():                       # links move and shrink too
+            for link in list(page.annots or ())[links:]:         # links move and shrink too
                 corners = [float(n) * self.scale for n in str(link.rect).strip("[]").split()]
                 link.rect = "[" + " ".join(f"{n:.2f}" for n in corners) + "]"
 

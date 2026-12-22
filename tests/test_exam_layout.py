@@ -87,7 +87,7 @@ class DrawingOptionsTest(unittest.TestCase):
         self.assertEqual(items[0].words, ["right"])
         self.assertIn('style="width: 50%"', to_html("```plot\nplace: right 50%\naxes:\n```"))
         small = "place: right 50%\naxes: x, y, equal\ncircle: (0, 0) radius 1"
-        self.assertTrue(plot.beside_source(small, 8).endswith("\nwidth: 10.8"))   # drawn that wide
+        self.assertTrue(plot.beside_source(small, 8).endswith("\nwidth: 8.4"))   # drawn that wide
 
     def test_font(self):
         self.assertEqual(plot.read("font: 12\naxes:")[0][0].items[0].numbers, [12])
@@ -233,7 +233,7 @@ class PageTest(unittest.TestCase):
         note = "---\nfont-size: 9\n---\n```plot\nwidth: 10\naxes: x, y\ncurve: y = x for x from 0 to 3\n```"
         page = LineBreakTest.export(self, note)
         left, _, right, _ = page.get_image_info()[0]["bbox"]
-        self.assertAlmostEqual((right - left) / 72 * 2.54, 10 * 0.77, delta=1.2)   # about 10 cm wide
+        self.assertAlmostEqual((right - left) / 72 * 2.54, 10, delta=0.1)
 
 
 if __name__ == "__main__":

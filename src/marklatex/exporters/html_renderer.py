@@ -20,6 +20,9 @@ from marklatex.markup.parser import Block, every_block, parse, parse_inline, tas
 INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup": "sup", "underline": "u"}
 
 
+UNCOLOURED = ("image", "badge", "fill", "break", "index")     # [words]{color=red} doesn't change these
+
+
 ANCHORS: ContextVar[bool] = ContextVar("anchors", default=False)   # headings get ids (blocks_html)
 
 def inline_html(text: str) -> str:
@@ -66,6 +69,8 @@ def inline_html(text: str) -> str:
             parts.append("<br />\n")
         else:
             parts.append(words)
+        if span.color and span.kind not in UNCOLOURED and (colour := word_color(span.color)):
+            parts[-1] = f'<span style="color: {colour}">{parts[-1]}</span>'   # in [words]{color=red}
     if any(span.kind == "fill" and not span.target for span in spans):
         return fill_lines(parts)
     return "".join(parts)
@@ -126,6 +131,12 @@ def grid_html(block: Block) -> str:
     return f'<div class="grid" style="{style}">\n{cells}</div>'
 
 
+def problems_html(source: str) -> str:
+    """The lines of a ```plot block that couldn't be read, to go under its drawing."""
+    return "".join(f'<p class="plot-problem">plot: {escape(problem, quote=False)}</p>'
+                   for problem in plot.problems(source))
+
+
 def block_html(block: Block) -> str:
     if block.small:                                       # ::: small: in a <div class="small">
         return f'<div class="small">{block_html(dataclasses.replace(block, small=False))}</div>'
@@ -154,13 +165,14 @@ def block_html(block: Block) -> str:
         style = f' style="width: {wide:.0%}"' if side and wide != plot.SHARE else ""
         if not side and (align := plot.alignment(block.text)) != "center":
             style = f' style="text-align: {align}"'
-        return f'<figure class="plot{place}"{style}>{image}</figure>'
+        return f'<figure class="plot{place}"{style}>{image}{problems_html(block.text)}</figure>'
     if block.kind == "code":
         code = escape(block.text, quote=False)
         if block.language == "mermaid":                   # a diagram: the page draws it (Mermaid)
             return f'<pre class="mermaid">{code}\n</pre>'
         language = f' class="language-{escape(block.language)}"' if block.language else ""
-        return f"<pre><code{language}>{code}\n</code></pre>"
+        under = problems_html(block.text) if block.language == "plot" else ""
+        return f"<pre><code{language}>{code}\n</code></pre>{under}"
     if block.kind == "table":
         return table_html(block)
     if block.kind == "math" and block.environment:        # \begin{align}: a \tag on each row

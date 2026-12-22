@@ -187,16 +187,19 @@ def split_cells(body: str) -> list[list[str]]:
         elif token in ("}",) or token.startswith(r"\end"):
             depth -= 1
         elif depth == 0 and token == "&":
-            rows[-1].append(body[start:match.start()].strip())
+            rows[-1].append(trimmed(body[start:match.start()]))
             start = match.end()
         elif depth == 0 and token.startswith("\\\\"):
-            rows[-1].append(body[start:match.start()].strip())
+            rows[-1].append(trimmed(body[start:match.start()]))
             rows.append([])
             start = match.end()
-    rows[-1].append(body[start:].strip())
+    rows[-1].append(trimmed(body[start:]))
     if rows[-1] == [""] and len(rows) > 1:                  # a \\ after the last row
         rows.pop()
     return rows
+
+
+PLACED = re.compile(r"\s*\[([tbc])\]")     # \begin{aligned}[t]: its first row (b: its last) on the line
 
 
 def grid_parts(grid: str) -> tuple[str, str, str] | None:
@@ -206,6 +209,8 @@ def grid_parts(grid: str) -> tuple[str, str, str] | None:
         return None
     kind, body = match[1], grid[match.end():-len(rf"\end{{{match[1]}}}")]
     columns = ""
+    if placed := PLACED.match(body):                        # \begin{aligned}[t]: see grid_piece
+        body = body[placed.end():]
     if kind == "alignedat":                                 # \begin{alignedat}{2}: how many pairs
         found = re.match(r"\s*\{\s*\d+\s*\}", body)
         body = body[found.end():] if found else body
@@ -240,7 +245,7 @@ def row_rules(rows: list[list[str]]) -> tuple[list[list[str]], set[int]]:
         found = HLINE.match(row[0]) if row else None
         if found:
             rules.add(len(kept))
-            row = [row[0][found.end():].strip(), *row[1:]]
+            row = [trimmed(row[0][found.end():]), *row[1:]]
         kept.append(row)
     if len(kept) > 1 and kept[-1] == [""]:                  # \\ \hline after the last row
         kept.pop()
@@ -301,10 +306,14 @@ def plain_piece(latex: str, style: Style, display: bool) -> Piece | None:
         return row_of_pieces(latex, Style(style.size, style.color, style.dpi, display,
                                           style.em, style.draw_plain))
     drawn = style.draw_plain(latex, style.size, style.color, style.dpi, display)
-    if drawn is None:
-        return blank_space(latex, style, display)
+    if drawn is None:                                       # only space (never words that can't be drawn:
+        return blank_space(latex, style, display) if ONLY_SPACE.fullmatch(latex) else None   # say so)
     image = Image.open(io.BytesIO(drawn.png)).convert("RGBA")
     return Piece(image, drawn.height - drawn.depth, drawn.depth)
+
+
+ONLY_SPACE = re.compile(r"(?:\\[ ,;:!>]|\\q?quad(?![a-zA-Z])|~|\\hspace\{[^{}]*\}"
+                        r"|\\h?phantom\s*\{.*\}|\{\}|\s)+", re.DOTALL)
 
 
 def blank_space(latex: str, style: Style, display: bool) -> Piece | None:
@@ -424,6 +433,12 @@ def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None)
     piece = with_brackets(table, brackets or BRACKETS[written], style)
     if kind in LINES and not (brackets and any(brackets)):
         piece.rows = moved(tuple(places), (piece.image.height - table.height) // 2)
+    begun = BEGIN.match(grid)
+    placed = PLACED.match(grid, begun.end()) if begun else None
+    if placed and placed[1] != "c":
+        level = places[0 if placed[1] == "t" else -1][1]
+        piece.ascent = (piece.image.height - table.height) // 2 + level
+        piece.descent = piece.image.height - piece.ascent
     return piece
 
 

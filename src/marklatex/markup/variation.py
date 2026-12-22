@@ -35,9 +35,10 @@ SPACE = 2.6                # each x this far from the next,
 EDGE = 1.0                 # the first and last this far in from the table's sides,
 ROW_HEIGHT = 0.9           # a row of x or of signs this tall,
 VARY_HEIGHT = 2.0          # and a row of a function this tall
-CM = 1.0                   # cm for each unit, when the block says no width: (the table itself
-                           # is about 3/4 of it: matplotlib leaves room round a drawing)
+CM = 0.77                  # cm for each unit, when the block says no width:
 FONT = 11                  # points, when the block says no font:
+FRACTION_CM = {"small": 0.95, "big": 1.35}   # how tall a \\frac is in 11 points, and a \\dfrac, with
+                           # a little room over and under it
 
 
 @dataclass
@@ -68,6 +69,27 @@ def maths(text: str) -> str:
     if not text or "$" in text or has_khmer(text):
         return text.replace('"', "'")
     return f"${text}$".replace('"', "'")
+
+
+def tall(texts: list[str]) -> float:
+    """How tall the tallest of these is in 11 points (cm), if it has a fraction; else 0."""
+    words = " ".join(texts)
+    if re.search(r"\\(?:dfrac|cfrac|displaystyle|begin)(?![a-zA-Z])", words):
+        return FRACTION_CM["big"]
+    return FRACTION_CM["small"] if re.search(r"\\(?:frac|tfrac|binom)(?![a-zA-Z])", words) else 0.0
+
+
+def scale_of(extra: list[str], right: float) -> tuple[float, float]:
+    """(cm for each unit, how big the letters are next to 11 points), from the block's own
+    width: and font:."""
+    said = {}
+    for line in extra:
+        name, _, number = line.partition(":")
+        try:
+            said[name.strip().lower()] = float(number)
+        except ValueError:                                 # place: right
+            continue
+    return max(said.get("width", right * CM), 1.0) / right, said.get("font", FONT) / FONT
 
 
 def is_signs(cells: list[str], count: int) -> bool:
@@ -133,11 +155,19 @@ def to_plot(source: str) -> str:
     places = [LABEL_WIDTH + EDGE + SPACE * n for n in range(count)]
     right = places[-1] + EDGE
     lines: list[str] = []
-    heights = [ROW_HEIGHT if n == 0 or is_signs(row.cells, count) else VARY_HEIGHT
-               for n, row in enumerate(rows)]
+    unit, letters = scale_of(extra, right)
+    heights: list[float] = []
+    rooms: list[float] = []                                # from a row's lines to its values' middles
+    for n, row in enumerate(rows):
+        one_line = n == 0 or is_signs(row.cells, count)
+        inside = 0.0 if is_signs(row.cells, count) else tall(row.cells) * letters / unit
+        name = tall([row.name]) * letters / unit
+        heights.append(max(ROW_HEIGHT, name, inside) if one_line
+                       else max(VARY_HEIGHT + 2 * max(0.0, inside - 0.8), name))
+        rooms.append(max(0.4, inside / 2))
     top = 0.0
     signs: list[str] = []
-    for n, (row, height) in enumerate(zip(rows, heights, strict=True)):
+    for n, (row, height, room) in enumerate(zip(rows, heights, rooms, strict=True)):
         bottom = top - height
         middle = (top + bottom) / 2
         lines.append(f'text: ({LABEL_WIDTH / 2:g}, {middle:g}) "{maths(row.name)}"')
@@ -150,7 +180,7 @@ def to_plot(source: str) -> str:
         elif len(row.cells) in (count, 2 * count - 1):
             ways = directions(row.cells, count) or signs
             values = row.cells if len(row.cells) == count else row.cells[0::2]
-            lines += function_row(values, ways, places, top, bottom)
+            lines += function_row(values, ways, places, top, bottom, room)
         else:
             problems.append(f"the row {row.name} has {len(row.cells)} values, but x has {count}")
         if n < len(rows) - 1:                              # a line under each row but the last
@@ -191,10 +221,10 @@ def sign_row(cells: list[str], places: list[float], top: float, bottom: float) -
 
 
 def function_row(values: list[str], ways: list[str], places: list[float], top: float,
-                 bottom: float) -> list[str]:
-    """The values, high or low, and an arrow from each to the next."""
+                 bottom: float, room: float = 0.4) -> list[str]:
+    """The values, high or low (room in from the row's lines), and an arrow from each to the next."""
     ways = ways + [""] * (len(places) - 1 - len(ways))
-    heights = {"high": top - 0.4, "low": bottom + 0.4, "middle": (top + bottom) / 2}
+    heights = {"high": top - room, "low": bottom + room, "middle": (top + bottom) / 2}
     lines = []
     ends = []                                              # (the left side's, the right side's) place
     for n, (x, cell) in enumerate(zip(places, values, strict=True)):

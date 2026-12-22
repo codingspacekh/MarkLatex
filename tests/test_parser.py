@@ -145,7 +145,7 @@ class MathTest(unittest.TestCase):
     def test_backslash_brackets_in_a_sentence(self):
         self.assertEqual(self.spans(r"so \(e=mc^2\)."),
                          [("text", "so "), ("math", "e=mc^2"), ("text", ".")])
-        self.assertEqual(self.spans(r"empty \( \)"), [("text", "empty "), ("text", r"\( \)")])
+        self.assertEqual(self.spans(r"empty \( \)"), [("text", r"empty \( \)")])
 
     def test_backslash_square_brackets_on_their_own_lines(self):
         self.assertEqual([(b.kind, b.text) for b in parse("\\[\nx = 1\n\\]")], [("math", "x = 1")])
