@@ -14,6 +14,7 @@ EXTENSION = ".md"
 IMAGES = "images"                      # pictures are copied into notes/images/
 BAD_CHARACTERS = '/\\:*?"<>|'          # not allowed in file names on Windows
 MAX_NAME = 60
+NO_PROJECT = "Open a project first, or make a new one (File ▸ New Project…)."
 # A picture's file name goes into the note as ![alt](images/name.png), and a space or a
 # bracket would end that address too early. So anything but letters, digits, . - _ becomes "-".
 UNSAFE_IN_ADDRESS = re.compile(r"[^\w.-]+")
@@ -37,19 +38,38 @@ class NoteStore:
         self._texts: dict[Path, tuple[tuple[int, int, int], str]] = {}
         self.use_folder(folder)
 
+    @classmethod
+    def closed(cls) -> "NoteStore":
+        """A store with no project open: no notes, and nothing can be written."""
+        store = cls.__new__(cls)
+        store._texts, store.folder, store.is_open = {}, Path.home(), False
+        return store
+
     def use_folder(self, folder: str | Path) -> None:
         """Work with a different folder (it is made if it doesn't exist).
         If it can't be made, OSError is raised and the store keeps its old folder."""
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         self.folder = folder
+        self.is_open = True
         self._texts.clear()
+
+    def close(self) -> None:
+        """No project open any more (the folder is left as it is)."""
+        self.is_open = False
+        self._texts.clear()
+
+    def check_open(self) -> None:
+        if not self.is_open:
+            raise NoteError(NO_PROJECT)
 
     def path_for(self, name: str) -> Path:
         return self.folder / f"{name}{EXTENSION}"
 
     def list_notes(self) -> list[NoteInfo]:
         """Every .md file in the folder, sorted by name (A and a together)."""
+        if not self.is_open:
+            return []
         notes = [NoteInfo(path.stem, datetime.fromtimestamp(path.stat().st_mtime))
                  for path in self.folder.glob(f"*{EXTENSION}") if path.is_file()]
         return sorted(notes, key=lambda note: note.name.casefold())
@@ -74,6 +94,7 @@ class NoteStore:
     def read(self, name: str) -> str:
         """The note's text. Anything that goes wrong becomes a NoteError, so one bad
         file can't stop the sidebar, search or backlinks from reading all the others."""
+        self.check_open()
         path = self.path_for(name)
         try:
             stamp = file_stamp(path)
@@ -89,6 +110,7 @@ class NoteStore:
         return text
 
     def write(self, name: str, text: str) -> None:
+        self.check_open()
         path = self.path_for(name)
         write_text_file(path, text)
         self._texts[path] = (file_stamp(path), text)
@@ -96,7 +118,7 @@ class NoteStore:
     def contains(self, path: str | Path) -> bool:
         """True if path is one of the notes in the folder, like notes/Welcome.md."""
         path = Path(path).resolve()
-        return path.suffix == EXTENSION and path.parent == self.folder.resolve()
+        return self.is_open and path.suffix == EXTENSION and path.parent == self.folder.resolve()
 
     def create(self, name: str, text: str = "") -> str:
         name = check_name(name)
@@ -129,6 +151,7 @@ class NoteStore:
         """Copy a picture into the images folder. Returns the path to write in the
         note, like "images/cat.png". A path inside the notes folder keeps working
         if you move the whole folder to another computer."""
+        self.check_open()
         source = Path(source)
         folder = self.folder / IMAGES
         folder.mkdir(exist_ok=True)

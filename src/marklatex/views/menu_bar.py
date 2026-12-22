@@ -16,7 +16,9 @@ SEPARATOR = "-"
 
 # Each menu: (its label, the Command's does) in order; "-" is a line between groups.
 MENUS = {
-    "File": [("New Note", "New note"), ("Open…", "Open a Markdown file"), SEPARATOR,
+    "File": [("New Project…", "New project"), ("Open Project…", "Open a project"),
+             ("Close Project", "Close the project"), SEPARATOR,
+             ("New Note", "New note"), ("Open File…", "Open a Markdown file"), SEPARATOR,
              ("Save", "Save"), ("Close Tab", "Close tab"), SEPARATOR,
              ("Export as PDF…", "Export as a PDF"), ("Export as Web Page…", "Export as a web page"),
              ("Export as LaTeX…", "Export as a LaTeX document (for XeLaTeX)"),

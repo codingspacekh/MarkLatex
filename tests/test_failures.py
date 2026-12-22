@@ -119,7 +119,7 @@ class DiskProblemsTest(unittest.TestCase):
         self.notes.start()
         self.notes.open("Apple")
         self.notes.toggle_pin()                              # used to crash
-        self.assertEqual(self.settings.pinned, ["Apple"])
+        self.assertEqual(self.settings.pins_of(self.store.folder), ["Apple"])
         self.assertFalse(self.settings.save())
 
     # ---------- history ----------

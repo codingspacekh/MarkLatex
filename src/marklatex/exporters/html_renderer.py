@@ -256,5 +256,5 @@ def blocks_html(blocks: list[Block]) -> str:
 
 
 if __name__ == "__main__":
-    from marklatex.models.starter_notes import STARTER_NOTES
-    print(to_html(STARTER_NOTES["Science homework"]))
+    from marklatex.models.starter_notes import FIRST_GUIDE, guides
+    print(to_html(guides()[FIRST_GUIDE]))

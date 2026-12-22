@@ -5,7 +5,7 @@ from marklatex.config import short_path
 from marklatex.markup.format import COMMANDS, insert_image, set_setting
 from marklatex.markup.highlighter import find_spans
 from marklatex.markup.stats import count_words, reading_minutes
-from marklatex.models.note_store import write_text_file
+from marklatex.models.note_store import NO_PROJECT, NoteError, write_text_file
 from marklatex.presenters.later import Later
 
 AUTOSAVE_DELAY = 2000          # milliseconds after the last key press
@@ -42,6 +42,8 @@ class EditorPresenter:
             else:
                 self.tabs.select(document.name)
                 self.editor.show_text(document.text)
+                self.editor.set_read_only(document.read_only)
+            self.window.show_read_only(document is not None and document.read_only, self.store.is_open)
             self.colouring.now()                       # a new tab: straight away
         elif event == "changed":
             self.tabs.set_dirty(document.name, document.dirty)
@@ -79,13 +81,17 @@ class EditorPresenter:
         else:
             # a file shows its folder too: there may be several README.md files
             title = document.title
-            if document.path:
+            if document.read_only:
+                title += "  (read-only)"
+            elif document.path:
                 title += f"  ({short_path(document.path.parent)})"
             self.window.show_title(title, document.dirty)
 
     # ---------- saving ----------
     def save_document(self, document):
         """Write one note (or file) to disk. Returns False if that went wrong."""
+        if document.read_only:
+            return True                     # the app's own: never written (nor changed)
         kept = True
         if document.path is None:           # older versions are kept for notes only
             try:
@@ -172,7 +178,7 @@ class EditorPresenter:
 
     def format(self, command):
         """Ctrl+B, Ctrl+I ... : run a formatting command on the selection."""
-        if self.workspace.active is None:
+        if self.workspace.active is None or self.workspace.active.read_only:
             return
         text, start, end = self.editor.get_selection()
         change = COMMANDS[command](text, start, end)
@@ -185,31 +191,37 @@ class EditorPresenter:
         self.colouring.now()
 
     def add_image(self):
-        """The picture button: copy a picture into the notes folder and link to it."""
-        if self.workspace.active is None:
+        """The picture button: copy a picture into the project's images folder and link to it."""
+        if self.workspace.active is None or self.workspace.active.read_only:
+            return
+        if not self.store.is_open:
+            self.window.show_error(NO_PROJECT)
             return
         path = self.window.ask_image()
         if not path:
             return
         try:
             src = self.store.add_image(path)
-        except OSError as error:
+        except (NoteError, OSError) as error:
             self.window.show_error(f"Couldn't copy the picture: {error}")
             return
         text, start, end = self.editor.get_selection()
         self.editor.apply_change(insert_image(text, start, end, Path(path).stem, src))
 
     def add_logo(self):
-        """The logo button: copy a picture into the notes folder, and put it at the left
+        """The logo button: copy a picture into the project's images folder, and put it at the left
         of the PDF's header on every page (logo: images/... in the note's settings)."""
-        if self.workspace.active is None:
+        if self.workspace.active is None or self.workspace.active.read_only:
+            return
+        if not self.store.is_open:
+            self.window.show_error(NO_PROJECT)
             return
         path = self.window.ask_image()
         if not path:
             return
         try:
             src = self.store.add_image(path)
-        except OSError as error:
+        except (NoteError, OSError) as error:
             self.window.show_error(f"Couldn't copy the picture: {error}")
             return
         text, start, end = self.editor.get_selection()

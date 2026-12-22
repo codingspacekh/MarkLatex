@@ -5,7 +5,6 @@ from pathlib import Path
 from unittest import mock
 
 from marklatex.models.note_store import NoteError, NoteStore, check_name
-from marklatex.models.starter_notes import create_starter_notes, guides
 
 
 class NoteStoreTest(unittest.TestCase):
@@ -37,9 +36,17 @@ class NoteStoreTest(unittest.TestCase):
             with self.assertRaises(NoteError):
                 check_name(bad)
 
-    def test_starter_notes_only_once(self):
-        self.assertEqual(create_starter_notes(self.store), 3 + len(guides()))
-        self.assertEqual(create_starter_notes(self.store), 0)     # already has notes
+    def test_a_store_with_no_project_open(self):
+        closed = NoteStore.closed()
+        self.assertFalse(closed.is_open)
+        self.assertEqual(closed.list_notes(), [])
+        for does in (lambda: closed.write("Plan", "x"), lambda: closed.read("Plan"),
+                     lambda: closed.create("Plan")):
+            with self.assertRaises(NoteError):
+                does()
+        self.assertFalse(closed.contains(Path.home() / "Plan.md"))
+        self.store.close()                                        # closing an open one
+        self.assertEqual(self.store.list_notes(), [])
 
     def test_create_rename_delete(self):
         self.store.create("Plan")

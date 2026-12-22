@@ -1,12 +1,12 @@
 """The composition root: the one place that builds every part and connects them."""
 import customtkinter as ctk
 
-from marklatex.config import APP_NAME, FORMULA_CACHE, NOTES_DIR, SETTINGS_FILE, move_old_folder
+from marklatex.config import APP_DIR, APP_NAME, FORMULA_CACHE, NOTES_DIR, SETTINGS_FILE, move_old_folder
 from marklatex.markup.formulas import formula
 from marklatex.models.history import VersionHistory
 from marklatex.models.note_store import NoteStore
+from marklatex.models.projects import Projects
 from marklatex.models.settings import Settings
-from marklatex.models.starter_notes import create_starter_notes
 from marklatex.models.workspace import Workspace
 from marklatex.presenters.background import Background
 from marklatex.presenters.editor_presenter import EditorPresenter
@@ -15,6 +15,7 @@ from marklatex.presenters.file_presenter import FilePresenter
 from marklatex.presenters.history_presenter import HistoryPresenter
 from marklatex.presenters.notes_presenter import NotesPresenter
 from marklatex.presenters.preview_presenter import PreviewPresenter
+from marklatex.presenters.projects_presenter import ProjectsPresenter
 from marklatex.presenters.search_presenter import SearchPresenter
 from marklatex.presenters.settings_presenter import SettingsPresenter
 from marklatex.presenters.update_presenter import UpdatePresenter
@@ -33,11 +34,8 @@ def build():
     ctk.set_appearance_mode(settings.appearance)        # before any window is made
     use_app_fonts(add_app_fonts())                       # the app's fonts, and Khmer's
     install_theme()                                      # MarkLatex's colours and font
-    try:
-        store = NoteStore(settings.notes_folder or NOTES_DIR)
-    except OSError:                                      # the chosen folder is gone, like a
-        store = NoteStore(NOTES_DIR)                     # USB stick that isn't plugged in
-    create_starter_notes(store)
+    store = NoteStore.closed()                           # the project opens in projects.start()
+    projects = Projects(settings, store, first_folder=NOTES_DIR)
     history = VersionHistory(store)
     workspace = Workspace()
 
@@ -51,11 +49,17 @@ def build():
     options = SettingsPresenter(settings, window)
     search = SearchPresenter(store, window.sidebar.search, notes, window)
     files = FilePresenter(store, workspace, notes, window)
+    project = ProjectsPresenter(projects, notes, editor, workspace, window, window.sidebar, new_in=APP_DIR)
     updates = UpdatePresenter(settings, window, Background(window), editor.quit)
 
     # each view reports what the user does to its presenter
     window.sidebar.presenter = notes
     window.sidebar.files = files
+    window.sidebar.projects = project
+    window.read_only_bar.copy_into_project = notes.copy_into_project
+    window.welcome.actions = {"new note": notes.new_note, "open file": files.open_file,
+                              "cheat sheets": notes.open_guides,
+                              "samples": lambda: window.sidebar.switch_mode("Samples")}
     window.tabs.presenter = editor
     window.editor.presenter = editor
     window.preview.presenter = preview
@@ -101,6 +105,9 @@ def build():
                 icon="markdown", side="right", group="note", menu="Export"),
         Command("Save", editor.save, key="s"),
         Command("New note", notes.new_note, key="n"),
+        Command("New project", project.new_project),
+        Command("Open a project", project.open_project),
+        Command("Close the project", project.close_project),
         Command("Open a Markdown file", files.open_file, key="o"),
         Command("Close tab", editor.close_active, key="w"),
         Command("Find a note by its name", notes.search, key="f"),
@@ -114,6 +121,7 @@ def build():
     options.start()
     preview.start()
     notes.start()
+    project.start()
     updates.start()
     return window, files, updates
 

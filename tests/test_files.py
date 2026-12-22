@@ -120,7 +120,7 @@ class FilesTest(unittest.TestCase):
         for action in (self.notes.rename_note, self.notes.delete_note, self.notes.toggle_pin):
             action()
         self.assertEqual(len(self.sidebar.errors), 3)
-        self.assertIn("outside your notes folder", self.sidebar.errors[0])
+        self.assertIn("outside the project", self.sidebar.errors[0])
         self.assertTrue(self.plan.exists())
 
     def test_history_is_for_notes_only(self):

@@ -19,7 +19,9 @@ from marklatex.views.settings_panel import SettingsPanel
 from marklatex.views.sidebar import Sidebar
 from marklatex.views.status_bar import StatusBar
 from marklatex.views.tab_bar import TabBar
+from marklatex.views.theme import SELECTED, ui_font
 from marklatex.views.toolbar import Toolbar
+from marklatex.views.welcome import Welcome
 
 MODIFIER = "Command" if sys.platform == "darwin" else "Control"     # ⌘ on a Mac
 KEY_NAMES = {"slash": "/", "comma": ",", "backslash": "\\"}
@@ -72,15 +74,22 @@ class MainWindow(ctk.CTk):
             self.toolbar.grid(row=1, column=1, sticky="ew")
 
             # the editor and the preview share row 2, side by side, with a bar between them
+            # (and above them, for a cheat sheet or a sample, a bar that says it is read-only)
             self.panes = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
             self.panes.grid(row=2, column=1, sticky="nsew")
-            self.panes.grid_rowconfigure(0, weight=1)
+            self.panes.grid_rowconfigure(1, weight=1)
+            self.read_only_bar = ReadOnlyBar(self.panes)
+            self.read_only_bar.grid(row=0, column=0, columnspan=3, sticky="ew")
+            self.read_only_bar.grid_remove()
             self.editor = Editor(self.panes)
-            self.editor.grid(row=0, column=0, sticky="nsew")
+            self.editor.grid(row=1, column=0, sticky="nsew")
             self.divider = Divider(self.panes, self)
-            self.divider.grid(row=0, column=1, sticky="ns")
+            self.divider.grid(row=1, column=1, sticky="ns")
             self.preview = Preview(self.panes)
-            self.preview.grid(row=0, column=2, sticky="nsew")
+            self.preview.grid(row=1, column=2, sticky="nsew")
+            self.welcome = Welcome(self)              # in the panes' place, while no note is open
+            self.welcome.grid(row=2, column=1, sticky="nsew")
+            self.welcome.grid_remove()
             self.split = 0.5                      # how much of the width the editor gets
             self.preview_visible = True
             self.set_split(self.split)
@@ -257,6 +266,34 @@ class MainWindow(ctk.CTk):
     def ask_markdown_file(self):
         return dialogs.ask_markdown_file(self)
 
+    def ask_folder(self):
+        return dialogs.ask_folder(self)
+
+    def ask_new_project(self, folder, kinds):
+        return dialogs.ask_new_project(self, folder, kinds)
+
+    def confirm(self, question, action="Yes"):
+        return dialogs.confirm(self, question, action)
+
+    # ---------- projects (for the ProjectsPresenter) ----------
+    def show_welcome(self, page, presenter):
+        self.welcome.show(page, presenter)
+        self.panes.grid_remove()
+        self.welcome.grid()
+
+    def hide_welcome(self):
+        if self.welcome.winfo_ismapped() or not self.panes.winfo_ismapped():
+            self.welcome.grid_remove()
+            self.panes.grid()
+
+    def show_read_only(self, read_only, can_copy):
+        """The bar over a cheat sheet or a sample: it can't be changed here, but copied."""
+        if read_only:
+            self.read_only_bar.show(can_copy)
+            self.read_only_bar.grid()
+        else:
+            self.read_only_bar.grid_remove()
+
     def ask_export_path(self, name, label, extension):
         return dialogs.ask_export_path(self, name, label, extension)
 
@@ -272,3 +309,27 @@ class MainWindow(ctk.CTk):
 
     def close(self):
         self.destroy()
+
+
+class ReadOnlyBar(ctk.CTkFrame):
+    """Over a cheat sheet or a sample: it comes with the app, so it can be read, copied
+    from and exported, but changed only as a copy in the project."""
+
+    def __init__(self, parent):
+        super().__init__(parent, corner_radius=0, fg_color=SELECTED, height=40)
+        self.copy_into_project = None             # set by the app: NotesPresenter.copy_into_project
+        self.words = ctk.CTkLabel(self, text="", anchor="w", font=ui_font(13))
+        self.words.pack(side="left", padx=(14, 8), pady=6)
+        self.button = ctk.CTkButton(self, text="Copy into this project", height=28, corner_radius=8,
+                                    font=ui_font(13, "bold"), command=lambda: self.copy_into_project())
+        self.button.pack(side="right", padx=10, pady=6)
+
+    def show(self, can_copy):
+        if can_copy:
+            self.words.configure(text="This comes with MarkLatex, so it can't be changed here. "
+                                      "Copy it into your project to make it your own.")
+            self.button.pack(side="right", padx=10, pady=6)
+        else:
+            self.words.configure(text="This comes with MarkLatex: read it, copy from it, or export it. "
+                                      "Open a project to keep a copy of your own.")
+            self.button.pack_forget()

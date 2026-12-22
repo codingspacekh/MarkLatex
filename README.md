@@ -18,9 +18,31 @@ You install it once: after that, new versions arrive inside the app.
     pip install -e .
     python -m marklatex          (or the command: marklatex)
 
-Your notes are plain .md files in a folder called MarkLatex/notes in your home folder.
-(Before 1.0 the app was called Markdown Notes, with a folder MarkdownNotes: the first
-start renames it to MarkLatex, so your notes come along.)
+## Projects
+
+A **project** is a folder of notes: a book, a course, a set of papers. The sidebar lists
+the notes of the project that is open, and the project open last opens again when the
+app starts. Your notes are plain .md files in the project's folder.
+
+Where no note is open, the **welcome page** offers New project, Open project and the
+recent projects, like VS Code's; so does the project's name at the foot of the sidebar
+(click it to switch). **File ▸ New Project…** asks for a name and where to put it
+(~/MarkLatex unless you choose), and what to start with:
+
+| Kind | Starts with |
+|:--|:--|
+| Empty | one empty note |
+| Book | a book note with the contents and `\include{Chapter 1}`, `\include{Chapter 2}`, and the two chapter notes: export the book note for the whole book |
+| Exam paper | an exam paper with a front page, to change |
+| Worksheet | a worksheet with name and class boxes, to change |
+
+Any folder can be opened as a project: its .md files are the notes. File ▸ Close Project
+goes back to the welcome page. Pinned notes are kept for each project.
+
+(Before 1.2 there was one notes folder, ~/MarkLatex/notes: it becomes the first project,
+and the copies of the cheat sheets in it that were never changed are taken out, since the
+app opens the cheat sheets itself now. Before 1.0 the app was called Markdown Notes, with
+a folder MarkdownNotes: the first start renames it to MarkLatex, so your notes come along.)
 
 You can also open any Markdown file on your computer with Open (Ctrl+O), or by naming it:
 
@@ -31,16 +53,19 @@ To save a note as a .md file somewhere else, with its pictures, use Export ▸ M
 
 ## Cheat sheets and samples
 
-The **?** button adds the cheat sheets to your notes: short notes that show how to write
-text, formulas, LaTeX in Markdown, chemistry, graphs of functions, diagrams (flowcharts,
-trees, Venn diagrams, charts), drawings and documents, with example papers to copy.
+The **?** button opens the cheat sheets: short notes that show how to write text,
+formulas, LaTeX in Markdown, chemistry, graphs of functions, diagrams (flowcharts, trees,
+Venn diagrams, charts), drawings and documents, with example papers to copy. They come
+with the app and open read-only, never copied into a project: **Copy into this project**,
+in the bar above one, makes a copy of your own to change. A `[[Cheat sheet - Math]]` link
+in a note opens the cheat sheet when the project has no note of that name.
 
 The **Samples** tab in the sidebar lists whole documents made with the app: cheat sheets
 for Cambridge 9702 Physics and 9709 Mathematics and the IMO, a geometry lesson (in one
 and two columns), a chemistry worksheet, a Khmer physics cheat sheet, and Bac II maths
-papers in Khmer. Click one and a copy opens among your notes as "Sample - ...", to read,
-change or export.
-A note of that name is never written over, so your changes to a copy are kept.
+papers in Khmer. Click one to read it or export it; like a cheat sheet, it opens
+read-only, and Copy into this project makes it a note of your own (a note of the same
+name is never written over: the copy gets a free name).
 
 ## Writing: line numbers and suggestions
 
@@ -365,7 +390,7 @@ go on with it.
 `[@knuth, p. 5]` add a page, `\citet{knuth}` and `@knuth` give "Knuth [1]", and
 `\nocite{key}` lists a source without citing it. The sources are BibTeX entries in a
 code block marked `bibtex` (not shown), `\bibitem`s, lines like
-`[@knuth]: D. E. Knuth, The TeXbook, 1984.`, or a `.bib` file in the notes folder named
+`[@knuth]: D. E. Knuth, The TeXbook, 1984.`, or a `.bib` file in the project's folder named
 by `bibliography: refs.bib` or `\bibliography{refs}`. The list is numbered in the order
 the sources are first cited, and goes where `\printbibliography` (or `[REFERENCES]`) is,
 or at the end. A key nothing has shows [?].
@@ -544,7 +569,7 @@ A header and a footer can hold **bold**, *italic* and $formulas$. More settings:
     logo: images/logo.png                           a picture at the left of the header
 
 The **Logo** button above the editor adds a logo: choose a picture, and it is copied into
-the notes folder's `images` folder and set as the note's `logo:` (a logo already there is
+the project's `images` folder and set as the note's `logo:` (a logo already there is
 changed). The logo goes at the left of the header on every page, even with no `header:`
 words; an empty `first-header:` leaves page 1 without it. `last-footer:` gives the
 last page its own footer: an exam's "Turn over" is not wanted there.
@@ -655,6 +680,7 @@ MarkLatex. See [docs/RELEASING.md](docs/RELEASING.md).
         config.py           fixed settings: names, sizes, folders
         assets.py           where the app's own files are: fonts, the Khmer word list
         models/             data and rules, no widgets: notes on disk
+            projects.py     a project is a folder of notes: open, close, recent, new ones
         markup/             reading Markdown: the parser, highlighting, formatting commands
             note.py         a note read once (its settings, blocks, fonts) for every export
             plot/           ```plot drawings, in parts: expressions, parts, geometry,
@@ -673,6 +699,7 @@ MarkLatex. See [docs/RELEASING.md](docs/RELEASING.md).
         presenters/         the middle: react to the views, use the models, update the views
             ports.py        what the presenters need from each view (checked by a test)
             later.py        "wait for a pause in typing", for the preview, search, autosave
+            projects_presenter.py   projects, and the welcome page where no note is open
         assets/             the app icon, fonts, word list, cheat sheets (guides/), samples,
                             and whats-new.json (what each version brings, shown after an update)
     tests/                  unittest checks

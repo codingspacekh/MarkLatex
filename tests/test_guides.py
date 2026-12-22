@@ -1,22 +1,12 @@
 """The cheat sheets that come with the app: each formula and drawing in them must
 draw, and putting them in a folder never writes over a note."""
-import tempfile
 import unittest
-from pathlib import Path
 
 from marklatex.markup import plot
 from marklatex.markup.formulas import formula
 from marklatex.markup.note import read_note
 from marklatex.markup.rich_text import Table, block_runs
-from marklatex.models.note_store import NoteStore
-from marklatex.models.starter_notes import (
-    FIRST_GUIDE,
-    STARTER_NOTES,
-    add_guides,
-    guides,
-    sample_text,
-    samples,
-)
+from marklatex.models.starter_notes import FIRST_GUIDE, guide_path, guides, sample_path, sample_text, samples
 
 
 def every_run(runs):
@@ -60,7 +50,7 @@ class GuidesTest(unittest.TestCase):
             check_draws(self, name, text)
 
     def test_their_links_go_to_notes_that_come_with_them(self):
-        names = set(guides()) | set(STARTER_NOTES)
+        names = set(guides())
         for name, text in guides().items():
             for run in every_run(block_runs(read_note(text, name).blocks)):
                 if run.target.startswith("note:"):
@@ -85,19 +75,13 @@ class SamplesTest(unittest.TestCase):
             check_draws(self, sample.name, sample_text(sample.name))
 
 
-class AddGuidesTest(unittest.TestCase):
-    def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.store = NoteStore(Path(folder.name))
+class FindingThemTest(unittest.TestCase):
+    def test_a_cheat_sheet_by_its_name_in_any_case(self):
+        self.assertEqual(guide_path(FIRST_GUIDE.upper()).stem, FIRST_GUIDE)
+        self.assertIsNone(guide_path("Shopping list"))
 
-    def test_adds_the_missing_ones_and_keeps_the_users(self):
-        self.store.write(FIRST_GUIDE, "my own changes")
-        added = add_guides(self.store)
-        self.assertNotIn(FIRST_GUIDE, added)
-        self.assertEqual(self.store.read(FIRST_GUIDE), "my own changes")
-        self.assertEqual(len(added), len(guides()) - 1)
-        self.assertEqual(add_guides(self.store), [])            # all there now
+    def test_a_sample_by_its_name(self):
+        self.assertTrue(sample_path(samples()[0].name).is_file())
 
 
 if __name__ == "__main__":

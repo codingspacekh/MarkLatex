@@ -11,12 +11,14 @@ from pathlib import Path
 
 @dataclass
 class Document:
-    """One open note, or one .md file from outside the notes folder."""
+    """One open note, or one .md file from outside the project, or one of the app's
+    cheat sheets and samples (read_only: shown, never changed or saved)."""
     name: str                  # a note's name, or a file's full path: unique either way
     text: str                  # what is in the editor now
     saved_text: str            # what is in the file
     path: Path | None = None   # None for a note; where the file is for anything else
     previewing: bool = False   # its preview is shown: off when it opens (the Preview button)
+    read_only: bool = False    # the app's own: a cheat sheet or a sample
 
     @property
     def is_file(self) -> bool:
@@ -25,8 +27,11 @@ class Document:
 
     @property
     def title(self) -> str:
-        """What the tab shows: "Welcome" for a note, "README.md" for a file."""
-        return self.path.name if self.path is not None else self.name
+        """What the tab shows: "Plan" for a note, "README.md" for a file, and
+        "Cheat sheet - Math" for one of the app's."""
+        if self.path is None:
+            return self.name
+        return self.path.stem if self.read_only else self.path.name
 
     @property
     def dirty(self) -> bool:
@@ -65,13 +70,13 @@ class Workspace:
         return [document for document in self.documents if document.dirty]
 
     # ---------- changing ----------
-    def open(self, name: str, text: str, path: Path | None = None) -> None:
+    def open(self, name: str, text: str, path: Path | None = None, read_only: bool = False) -> None:
         """Open a note in a new tab, or just switch to it if it's already open
         (then text is not used: the tab may have changes that aren't saved yet).
-        For a file from outside the notes folder, give its path too."""
+        For a file from outside the project, give its path too."""
         document = self.find(name)
         if document is None:
-            document = Document(name, text, text, path)
+            document = Document(name, text, text, path, read_only=read_only)
             self.documents.append(document)
             self._emit("opened", document)
         self.activate(name)
@@ -82,7 +87,7 @@ class Workspace:
 
     def edit(self, text: str) -> None:
         """The user typed in the editor."""
-        if self.active is None or text == self.active.text:
+        if self.active is None or self.active.read_only or text == self.active.text:
             return
         self.active.text = text
         self._emit("changed", self.active)

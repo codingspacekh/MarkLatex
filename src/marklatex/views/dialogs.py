@@ -1,10 +1,12 @@
 """Small pop-up windows. Presenters never call these directly: they ask a view,
 and the view uses one of these. That keeps tkinter out of the presenters."""
 import tkinter
+from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
+from marklatex.config import short_path
 from marklatex.views.icon import set_dialog_icon
 from marklatex.views.theme import DANGER_FILL, DANGER_HOVER, HOVER, LINE, MUTED, TEXT, ui_font
 
@@ -152,8 +154,89 @@ def show_error(parent, message):
     messagebox.showerror("Oops", message, parent=parent)
 
 
-def ask_folder(parent):
-    return filedialog.askdirectory(parent=parent, title="Choose a notes folder") or None
+def ask_folder(parent, title="Open a project: choose its folder"):
+    return filedialog.askdirectory(parent=parent, title=title) or None
+
+
+KIND_WORDS = {"Empty": "One empty note to start from.",
+              "Book": "A book note with the contents, and two chapter notes it puts together.",
+              "Exam paper": "An exam paper: a front page with a box for the candidate, and questions.",
+              "Worksheet": "A worksheet: name and class boxes, and questions with space to answer."}
+
+
+class NewProjectDialog:
+    """New Project: its name, the folder it goes in, and what kind of notes it starts
+    with. answer is (name, folder, kind), or None for Cancel."""
+
+    def __init__(self, parent, folder, kinds):
+        self.window = window = small_window(parent, "New project")
+        self.answer = None
+        self.folder = str(folder)
+        ctk.CTkLabel(window, text="New project", font=ui_font(17, "bold"), anchor="w").pack(
+            fill="x", padx=22, pady=(20, 2))
+        ctk.CTkLabel(window, text="A project is a folder of notes: a book, a course, a set of papers.",
+                     text_color=MUTED, anchor="w").pack(fill="x", padx=22, pady=(0, 12))
+        ctk.CTkLabel(window, text="Name", anchor="w", font=ui_font(13, "bold")).pack(fill="x", padx=22)
+        self.entry = ctk.CTkEntry(window, width=380, height=36, corner_radius=8, border_width=1,
+                                  border_color=LINE, font=ui_font(15))
+        self.entry.pack(padx=22, pady=(2, 12))
+
+        ctk.CTkLabel(window, text="Where", anchor="w", font=ui_font(13, "bold")).pack(fill="x", padx=22)
+        where = ctk.CTkFrame(window, fg_color="transparent")
+        where.pack(fill="x", padx=22, pady=(2, 12))
+        self.where = ctk.CTkLabel(where, text="", anchor="w", text_color=MUTED)
+        self.where.pack(side="left", fill="x", expand=True)
+        ctk.CTkButton(where, text="Change…", width=86, height=30, **SECOND,
+                      command=self.choose_folder).pack(side="right")
+
+        ctk.CTkLabel(window, text="Start with", anchor="w", font=ui_font(13, "bold")).pack(fill="x", padx=22)
+        self.kind = ctk.CTkSegmentedButton(window, values=list(kinds), height=32, command=self.show_kind)
+        self.kind.pack(fill="x", padx=22, pady=(4, 4))
+        self.kind_words = ctk.CTkLabel(window, text="", text_color=MUTED, anchor="w", justify="left",
+                                       wraplength=380)
+        self.kind_words.pack(fill="x", padx=22)
+        self.kind.set(kinds[0])
+        self.show_kind(kinds[0])
+
+        buttons = ctk.CTkFrame(window, fg_color="transparent")
+        buttons.pack(fill="x", padx=22, pady=(18, 20))
+        ctk.CTkButton(buttons, text="Make It", width=96, height=34, font=ui_font(14, "bold"),
+                      command=self.ok).pack(side="right")
+        ctk.CTkButton(buttons, text="Cancel", width=96, height=34, **SECOND,
+                      command=window.destroy).pack(side="right", padx=8)
+        self.entry.bind("<KeyRelease>", lambda event: self.show_where())
+        self.show_where()
+        window.bind("<Return>", lambda event: self.ok())
+        center_on_screen(window, over=parent.winfo_toplevel())
+        window.after(100, self.entry.focus_set)
+
+    def show_kind(self, kind):
+        self.kind_words.configure(text=KIND_WORDS.get(kind, ""))
+
+    def show_where(self):
+        name = " ".join(self.entry.get().split())
+        self.where.configure(text=short_path(Path(self.folder) / name))      # where it will be made
+
+    def choose_folder(self):
+        folder = ask_folder(self.window, "Where to make the project")
+        if folder:
+            self.folder = folder
+            self.show_where()
+
+    def ok(self):
+        name = self.entry.get().strip()
+        if not name:
+            self.entry.focus_set()
+            return
+        self.answer = (name, self.folder, self.kind.get())
+        self.window.destroy()
+
+
+def ask_new_project(parent, folder, kinds):
+    dialog = NewProjectDialog(parent, folder, kinds)
+    dialog.window.after(50, dialog.window.grab_set)
+    parent.wait_window(dialog.window)
+    return dialog.answer
 
 
 def ask_image(parent):

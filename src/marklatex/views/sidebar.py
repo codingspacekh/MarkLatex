@@ -1,4 +1,5 @@
 import sys
+import tkinter
 
 import customtkinter as ctk
 from PIL import Image
@@ -43,6 +44,7 @@ class Sidebar(ctk.CTkFrame):
         self.pack_propagate(False)                 # keep width=250, whatever is inside
         self.presenter = None                     # set by the app, see app.py
         self.files = None                         # the FilePresenter, for the Open button
+        self.projects = None                      # the ProjectsPresenter, for the project button
         self.buttons = {}
         self.rail = None                          # the narrow strip, while the list is hidden
         ctk.CTkFrame(self, width=1, corner_radius=0, fg_color=LINE).pack(side="right", fill="y")
@@ -80,7 +82,7 @@ class Sidebar(ctk.CTkFrame):
         self.search = SearchPanel(self.pages)
         self.samples_page = ctk.CTkFrame(self.pages, fg_color="transparent")
         ctk.CTkLabel(self.samples_page, text="Whole documents made with this app. Click one to "
-                     "open a copy among your notes, to read, change or export.",
+                     "read it or export it; copy it into your project to change it.",
                      text_color=MUTED, anchor="w", justify="left", wraplength=220
                      ).pack(fill="x", padx=12, pady=(4, 0))
         self.samples_list = ctk.CTkScrollableFrame(self.samples_page, fg_color="transparent")
@@ -88,7 +90,7 @@ class Sidebar(ctk.CTkFrame):
         self.samples_list.pack(fill="both", expand=True, padx=4, pady=4)
         self.switch_mode("Notes")
 
-        # the note's buttons, and the folder the notes are in
+        # the note's buttons, and the project: click it to switch to another
         actions = ctk.CTkFrame(self.notes_page, fg_color="transparent")
         actions.pack(fill="x", padx=10, pady=(2, 12))
         for name, colour, words, does in (
@@ -100,8 +102,8 @@ class Sidebar(ctk.CTkFrame):
                 words).pack(side="right", padx=(2, 0))
         self.folder = ctk.CTkButton(actions, text="", height=30, image=icon("folder", 16, MUTED),
                                     compound="left", **dict(QUIET, text_color=MUTED), corner_radius=8,
-                                    font=ui_font(12), command=lambda: self.presenter.change_folder())
-        tip(self.folder, "Where the notes are: click to choose another folder")
+                                    font=ui_font(12), command=lambda: self.projects.project_menu())
+        tip(self.folder, "This project: click to open another, make a new one, or close it")
         self.folder.pack(side="left", fill="x", expand=True)
 
     def switch_mode(self, mode):
@@ -136,7 +138,21 @@ class Sidebar(ctk.CTkFrame):
 
     # ---------- called by the presenter: showing things ----------
     def show_folder(self, name):
-        self.folder.configure(text=f" {name}")
+        """The project's name, at the foot of the list (None: no project is open)."""
+        self.project_open = name is not None
+        self.folder.configure(text=f" {name}" if name else " No project",
+                              font=ui_font(12, "bold" if name else "normal"))
+
+    def show_project_menu(self, items):
+        """items: (label, does) or None for a line, popped up over the project button."""
+        menu = tkinter.Menu(self, tearoff=False)
+        for item in items:
+            if item is None:
+                menu.add_separator()
+            else:
+                menu.add_command(label=item[0], command=item[1])
+        button = self.folder
+        menu.tk_popup(button.winfo_rootx(), button.winfo_rooty() - 10 - 24 * len(items))
 
     def on_tag_menu(self, label):
         self.presenter.tag_chosen(self.tag_labels.get(label))   # None for ALL_NOTES
@@ -178,6 +194,12 @@ class Sidebar(ctk.CTkFrame):
         for widget in self.list.winfo_children():
             widget.destroy()
         self.buttons = {}
+        if not getattr(self, "project_open", True):
+            self.tag_menu.pack_forget()                # no notes, so no tags to choose
+            self.show_no_project()
+            return
+        if not self.tag_menu.winfo_manager():
+            self.tag_menu.pack(fill="x", padx=12, pady=(4, 0), before=self.list)
         for note in notes:
             label = f"★  {note.name}" if note.name in pinned else note.name
             button = ctk.CTkButton(self.list, text=label, height=32, corner_radius=8, **QUIET,
@@ -185,6 +207,17 @@ class Sidebar(ctk.CTkFrame):
             button.pack(fill="x", pady=1)
             self.buttons[note.name] = button
         self.count.configure(text=f"{len(notes)} note{'' if len(notes) == 1 else 's'}")
+
+    def show_no_project(self):
+        """No project open: say so, with the two ways to get one."""
+        self.count.configure(text="")
+        ctk.CTkLabel(self.list, text="No project is open. A project is a folder of notes: "
+                     "a book, a course, a set of papers.", text_color=MUTED, anchor="w",
+                     justify="left", wraplength=210).pack(fill="x", padx=8, pady=(8, 10))
+        ctk.CTkButton(self.list, text="New project…", height=32, corner_radius=8,
+                      command=lambda: self.projects.new_project()).pack(fill="x", padx=8, pady=2)
+        ctk.CTkButton(self.list, text="Open project…", height=32, **OUTLINE,
+                      command=lambda: self.projects.open_project()).pack(fill="x", padx=8, pady=2)
 
     def select(self, name):
         for note_name, button in self.buttons.items():

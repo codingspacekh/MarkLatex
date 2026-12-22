@@ -1,14 +1,15 @@
 from marklatex.models.note_index import NoteIndex, current_texts
-from marklatex.models.note_store import NoteError, check_name
-from marklatex.models.starter_notes import FIRST_GUIDE, add_guides, add_sample, samples
+from marklatex.models.note_store import NO_PROJECT, NoteError, check_name, read_text_file
+from marklatex.models.starter_notes import FIRST_GUIDE, guide_path, sample_path, samples
 
 
 class NotesPresenter:
-    """Looks after the list of notes: open, new, rename, delete, change folder.
+    """Looks after the list of the project's notes: open, new, rename, delete, pin,
+    and the app's own cheat sheets and samples, which open read-only.
 
     It talks to two models (the store and the workspace) and one view, the sidebar.
     It never creates a widget itself, so a test can hand it a pretend sidebar.
-    It asks the editor presenter to deal with unsaved notes before changing folder.
+    (Opening, closing and making projects is the ProjectsPresenter's.)
     """
 
     def __init__(self, store, history, settings, workspace, sidebar, editor):
@@ -59,13 +60,18 @@ class NotesPresenter:
         if self.tag:
             with_tag = index.notes_with_tag(self.tag)
             notes = [note for note in notes if note.name in with_tag]
-        pinned = set(self.settings.pinned)
+        pinned = set(self.pinned)
         # sorted() keeps the A-Z order inside each group, so: pinned first, then the rest
         notes = sorted(notes, key=lambda note: note.name not in pinned)
-        self.sidebar.show_folder(self.store.folder.name)
+        self.sidebar.show_folder(self.store.folder.name if self.store.is_open else None)
         self.sidebar.show_tags(tags, self.tag)
         self.sidebar.show_notes(notes, pinned)
         self.sidebar.select(self.current)
+
+    @property
+    def pinned(self):
+        """The open project's pinned notes (a list in the settings: change it, then save)."""
+        return self.settings.pins_of(self.store.folder) if self.store.is_open else []
 
     def note_on_screen(self, action, done):
         """The name of the note on screen, or None after telling the user why not.
@@ -74,9 +80,13 @@ class NotesPresenter:
         if document is None:
             self.sidebar.show_error(f"Choose a note to {action} first.")
             return None
+        if document.read_only:
+            self.sidebar.show_error(f'"{document.title}" comes with the app, so it can\'t be {done}. '
+                                    "Copy it into your project first.")
+            return None
         if document.is_file:
-            self.sidebar.show_error(f'"{document.title}" is a file from outside your notes folder. '
-                                    f"Only notes can be {done} here.")
+            self.sidebar.show_error(f'"{document.title}" is a file from outside the project. '
+                                    f"Only the project's notes can be {done} here.")
             return None
         return document.name
 
@@ -84,19 +94,19 @@ class NotesPresenter:
         name = self.note_on_screen("pin", "pinned")
         if name is None:
             return
-        if name in self.settings.pinned:
-            self.settings.pinned.remove(name)
+        if name in self.pinned:
+            self.pinned.remove(name)
         else:
-            self.settings.pinned.append(name)
+            self.pinned.append(name)
         self.settings.save()
         self.refresh()
 
     def forget_pin(self, old, new=None):
         """A pinned note was renamed (new) or deleted (None)."""
-        if old in self.settings.pinned:
-            self.settings.pinned.remove(old)
+        if old in self.pinned:
+            self.pinned.remove(old)
             if new:
-                self.settings.pinned.append(new)
+                self.pinned.append(new)
             self.settings.save()
 
     def tag_chosen(self, tag):
@@ -105,38 +115,58 @@ class NotesPresenter:
         self.refresh()
 
     def open_link(self, name):
-        """A [[link]] was clicked. Open that note, or offer to make it."""
+        """A [[link]] was clicked. Open that note, or the cheat sheet of that name, or
+        offer to make the note."""
         real_name = self.store.find_name(name)
         if real_name is not None:
             self.open(real_name)
+            return
+        if (guide := guide_path(name)) is not None:
+            self.open_read_only(guide)
+            return
+        if not self.store.is_open:
+            self.sidebar.show_error(f'There is no note called "{name}": open its project first.')
             return
         if self.sidebar.confirm(f'There is no note called "{name}" yet. Make it now?'):
             self.create_and_open(name)
 
     def open_guides(self):
-        """The ? button: put in any cheat sheet the folder doesn't have (never over a
-        note), then open the first one."""
-        try:
-            added = add_guides(self.store)
-        except OSError as error:
-            self.sidebar.show_error(f"Could not add the cheat sheets: {error}")
-            return
-        if added:
-            self.refresh()
-        self.open(FIRST_GUIDE)
+        """The ? button: the first cheat sheet, from the app (read-only)."""
+        self.open_read_only(guide_path(FIRST_GUIDE))
 
     def open_sample(self, name):
-        """A sample in the Samples tab was clicked: open its copy among the notes,
-        copying it in the first time. The copy is the user's to change; the sample
-        itself stays as it came, so it can be copied again after the copy is deleted."""
-        try:
-            note, copied = add_sample(self.store, name)
-        except OSError as error:
-            self.sidebar.show_error(f'Could not copy the sample "{name}": {error}')
+        """A sample in the Samples tab was clicked: open it from the app, read-only.
+        Copy into this project makes it the user's to change."""
+        self.open_read_only(sample_path(name))
+
+    def open_read_only(self, path):
+        """One of the app's own notes, in a tab of its own: shown, never saved."""
+        name = str(path)                       # a full path: never the name of a note
+        if self.workspace.find(name) is None:
+            try:
+                text = read_text_file(path, path.stem)
+            except NoteError as error:
+                self.sidebar.show_error(str(error))
+                return
+            self.workspace.open(name, text, path, read_only=True)
+        else:
+            self.workspace.activate(name)
+
+    def copy_into_project(self):
+        """The read-only note on screen, copied into the project as a note of its own
+        (under a free name), and opened in its place."""
+        document = self.workspace.active
+        if document is None or not document.read_only:
             return
-        if copied:
-            self.refresh()
-        self.open(note)
+        try:
+            name = self.store.unique_name(document.title)
+            self.store.create(name, document.text)
+        except (NoteError, OSError) as error:
+            self.sidebar.show_error(str(error))
+            return
+        self.workspace.close(document.name)
+        self.refresh()
+        self.open(name)
 
     def open(self, name):
         if self.workspace.find(name) is not None:
@@ -152,6 +182,9 @@ class NotesPresenter:
 
     # ---------- the sidebar buttons ----------
     def new_note(self):
+        if not self.store.is_open:
+            self.sidebar.show_error(NO_PROJECT)
+            return
         name = self.sidebar.ask_name("New note", self.store.unique_name())
         if name is not None:                   # None means Cancel
             self.create_and_open(name)
@@ -201,19 +234,4 @@ class NotesPresenter:
         self.workspace.close(name)
         self.history.delete(name)
         self.forget_pin(name)
-        self.refresh()
-
-    def change_folder(self):
-        folder = self.sidebar.ask_folder()
-        if not folder:
-            return
-        if not self.editor.close_all():        # saves or asks about unsaved notes
-            return
-        try:
-            self.store.use_folder(folder)      # the editor shares this store, so it moves too
-        except OSError as error:
-            self.sidebar.show_error(f"Couldn't use that folder: {error}")
-            return
-        self.settings.notes_folder = str(folder)
-        self.settings.save()                   # remember it next time
         self.refresh()

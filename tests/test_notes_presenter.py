@@ -35,26 +35,49 @@ class NotesPresenterTest(unittest.TestCase):
         self.assertEqual(self.sidebar.notes, ["Apple", "Banana"])
         self.assertEqual(self.sidebar.folder, "notes")
 
-    def test_the_help_button_adds_and_opens_the_cheat_sheets(self):
+    def test_the_help_button_opens_a_cheat_sheet_from_the_app(self):
         self.presenter.open_guides()
-        self.assertIn("Cheat sheet - Markdown", self.sidebar.notes)
-        self.assertIn("Apple", self.sidebar.notes)                # the user's notes stay
-        self.assertEqual(self.workspace.active.name, "Cheat sheet - Markdown")
+        self.assertEqual(self.sidebar.notes, ["Apple", "Banana"])  # nothing copied into the project
+        self.assertEqual(self.workspace.active.title, "Cheat sheet - Markdown")
+        self.assertTrue(self.workspace.active.read_only)
+        self.workspace.edit("changed")                            # can't be changed
+        self.assertFalse(self.workspace.active.dirty)
+
+    def test_a_link_to_a_cheat_sheet_opens_it(self):
+        self.presenter.open_link("cheat sheet - math")
+        self.assertEqual(self.workspace.active.title, "Cheat sheet - Math")
+        self.assertFalse(self.store.exists("Cheat sheet - Math"))
 
     def test_the_samples_tab_lists_every_sample(self):
         self.assertIn("Geometry lesson", self.sidebar.samples)
         self.assertIn("Bac II maths paper 1", self.sidebar.samples)
 
-    def test_a_sample_opens_as_a_copy_among_the_notes(self):
+    def test_a_sample_opens_read_only_and_can_be_copied_into_the_project(self):
         self.presenter.open_sample("Geometry lesson")
-        self.assertIn("Sample - Geometry lesson", self.sidebar.notes)
-        self.assertEqual(self.workspace.active.name, "Sample - Geometry lesson")
-        self.assertIsNone(self.workspace.active.path)          # a note, not the app's own file
+        self.assertTrue(self.workspace.active.read_only)
+        self.assertEqual(self.sidebar.notes, ["Apple", "Banana"])
+        self.presenter.copy_into_project()
+        self.assertIn("Geometry lesson", self.sidebar.notes)
+        self.assertEqual(self.workspace.active.name, "Geometry lesson")     # a note now, in its place
+        self.assertFalse(self.workspace.active.read_only)
+        self.assertEqual(len(self.workspace.documents), 1)
 
-    def test_a_changed_copy_of_a_sample_is_kept(self):
-        self.store.write("Sample - Geometry lesson", "my own changes")
+    def test_a_second_copy_gets_a_free_name(self):
+        self.store.write("Geometry lesson", "my own changes")
         self.presenter.open_sample("Geometry lesson")
-        self.assertEqual(self.workspace.active.text, "my own changes")
+        self.presenter.copy_into_project()
+        self.assertEqual(self.workspace.active.name, "Geometry lesson 2")
+        self.assertEqual(self.store.read("Geometry lesson"), "my own changes")
+
+    def test_with_no_project_open(self):
+        self.store.close()
+        self.presenter.refresh()
+        self.assertEqual(self.sidebar.notes, [])
+        self.assertIsNone(self.sidebar.folder)
+        self.presenter.new_note()
+        self.assertIn("Open a project first", self.sidebar.errors[-1])
+        self.presenter.open_guides()                               # the cheat sheets still open
+        self.assertTrue(self.workspace.active.read_only)
 
     def test_hide_and_show_the_sidebar(self):
         self.assertTrue(self.sidebar.visible)
@@ -113,21 +136,6 @@ class NotesPresenterTest(unittest.TestCase):
         self.assertFalse(self.store.exists("Apple"))
         self.assertIsNone(self.workspace.active)                     # its tab closed
 
-    def test_change_folder_is_remembered(self):
-        other = self.home / "school"
-        self.sidebar.folder_to_pick = str(other)
-        self.presenter.change_folder()
-        self.assertEqual(self.sidebar.notes, [])
-        self.assertEqual(Settings.load(self.home / "settings.json").notes_folder, str(other))
-
-    def test_change_folder_saves_open_notes_first(self):
-        self.presenter.open("Apple")
-        self.workspace.edit("# Apple pie\n")
-        self.sidebar.folder_to_pick = str(self.home / "school")
-        self.presenter.change_folder()                        # autosave is on by default
-        self.assertEqual((self.home / "notes" / "Apple.md").read_text(encoding="utf-8"), "# Apple pie\n")
-        self.assertEqual(self.workspace.documents, [])
-
     # ---------- Day 60 ----------
     def test_tag_menu_and_filter(self):
         self.store.write("Cherry", "Red. #fruit #red")
@@ -154,7 +162,7 @@ class NotesPresenterTest(unittest.TestCase):
         self.presenter.open("Banana")
         self.presenter.toggle_pin()
         self.assertEqual(self.sidebar.notes, ["Banana", "Apple"])
-        self.assertEqual(Settings.load(self.settings.path).pinned, ["Banana"])
+        self.assertEqual(Settings.load(self.settings.path).pins_of(self.store.folder), ["Banana"])
         self.presenter.toggle_pin()                          # unpin
         self.assertEqual(self.sidebar.notes, ["Apple", "Banana"])
 
@@ -164,7 +172,7 @@ class NotesPresenterTest(unittest.TestCase):
         self.history.keep("Apple", "old apple")
         self.sidebar.names_to_type = ["Pear"]
         self.presenter.rename_note()
-        self.assertEqual(self.settings.pinned, ["Pear"])
+        self.assertEqual(self.presenter.pinned, ["Pear"])
         self.assertEqual(len(self.history.versions("Pear")), 1)
 
     def test_delete_forgets_pin_and_history(self):
@@ -172,7 +180,7 @@ class NotesPresenterTest(unittest.TestCase):
         self.presenter.toggle_pin()
         self.history.keep("Apple", "old apple")
         self.presenter.delete_note()
-        self.assertEqual(self.settings.pinned, [])
+        self.assertEqual(self.presenter.pinned, [])
         self.assertEqual(self.history.versions("Apple"), [])
     def test_new_note_heading_uses_the_tidy_name(self):
         self.sidebar.names_to_type = ["  Big   plan "]
@@ -185,15 +193,6 @@ class NotesPresenterTest(unittest.TestCase):
         self.presenter.delete_note()                         # no crash
         self.assertIsNone(self.workspace.active)
         self.assertEqual(self.sidebar.notes, ["Banana"])
-
-    def test_change_to_a_folder_that_cant_be_made(self):
-        blocker = self.home / "file.txt"
-        blocker.write_text("a file, not a folder", encoding="utf-8")
-        self.sidebar.folder_to_pick = str(blocker / "notes")
-        self.presenter.change_folder()
-        self.assertEqual(len(self.sidebar.errors), 1)
-        self.assertEqual(self.store.folder, self.home / "notes")
-
 
 
 class SettingsTest(unittest.TestCase):

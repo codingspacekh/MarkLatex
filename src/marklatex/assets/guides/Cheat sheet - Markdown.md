@@ -103,7 +103,7 @@ Catalyst
 | You write | You get |
 |:----------|:--------|
 | `[Python](https://www.python.org)` | [Python](https://www.python.org) |
-| `[[Welcome]]` | a link to another note: [[Welcome]] |
+| `[[Cheat sheet - Math]]` | a link to another note: [[Cheat sheet - Math]] (a note of the project, or a cheat sheet) |
 | `#school` | a tag: #school |
 | `![a cat](images/cat.png)` | a picture |
 

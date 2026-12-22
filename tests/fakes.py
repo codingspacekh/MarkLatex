@@ -50,6 +50,10 @@ class FakeSidebar:
     def ask_folder(self):
         return self.folder_to_pick
 
+    def show_project_menu(self, items):
+        self.project_menu = [item and item[0] for item in items]
+        self.project_menu_actions = {item[0]: item[1] for item in items if item}
+
 
 class FakeTabs:
     def __init__(self):
@@ -97,6 +101,9 @@ class FakeEditor:
         self.text = self.text[:change.start] + change.new_text + self.text[change.end:]
         self.selection = change.select
         self.presenter.text_changed(self.text)
+
+    def set_read_only(self, read_only):
+        self.read_only = read_only
 
     def clear(self):
         self.text = None
@@ -161,6 +168,31 @@ class FakeWindow:
         self.file_to_open = None
         self.export_path = None
         self.counts = ""
+        self.folder_to_pick = None
+        self.new_project = None          # what ask_new_project answers: (name, where, kind)
+        self.confirm_answer = True
+        self.welcome = None              # the WelcomePage on show, or None
+        self.read_only = (False, False)
+
+    def ask_folder(self):
+        return self.folder_to_pick
+
+    def ask_new_project(self, folder, kinds):
+        self.offered_folder, self.kinds = folder, kinds
+        return self.new_project
+
+    def confirm(self, question, action="Yes"):
+        self.question = question
+        return self.confirm_answer
+
+    def show_welcome(self, page, presenter):
+        self.welcome = page
+
+    def hide_welcome(self):
+        self.welcome = None
+
+    def show_read_only(self, read_only, can_copy):
+        self.read_only = (read_only, can_copy)
 
     def show_status(self, text):
         self.status = text

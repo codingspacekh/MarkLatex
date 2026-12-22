@@ -18,7 +18,7 @@ class HistoryPresenter:
             return
         if document.is_file:
             self.window.show_info("No older versions for files",
-                                  "Older versions are kept for the notes in your notes folder.")
+                                  "Older versions are kept for the notes of the project that is open.")
             return
         versions = self.history.versions(document.name)
         if not versions:

@@ -315,6 +315,10 @@ class Editor(ctk.CTkFrame):
         box.see("insert")
         box.focus_set()
 
+    def set_read_only(self, read_only):
+        """A cheat sheet or a sample: it can be read, selected and copied, not changed."""
+        self.textbox.configure(state="disabled" if read_only else "normal")
+
     def clear(self):
         self.show_text(EMPTY_MESSAGE)
         self.textbox.configure(state="disabled")

@@ -10,7 +10,9 @@ MIN_SPLIT, MAX_SPLIT = 0.2, 0.8
 
 @dataclass
 class Settings:
-    notes_folder: str = ""             # "" means the default folder in config.py
+    notes_folder: str = ""             # the project open last ("" = none: the welcome page)
+    recent_projects: list[str] = field(default_factory=list)   # project folders, latest first
+    projects_ready: bool = False       # the notes folder of before 1.2 is a project by now
     autosave: bool = True              # save by itself a moment after you stop typing
     show_sidebar: bool = True          # the list of notes on the left
     split: float = 0.5                 # how much of the width the editor gets; the preview has the rest
@@ -19,7 +21,8 @@ class Settings:
     preview_font: str = ""             # a font family like "Georgia"; "" means the system's font
     line_numbers: bool = True          # numbers beside the editor's lines
     suggestions: bool = True           # a list of what could come next, while typing
-    pinned: list[str] = field(default_factory=list)     # names of pinned notes
+    pins: dict[str, list[str]] = field(default_factory=dict)   # project folder -> its pinned notes
+    pinned: list[str] = field(default_factory=list)     # (before 1.2: one folder's pins)
     update_by_itself: bool = False     # download a new version without asking first
     last_version: str = ""             # the version that ran last: "Updated to ..." once
     # Where load() found the file. It isn't a setting, so it is never written into it.
@@ -49,9 +52,16 @@ class Settings:
                 setattr(settings, name, value)
         if settings.appearance not in APPEARANCES:
             settings.appearance = cls.appearance
+        settings.recent_projects = [path for path in settings.recent_projects if isinstance(path, str)]
+        settings.pins = {folder: [name for name in names if isinstance(name, str)]
+                         for folder, names in settings.pins.items() if isinstance(names, list)}
         settings.font_size = clamp_font_size(settings.font_size)
         settings.split = clamp_split(settings.split)
         return settings
+
+    def pins_of(self, folder: str | Path) -> list[str]:
+        """The pinned notes of one project: a list to change in place (then save())."""
+        return self.pins.setdefault(str(folder), [])
 
     def save(self) -> bool:
         """Write the file. Returns False if that wasn't possible.
