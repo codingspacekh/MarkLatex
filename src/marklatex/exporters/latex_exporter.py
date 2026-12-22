@@ -143,6 +143,7 @@ class LatexWriter:
         self.files = path.parent / self.files_name
         self.packages: set[str] = set()
         self.mathtools = False                             # dcases, rcases: loaded before unicode-math
+        self.index_entries: list[str] = []                 # \\index{} entries, by their marks' numbers
         self.colours: dict[str, str] = {}                  # "#d1242f" -> "colour1"
         self.drawings = 0
         self.depth = 0                                     # > 0 inside a list
@@ -157,6 +158,8 @@ class LatexWriter:
     def document(self, note: Note) -> str:
         self.settings, title = note.settings, note.title
         self.footnotes = next((block.items for block in note.blocks if block.kind == "footnotes"), [])
+        self.index_entries = next((block.text.split("\n") for block in note.blocks
+                                   if block.kind == "index"), [])
         body = self.blocks(note.blocks)
         if re.search(r"\\(?:[bx]?cancel|cancelto)\b", body):
             self.packages.add("cancel")                    # \cancel{x}: a slash through x
@@ -232,6 +235,8 @@ class LatexWriter:
                  r"\usepackage{array}"]
         options = {"ulem": "[normalem]"}                  # ulem: \sout, but \emph stays italic
         lines += [rf"\usepackage{options.get(name, '')}{{{name}}}" for name in sorted(self.packages)]
+        if self.index_entries:                             # \\printindex: imakeidx runs makeindex
+            lines += [r"\usepackage{imakeidx}", r"\makeindex[intoc]"]
         lines.append(r"\usepackage[hidelinks]{hyperref}")
         lines += self.note_fonts(khmer)
         if left:
@@ -468,6 +473,8 @@ class LatexWriter:
             return "\\noindent\\rule{\\linewidth}{0.4pt}\n\n"
         if block.kind == "pagebreak":
             return "\\newpage\n\n"
+        if block.kind == "index":                          # \\printindex (made by makeindex)
+            return "\\printindex\n\n"
         if block.kind == "bibliography":                   # the references: [1] its words
             items = "\n".join(f"\\item[{{[{number}]}}] {self.inline(words)}"
                               for number, words in enumerate(block.items, start=1))
@@ -698,6 +705,10 @@ class LatexWriter:
                 parts.append(rf"\textsubscript{{{words}}}")
             elif span.kind == "sup":                       # x^2^
                 parts.append(rf"\textsuperscript{{{words}}}")
+            elif span.kind == "index":                     # \\index{wave}, as it was written
+                number = int(span.target)
+                if number < len(self.index_entries):
+                    parts.append(rf"\index{{{self.index_entries[number]}}}")
             elif span.kind == "footnote":                  # [^1]: LaTeX puts it at the page's foot
                 number = int(span.text) if span.text.isdigit() else 0
                 text = self.footnotes[number - 1] if 0 < number <= len(self.footnotes) else span.text

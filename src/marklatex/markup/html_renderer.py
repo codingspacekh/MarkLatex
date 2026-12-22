@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 from marklatex.markup import equations, plot
 from marklatex.markup.alerts import word_color
+from marklatex.markup.index import places
 from marklatex.markup.numbering import CSS_KINDS, style_parts
 from marklatex.markup.parser import Block, every_block, parse, parse_inline, task
 from marklatex.markup.references import CONTENTS, heading_id
@@ -55,6 +56,8 @@ def inline_html(text: str) -> str:
         elif span.kind == "footnote":                     # [^1]: its number, a link to its words
             parts.append(f'<sup class="footnote-ref"><a href="#fn-{words}" id="fnref-{words}">'
                          f"{words}</a></sup>")
+        elif span.kind == "index":                        # \\index{wave}: a place to link to
+            parts.append(f'<span id="idx-{escape(span.target)}"></span>')
         elif span.kind == "fill":                         # {fill}: a dotted line to write on
             length = f' style="width: {span.target}"' if span.target else ""
             parts.append(f'<span class="fill{" fixed" if span.target else ""}"{length}></span>')
@@ -187,6 +190,15 @@ def block_html(block: Block) -> str:
         rows = "\n".join((f"<dt>{inline_html(word)}</dt>\n" if word else "")
                          + f"<dd>{inline_html(meaning)}</dd>" for word, meaning in block.rows)
         return f"<dl>\n{rows}\n</dl>"
+    if block.kind == "index":                             # \\printindex: each word, and links
+        lines = []                                        # to the sections it is in
+        for level, words, see, marks in block.rows:
+            links = [f'<a href="#idx-{number}">{inline_html(heading) if heading else "↑"}</a>'
+                     for number, heading in places(block, marks)]
+            more = ", ".join(links + ([f"<em>{escape(see)}</em>"] if see else []))
+            lines.append(f'<p class="index-{level}">{inline_html(words)}{", " + more if more else ""}</p>')
+        return f'<section class="index">\n<h2 id="index">{escape(block.title)}</h2>\n' + "\n".join(lines) + \
+            "\n</section>"
     if block.kind == "bibliography":                      # the references: [1] its words
         items = "\n".join(f'<li id="ref-{number}"><span class="ref-label">[{number}]</span> '
                           f"{inline_html(words)}</li>" for number, words in enumerate(block.items, start=1))

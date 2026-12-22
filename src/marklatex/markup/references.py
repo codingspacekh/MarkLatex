@@ -52,5 +52,6 @@ def with_references(body: str, numbers: dict[str, str]) -> str:
 def heading_id(words: str) -> str:
     """A heading's id on the web page, for the contents to link to: "Newton's laws" ->
     "newton-s-laws" (the same words always give the same id)."""
+    words = re.sub("\ue003[^\ue003]*\ue003", "", words)    # (\index{} marks: index.py)
     slug = re.sub(r"[^\w]+", "-", re.sub(r"[`*_$\\{}]", "", words).lower()).strip("-")
     return slug or "section"

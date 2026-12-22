@@ -94,6 +94,7 @@ BADGE_CSS = "\n".join(
      "  dt { font-weight: 700; margin-top: 8px; } dd { margin: 2px 0 6px 1.6em; }",
      "  .footnotes { font-size: 0.85em; color: #57606a; margin-top: 32px; }",
      "  .footnotes hr { width: 30%; margin-left: 0; } .footnote-back { text-decoration: none; }",
+     "  .index p { margin: 2px 0; } .index-1 { padding-left: 1.5em; } .index-2 { padding-left: 3em; }",
      "  .references { list-style: none; padding-left: 2.6em; } .references li { position: relative;"
      " margin: 4px 0; } .ref-label { position: absolute; left: -2.6em; }",
      "  nav.toc { margin: 12px 0 20px; } nav.toc ul { list-style: none; padding-left: 0; margin: 0; }",
@@ -310,6 +311,7 @@ def page_css(settings: dict[str, str], values: dict[str, str]) -> str:
 
 def plain_words(text: str) -> str:
     """ "**Bac II** 2026" -> "Bac II 2026": a page's margin can't mix bold and plain."""
+    text = re.sub("\ue003[^\ue003]*\ue003", "", text)      # (\index{} marks)
     return re.sub(r"(\*\*|__|\*|_)(.+?)\1", r"\2", text).replace("$", "")
 
 

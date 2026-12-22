@@ -17,6 +17,9 @@ from marklatex.markup.citations import MARK as CITATIONS_MARK
 from marklatex.markup.citations import with_citations
 from marklatex.markup.formula_base import sidesets
 from marklatex.markup.front_matter import formulas_left, split_front_matter
+from marklatex.markup.index import TITLE as INDEX_TITLE
+from marklatex.markup.index import rows as index_rows
+from marklatex.markup.index import sections, with_index
 from marklatex.markup.latex_text import with_latex_text
 from marklatex.markup.macros import with_macros
 from marklatex.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
@@ -90,6 +93,7 @@ KBD = r"<kbd>(?P<kbd_text>[^<\n]+)</kbd>"
 
 INLINE = re.compile(
     r"(?P<line_break>\u2028[ \t\n]*)"
+    r"|(?P<index_mark>\ue003(?P<index_number>\d+)\ue003)"
     r"|(?P<code>`(?P<code_text>[^`]+)`)"
     r"|(?P<dollar>\\\$)"                                 # \$ is just a dollar sign
     rf"|(?P<math>{MATH})"
@@ -120,7 +124,10 @@ class Block:
                                 # note's footnotes, at its end: items, numbered 1, 2, 3),
                                 # definitions (rows of [word, meaning]), caption (Figure 1:
                                 # words, numbered by captions.py; its title is Figure or Table),
-                                # bibliography (the references a note cites: items, as [1] [2] ...)
+                                # bibliography (the references a note cites: items, as [1] [2] ...),
+                                # index (\printindex: rows of [level, words, "see x", its marks'
+                                # numbers]; items: the heading each mark is under; text: each
+                                # mark's entry as written, a line each)
     text: str = ""              # the words (for code: the code itself; for math: the LaTeX)
     level: int = 0              # 1 to 6, for headings
     items: list[str] = field(default_factory=list)  # for list and numbered
@@ -454,6 +461,7 @@ def parse_body(settings: dict[str, str], body: str,
                read: Callable[[str], str | None] | None = None) -> list[Block]:
     """The blocks of a note whose settings are split off already (note.read_note).
     read(name) gives a file's text from the notes folder, like a .bib file (None: none)."""
+    body, entries = with_index(body)
     cited = with_citations(with_latex_text(body), settings, read)
     body, notes = footnotes(with_packages(with_units(with_macros(cited.body))))
     blocks = parse_blocks(body)
@@ -473,6 +481,11 @@ def parse_body(settings: dict[str, str], body: str,
                   and block.text.strip() == CITATIONS_MARK else block for block in blocks]
     if notes:
         blocks.append(Block("footnotes", items=notes))
+    if entries.wanted and entries.raw:                 # \printindex: the index, at the end
+        blocks.append(Block("index", "\n".join(entries.raw), title=INDEX_TITLE,
+                            items=sections(every_block(blocks), len(entries.raw)),
+                            rows=[[str(row.level), row.words, row.see, " ".join(map(str, row.marks))]
+                                  for row in index_rows(entries.raw)]))
     if formulas_left(settings):
         for block in every_block(blocks):
             if block.kind == "math":
@@ -706,6 +719,8 @@ def parse_inline(text: str) -> list[Span]:
             spans.append(Span("text", text[position:match.start()]))
         if match["line_break"]:
             spans.append(Span("break", ""))
+        elif match["index_mark"]:                        # \index{wave}: nothing shown (index.py)
+            spans.append(Span("index", "", match["index_number"]))
         elif match["code"]:
             spans.append(Span("code", match["code_text"]))
         elif match["dollar"]:

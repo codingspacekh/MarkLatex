@@ -113,7 +113,7 @@ def sized(source: str, pdf: FPDF) -> float:
 
 
 HERE = ("math", "table", "quote", "frame", "rule", "code", "pagebreak",   # always drawn_here
-        "definitions", "footnotes", "toc", "caption", "bibliography")
+        "definitions", "footnotes", "toc", "caption", "bibliography", "index")
 
 
 def drawn_here(block: Block) -> bool:
@@ -241,6 +241,14 @@ class BlockWriter:
             self.size, self.line = SIZE * SMALL, LINE * SMALL
             self.lines(block.items, indent=self.indent + 6, marker=lambda n: f"{n}. ")
             self.size, self.line = size, line
+        elif block.kind == "index":                        # \\printindex: each word, and its pages
+            self.write(Block("heading", block.title, level=2))
+            pages = getattr(pdf, "index_pages", {})
+            numbering = pdf.numbering if isinstance(pdf, NotesPDF) else str
+            for level, words, see, marks in block.rows:
+                found = sorted({pages[int(mark)] for mark in marks.split() if int(mark) in pages})
+                where = ", ".join([numbering(page) for page in found] + ([f"*{see}*"] if see else []))
+                self.lines([words + (f", {where}" if where else "")], indent=self.indent + 6 * int(level))
         elif block.kind == "bibliography":                 # the references: [1] its words
             self.lines(block.items, indent=self.indent, marker=lambda n: f"[{n}]")
             pdf.ln(LINE * 0.3)

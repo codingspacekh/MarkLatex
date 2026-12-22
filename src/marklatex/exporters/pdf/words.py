@@ -44,6 +44,7 @@ class Piece:
     strike: bool = False                                  # ~~a line through it~~
     stretch: bool = False                                 # ... taking what is left of its line
     latex: str = ""                                       # a formula's LaTeX (searchable.py)
+    mark: int = -1                                        # an \\index{} mark: its number (no width)
 
 
 WORD = re.compile(r"\S+\s*|\s+")                          # a word with the spaces after it
@@ -139,6 +140,9 @@ class Words:
                 length = fill_length(span.target, self.em)
                 found.append(Piece(length or FILL_LEAST, 0, 0.75 * self.em, 0.25 * self.em, color=color,
                                    dots=True, stretch=length is None))
+                continue
+            if span.kind == "index":                       # \\index{wave}: drawn as nothing, but
+                found.append(Piece(0, 0, 0, 0, color=color, mark=int(span.target)))   # its page is kept
                 continue
             if span.kind == "math":
                 drawn = formula.draw(span.text, self.size * self.fonts.math_scale, "#%02x%02x%02x" % color,
@@ -291,6 +295,12 @@ class Words:
         baseline = top + self.gap / 2 + (self.above(line) if above is None else above)
         x = left
         for number, piece in enumerate(line):
+            if piece.mark >= 0:                            # an \\index{} mark: the page it is on
+                pages = getattr(pdf, "index_pages", None)
+                if pages is not None:
+                    pages.setdefault(piece.mark, pdf.page_no())
+                x += piece.space
+                continue
             if piece.fill and (number == 0 or line[number - 1].fill != piece.fill or piece.lead):
                 self.badge(line[number:], x, baseline)
             if piece.dots:

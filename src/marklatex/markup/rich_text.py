@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from marklatex.markup import equations, plot
 from marklatex.markup.alerts import heading_look
+from marklatex.markup.index import places as index_places
 from marklatex.markup.numbering import list_marker
 from marklatex.markup.parser import Block, fill_length, parse, parse_inline, task
 from marklatex.markup.references import CONTENTS
@@ -77,6 +78,8 @@ def inline_runs(text: str, base: str) -> list[Run]:
             runs.append(Run(span.text, (base, COLOR + span.target)))   # them (COLOR in front)
         elif span.kind == "footnote":                    # [^1]: its number, small and up
             runs.append(Run(span.text, (base, "sup", "footnote")))
+        elif span.kind == "index":                       # \\index{wave}: nothing shown
+            continue
         elif span.kind == "fill":                        # {fill}: dots. The preview can't stretch
             runs.append(Run(fill_dots(span.target), (base, "muted")))   # them to the line's end
         else:                                            # bold, italic, code, link
@@ -278,6 +281,17 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                 runs.append(Run(f"{number}.  ", ("li", "small", "marker")))
                 runs += [small(run) for run in inline_runs(words, "li")]
                 runs.append(Run("\n", ("li", "small")))
+        elif block.kind == "index":                      # \\printindex: each word, and the
+            runs.append(Run(f"{block.title}\n", ("h2",)))  # sections it is in
+            for level, words, see, marks in block.rows:
+                runs.append(Run("      " * int(level), ("li",)))
+                runs += inline_runs(words, "li")
+                headings = [heading or "↑" for _, heading in index_places(block, marks)]
+                if headings:
+                    runs.append(Run(",  " + ", ".join(headings), ("li", "muted")))
+                if see:
+                    runs.append(Run(f", {see}", ("li", "italic")))
+                runs.append(Run("\n", ("li",)))
         elif block.kind == "bibliography":               # the references: [1] its words
             for number, words in enumerate(block.items, start=1):
                 runs.append(Run(f"[{number}]  ", ("li", "marker")))

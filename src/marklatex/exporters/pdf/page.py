@@ -49,6 +49,7 @@ class NotesPDF(FPDF):
         self.numbering: Callable[[int], str] = str   # how page 1, 2 ... is written (page-start: ...)
         self.ends: dict[tuple[int, int], float] = {}   # (page, column) -> how far down it went
         self.typefaces = BUILT_IN               # (FPDF has a .fonts of its own)
+        self.index_pages: dict[int, int] = {}   # an \\index{} mark's number -> the page it is on
         self.notes_folder: str | Path | None = None  # where a note's own fonts may be
         # A drawing with words beside it: (page, column, its bottom, the margins before)
         self.beside: tuple[int, int, float, float, float] | None = None
