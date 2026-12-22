@@ -61,8 +61,9 @@ The **?** button opens the cheat sheets: short notes that show how to write text
 formulas, LaTeX in Markdown, chemistry, graphs of functions, diagrams (flowcharts, trees,
 Venn diagrams, charts), drawings and documents, with example papers to copy. They come
 with the app and open read-only, never copied into a project: **Copy into this project**,
-in the bar above one, makes a copy of your own to change. A `[[Cheat sheet - Math]]` link
-in a note opens the cheat sheet when the project has no note of that name.
+in the bar above one (it shows for a few seconds, and again when you try to type), makes a
+copy of your own to change. A `[[Cheat sheet - Math]]` link in a note opens the cheat
+sheet when the project has no note of that name.
 
 The **Samples** tab in the sidebar lists whole documents made with the app: the
 **MarkLatex user guide**, a book about the app (a title page, contents, chapters, figures

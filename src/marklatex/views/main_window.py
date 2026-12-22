@@ -26,6 +26,7 @@ from marklatex.views.welcome import Welcome
 
 MODIFIER = "Command" if sys.platform == "darwin" else "Control"     # ⌘ on a Mac
 KEY_NAMES = {"slash": "/", "comma": ",", "backslash": "\\"}
+BAR_SHOWN = 3000                 # ms the read-only bar stays, on opening and on a try to type
 
 
 def key_name(key):
@@ -89,6 +90,7 @@ class MainWindow(ctk.CTk):
             self.preview = Preview(self.panes)
             self.preview.grid(row=1, column=2, sticky="nsew")
             self.scroll_link = ScrollLink(self.editor, self.preview)   # they scroll together
+            self.editor.inner.bind("<KeyPress>", self.read_only_bar.typed, add="+")
             self.welcome = Welcome(self)              # in the panes' place, while no note is open
             self.welcome.grid(row=2, column=1, sticky="nsew")
             self.welcome.grid_remove()
@@ -299,9 +301,8 @@ class MainWindow(ctk.CTk):
         """The bar over a cheat sheet or a sample: it can't be changed here, but copied."""
         if read_only:
             self.read_only_bar.show(can_copy)
-            self.read_only_bar.grid()
         else:
-            self.read_only_bar.grid_remove()
+            self.read_only_bar.hide()
 
     def ask_export_path(self, name, label, extension):
         return dialogs.ask_export_path(self, name, label, extension)
@@ -327,6 +328,8 @@ class ReadOnlyBar(ctk.CTkFrame):
     def __init__(self, parent):
         super().__init__(parent, corner_radius=0, fg_color=SELECTED, height=40)
         self.copy_into_project = None             # set by the app: NotesPresenter.copy_into_project
+        self.active = False                       # a read-only note is the one shown
+        self.job = None                           # when it goes away
         self.words = ctk.CTkLabel(self, text="", anchor="w", font=ui_font(13))
         self.words.pack(side="left", padx=(14, 8), pady=6)
         self.button = ctk.CTkButton(self, text="Copy into this project", height=28, corner_radius=8,
@@ -342,3 +345,27 @@ class ReadOnlyBar(ctk.CTkFrame):
             self.words.configure(text="This comes with MarkLatex: read it, copy from it, or export it. "
                                       "Open a project to keep a copy of your own.")
             self.button.pack_forget()
+        self.active = True
+        self.flash()
+
+    def flash(self):
+        """Shown for a few seconds, then out of the way."""
+        if self.job is not None:
+            self.after_cancel(self.job)
+        self.grid()
+        self.job = self.after(BAR_SHOWN, self.grid_remove)
+
+    def hide(self):
+        self.active = False
+        if self.job is not None:
+            self.after_cancel(self.job)
+            self.job = None
+        self.grid_remove()
+
+    def typed(self, event):
+        """A key in the editor: on a read-only note, the bar comes back to say why nothing
+        changes (and to offer the copy). Shortcuts such as Cmd+C are not typing."""
+        if not self.active or event.state & (0x4 | 0x8):          # Control, Command
+            return
+        if (event.char and event.char.isprintable()) or event.keysym in ("BackSpace", "Delete", "Return"):
+            self.flash()

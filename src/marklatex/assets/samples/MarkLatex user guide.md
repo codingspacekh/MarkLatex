@@ -15,7 +15,7 @@ A book about the app, made with the app. Read it here, or press **Export ▸ PDF
 :::
 
 > [!TIP] Learn from its text
-> This guide is one note. Click **Copy into this project** in the bar above it, and you have your own copy to change: every page shows how it is written. The cheat sheets (the **?** button) have more on each part.
+> This guide is one note. Click **Copy into this project** in the bar above it (start typing if it has gone), and you have your own copy to change: every page shows how it is written. The cheat sheets (the **?** button) have more on each part.
 
 \newpage
 
