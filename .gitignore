@@ -11,3 +11,5 @@ __pycache__/
 /release/
 # speed and LaTeX results of tools/benchmark.py (they depend on the computer)
 /benchmark/
+# books and papers looked at for gaps: other people's work, not ours to share
+/findthegaps/
