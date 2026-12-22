@@ -169,6 +169,12 @@ class LatexTest(unittest.TestCase):
                       "icon: \\emoji{26a0} \\{a\\} \\textbackslash{}b\n\\end{Verbatim}", tex)
         self.assertIn("\\usepackage{fancyvrb}", tex)
 
+    def test_a_star_in_a_formula(self):                    # (LaTeX's formula font has none)
+        tex = self.export("$a \\bigstar b$")
+        self.assertIn("\\def\\bigstar{\\text{★}}", tex)
+        self.assertIn('\\XeTeXcharclass "2605=\\marklatexsymbols', tex)
+        self.assertNotIn("\\bigstar", self.export("$a \\star b$"))
+
     def test_no_invisible_letter_at_the_end_of_a_word(self):    # (XeTeX would never leave its font)
         self.assertIn("A ★ b, \\textbf{★} c\u200bd", self.export("A ★\u200b b, **★\u200b** c\u200bd"))
 

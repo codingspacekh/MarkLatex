@@ -222,7 +222,10 @@ class LatexWriter:
         body, margins = LEFT_OPEN.sub("", body), LEFT_OPEN.sub("", margins)
         if self.icon_lines:
             preamble += "\n".join(self.icon_lines.values()) + "\n\n"
-        preamble += self.fallback(margins + body)
+        star = ""
+        if re.search(r"\\bigstar(?![a-zA-Z])", margins + body):     # LaTeX's formula font has no ★
+            star = r"\AtBeginDocument{\def\bigstar{\text{★}}}" "\n\n"
+        preamble += self.fallback(margins + body + star) + star
         return preamble + "\\begin{document}\n" + margins + body + "\\end{document}\n"
 
     def pictured(self, latex: str) -> str:
