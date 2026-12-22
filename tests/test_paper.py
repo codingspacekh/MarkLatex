@@ -40,7 +40,7 @@ class PaperTest(unittest.TestCase):
             if kind != "pdf":
                 return path.read_text(encoding="utf-8")
             import pymupdf
-            page = pymupdf.open(path)[0]
+            page = pymupdf.open(stream=path.read_bytes())[0]
             words = page.get_text("words")
             return (page.rect.width / MM, page.rect.height / MM, min(word[0] for word in words) / MM,
                     max(word[2] for word in words) / MM)

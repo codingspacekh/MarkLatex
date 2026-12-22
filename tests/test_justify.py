@@ -48,7 +48,7 @@ class PdfTest(unittest.TestCase):
             path = Path(folder) / "note.pdf"
             text = (f"---\n{settings}\ncolumns: 2\n---\n" if settings else "---\ncolumns: 2\n---\n") + TEXT
             EXPORTERS["pdf"].export("note", text, folder, path)
-            page = pymupdf.open(path)[0]
+            page = pymupdf.open(stream=path.read_bytes())[0]
             found: dict[float, list] = {}
             for word in page.get_text("words"):
                 found.setdefault(round(word[3], 1), []).append(word)

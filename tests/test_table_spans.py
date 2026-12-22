@@ -82,7 +82,7 @@ class OutputsTest(unittest.TestCase):
             warnings.simplefilter("ignore")
             path = Path(folder) / "t.pdf"
             EXPORTERS["pdf"].export("t", TABLE, folder, path)
-            page = pymupdf.open(path)[0]
+            page = pymupdf.open(stream=path.read_bytes())[0]
             words = {word[4]: word[:4] for word in page.get_text("words")}
             lines = [item for drawing in page.get_drawings() for item in drawing["items"] if item[0] == "l"]
         title = words["Results"][1]

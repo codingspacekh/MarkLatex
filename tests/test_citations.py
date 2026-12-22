@@ -120,7 +120,7 @@ class OutputsTest(unittest.TestCase):
             page = (Path(folder) / "light.html").read_text(encoding="utf-8")
             tex = (Path(folder) / "light.tex").read_text(encoding="utf-8")
             import pymupdf
-            words = pymupdf.open(Path(folder) / "light.pdf")[0].get_text()
+            words = pymupdf.open(stream=(Path(folder) / "light.pdf").read_bytes())[0].get_text()
         self.assertIn('<li id="ref-1"><span class="ref-label">[1]</span> T. Young.', page)
         self.assertIn(r"\item[{[2]}] A. Einstein, B. Podolsky and N. Rosen.", tex)
         self.assertIn(r"\begin{list}{}", tex)

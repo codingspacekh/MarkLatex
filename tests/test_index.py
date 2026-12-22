@@ -72,7 +72,7 @@ class OutputsTest(unittest.TestCase):
             page = (Path(folder) / "waves.html").read_text(encoding="utf-8")
             tex = (Path(folder) / "waves.tex").read_text(encoding="utf-8")
             import pymupdf
-            pdf = pymupdf.open(Path(folder) / "waves.pdf")
+            pdf = pymupdf.open(stream=(Path(folder) / "waves.pdf").read_bytes())
             last = pdf[-1].get_text()
             first = pdf[0].get_text()
         self.assertIn('<p class="index-1">sound, <a href="#idx-2">Waves</a>, '

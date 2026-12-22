@@ -64,7 +64,7 @@ class IncludesTest(unittest.TestCase):
             path = self.folder / "book.pdf"
             EXPORTERS["pdf"].export("Book", "# Book\n\n![[Chapter 1]]\n", self.folder, path)
             import pymupdf
-            words = pymupdf.open(path)[0].get_text()
+            words = pymupdf.open(stream=path.read_bytes())[0].get_text()
         self.assertIn("One", words)
         self.assertIn("First", words)
 
