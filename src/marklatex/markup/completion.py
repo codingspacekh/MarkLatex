@@ -22,7 +22,7 @@ from marklatex.markup.format import Change
 from marklatex.markup.front_matter import ALERT_KINDS, FONT_SETTINGS, NOTE_SETTINGS
 from marklatex.markup.parser import MATH_FENCES, TABLE_LINES, ends_fence, is_fence
 from marklatex.markup.shapes import BOX, SHAPES
-from marklatex.markup.style_suggestions import Choice, in_look, in_sheet
+from marklatex.markup.style_suggestions import FONT_USES, Choice, in_look, in_sheet
 from marklatex.markup.styles import Known
 
 CURSOR = "‸"
@@ -254,16 +254,22 @@ def style_found(asked: tuple[str, list[Choice]], offset: int, forced: bool) -> F
     """What style_suggestions.py found, for the list."""
     typed, choices = asked
     return found(offset - len(typed), offset, typed, [Suggestion(*choice) for choice in choices],
-                 forced or bool(typed))
+                 forced or bool(typed), 40)
 
 
-def found(start: int, end: int, typed: str, choices: list[Suggestion], show: bool) -> Found | None:
+def khmer_first(fonts: tuple[str, ...]) -> list[str]:
+    """The fonts, the app's Khmer ones before the others."""
+    return [name for name in FONT_USES if name in fonts] + [name for name in fonts if name not in FONT_USES]
+
+
+def found(start: int, end: int, typed: str, choices: list[Suggestion], show: bool,
+          most: int = MOST) -> Found | None:
     """The choices that start with what was typed (in that case first, then any case)."""
     if not show:
         return None
     exact = [item for item in choices if item.label.startswith(typed)]
     loose = [item for item in choices if item not in exact and item.label.lower().startswith(typed.lower())]
-    items = (exact + loose)[:MOST]
+    items = (exact + loose)[:most]
     if not items or (len(items) == 1 and items[0].text.replace(CURSOR, "") == typed):
         return None                                        # nothing, or just what is there
     return Found(start, end, items)
@@ -280,12 +286,12 @@ def setting_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, 
     setting = NOTE_SETTINGS.get(name.strip().lower())
     values = setting.values.split() if setting else []
     if name.strip().lower() in FONT_SETTINGS:
-        values = list(fonts)
+        values = khmer_first(fonts) if name.strip().lower() == "khmer-font" else list(fonts)
     typed = value.lstrip()
     if name.strip().lower() == "style":                    # style: school, ex
         values, typed = list(known().files), value.rpartition(",")[2].lstrip()
-    choices = [Suggestion(word, word) for word in values]
-    return found(offset - len(typed), offset, typed, choices, forced or bool(typed))
+    choices = [Suggestion(word, word, FONT_USES.get(word, "")) for word in values]
+    return found(offset - len(typed), offset, typed, choices, forced or bool(typed), 40)
 
 
 def plot_suggestions(line: str, offset: int, forced: bool) -> Found | None:

@@ -22,7 +22,7 @@ from marklatex.markup.numbering import CSS_KINDS, style_parts
 from marklatex.markup.parser import Block, bare, every_block, parse, parse_inline, task
 from marklatex.markup.shapes import shape_of
 from marklatex.markup.spacing import Length, css_length, is_thin
-from marklatex.markup.styles import SIDES, Look, look_of, paint
+from marklatex.markup.styles import LETTERS, SIDES, Look, look_of, paint
 
 ALSO_TAGS = {"bold": "strong", "italic": "em", "underline": "u", "strike": "del", "mark": "mark"}
 INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup": "sup", "underline": "u"}
@@ -118,10 +118,13 @@ def words_css(look: Look) -> str:
     return "; ".join(css + letters_css(look))
 
 
-def letters_css(look: Look, font: str = "font") -> list[str]:
+def letters_css(look: Look, font: str = "font", usual: str = "--fonts") -> list[str]:
     css = []
-    if look.get(font):
-        css.append(f"font-family: {css_name(look.get(font))}, var(--fonts)")
+    names = [css_name(look.get(font))] if look.get(font) else []
+    if font == "font" and look.get("khmer-font"):         # (it has only Khmer letters: khmer_faces)
+        names.insert(0, css_name(khmer_only(look.get("khmer-font"))))
+    if names:
+        css.append(f"font-family: {', '.join(names)}, var({usual})")
     if size := look.get("size"):                          # (--text: the page's own size)
         css.append(f"font-size: {size}" if size.endswith("em") else
                    f"font-size: calc(var(--text) * {look.times(TEXT_POINTS.get()):.4g})")
@@ -133,10 +136,16 @@ def letters_css(look: Look, font: str = "font") -> list[str]:
     return css
 
 
-def box_css(look: Look, usual: tuple[str, str] = ("2mm", "3mm"), padded: bool = True) -> str:
+def khmer_only(name: str) -> str:
+    """What the page calls a font that only its Khmer letters are taken from (khmer-font:)."""
+    return f"{name} km"
+
+
+def box_css(look: Look, usual: tuple[str, str] = ("2mm", "3mm"), padded: bool = True,
+            fonts: str = "--fonts") -> str:
     """... and a style's box: its background, borders, room and place."""
     css = [f"{name}: {colour}" for name, colour in (("color", look.colour()), ("background", look.back()))
-           if colour] + letters_css(look)
+           if colour] + letters_css(look, usual=fonts)
     if look.is_box() and padded:
         css.append("padding: " + " ".join(look.padding(side, usual).css() for side in SIDES))
     for side, border in look.borders().items():
@@ -155,7 +164,7 @@ def box_css(look: Look, usual: tuple[str, str] = ("2mm", "3mm"), padded: bool = 
 def heading_css(block: Block, look: Look) -> str:
     """A heading's style. The line under # and ## is there unless something else is drawn."""
     line = "" if block.level > 2 or look.usual_line() else "border-bottom: none; padding-bottom: 0; "
-    return line + box_css(look, ("1mm", "2.5mm"))
+    return line + box_css(look, ("1mm", "2.5mm"), fonts="--heading-fonts")
 
 
 def styled_html(block: Block) -> str:
@@ -270,9 +279,12 @@ def table_css(look: Look) -> str:
 
 
 def list_css(block: Block) -> str:
-    """list 2 { indent: 1cm }, as the list's own style."""
-    said = block.look.length("indent") if block.look else None
-    return f' style="padding-left: {said.css()}"' if said is not None else ""
+    """list 2 { indent: 1cm; font: Battambang }, as the list's own style."""
+    look = block.look or Look()
+    said, letters = look.length("indent"), look.only(LETTERS)
+    css = [f"padding-left: {said.css()}"] if said is not None else []
+    css += [f"color: {letters.colour()}"] * bool(letters.colour()) + letters_css(letters)
+    return f' style="{escape("; ".join(css))}"' if css else ""
 
 
 def grid_html(block: Block) -> str:

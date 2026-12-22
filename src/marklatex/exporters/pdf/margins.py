@@ -8,7 +8,7 @@ from fpdf import FPDF, FPDFException
 from marklatex.exporters.pdf.fonts import fonts
 from marklatex.exporters.pdf.page import NotesPDF
 from marklatex.exporters.pdf.style import MUTED, RULE_COLOR, TEXT_COLOR, rgb
-from marklatex.exporters.pdf.words import Words
+from marklatex.exporters.pdf.words import NO_OWN, Words, own_font
 from marklatex.markup.front_matter import (
     has_margins,
     logo_path,
@@ -92,7 +92,8 @@ def margin_line(pdf: FPDF, line: str, margin: Margin, settings: dict[str, str], 
         except (OSError, ValueError, FPDFException):        # not a picture fpdf2 can read: left out
             pass
     inset = 2.0 if band else 0.0                           # (in a band: not at its very edge)
-    words = Words(pdf, HEADER_SIZE, gap=0)
+    own = own_font(pdf, settings.get(f"{margin.which}-font", ""), "", NO_OWN)      # header-font: Moul
+    words = Words(pdf, HEADER_SIZE, gap=0, own=own)
     taken: list[tuple[float, float]] = []                  # where its words are, across the page
     for text, align in zip(three_parts(line), "LCR", strict=True):
         if not text:

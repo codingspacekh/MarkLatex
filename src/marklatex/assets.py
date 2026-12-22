@@ -17,7 +17,12 @@ TEXT = "Source Sans 3"                    # the words
 HEADING = "Sora"                          # the headings
 CODE = "Source Code Pro"                  # `code`
 KHMER = "Kantumruy Pro"                   # a note in Khmer: its words and headings
-MOUL, BOKOR = "Moul", "Bokor"             # Khmer titles: only where a note asks for them
+# More Khmer fonts, only where a note asks for them: for text, and for titles
+KHMER_TEXT = ("Battambang", "Siemreap", "Hanuman", "Nokora", "Suwannaphum", "Noto Sans Khmer",
+              "Noto Serif Khmer")
+KHMER_TITLES = ("Moul", "Moulpali", "Bokor", "Koulen", "Bayon", "Angkor", "Dangrek", "Odor Mean Chey",
+                "Preahvihear", "Kdam Thmor Pro", "Metal", "Freehand", "Fasthand", "Taprom")
+NO_LATIN = ("Siemreap",)                  # it has no a, b, c: those are in Kantumruy Pro
 
 # Each font's files, by style: "" regular, "B" bold, "I" italic, "BI" both.
 FONT_FILES: dict[str, dict[str, str]] = {
@@ -27,8 +32,9 @@ FONT_FILES: dict[str, dict[str, str]] = {
     CODE: {"": "SourceCodePro-Regular.ttf"},
     KHMER: {"": "KantumruyPro-Regular.ttf", "I": "KantumruyPro-Italic.ttf", "B": "KantumruyPro-Bold.ttf",
             "BI": "KantumruyPro-BoldItalic.ttf"},
-    MOUL: {"": "Moul-Regular.ttf"},
-    BOKOR: {"": "Bokor-Regular.ttf"},
+    **{name: {"": f"{name.replace(' ', '')}-Regular.ttf"} for name in (*KHMER_TEXT, *KHMER_TITLES)},
+    **{name: {"": f"{name.replace(' ', '')}-Regular.ttf", "B": f"{name.replace(' ', '')}-Bold.ttf"}
+       for name in KHMER_TEXT if name not in NO_LATIN},    # (these have a bold)
 }
 
 

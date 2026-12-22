@@ -3,10 +3,10 @@ comes again after a page break."""
 
 from fpdf import FPDF
 
-from marklatex.exporters.pdf.fonts import fonts, note_font
+from marklatex.exporters.pdf.fonts import fonts
 from marklatex.exporters.pdf.page import at_page_top, next_area
 from marklatex.exporters.pdf.style import CODE_BACKGROUND, LINE, RULE_COLOR, SIZE, TEXT_COLOR, rgb
-from marklatex.exporters.pdf.words import Lines, Piece, Words
+from marklatex.exporters.pdf.words import NO_OWN, Lines, Own, Piece, Words, own_font
 from marklatex.markup.grid import in_order
 from marklatex.markup.latex.table_spans import Cell, continuing, has_spans, merged, runs_of
 from marklatex.markup.parser import Block
@@ -26,7 +26,8 @@ class TableWriter:
     EDGE = 1.5                                            # mm before the first and after the last
     PAD = 1.3                                             # mm above and below the words in a row
 
-    def __init__(self, pdf: FPDF, indent: float = 0, color: tuple[int, int, int] = TEXT_COLOR, own: str = ""):
+    def __init__(self, pdf: FPDF, indent: float = 0, color: tuple[int, int, int] = TEXT_COLOR,
+                 own: Own = NO_OWN):
         self.pdf, self.indent = pdf, indent
         self.color, self.own = color, own                 # its words' colour, and font (a style's)
         self.words = Words(pdf, self.SIZE, gap=0.2 * self.SIZE / pdf.k, own=own)
@@ -49,7 +50,7 @@ class TableWriter:
         """Take on what the note's style says of tables: letters, colours, and room in the cells."""
         self.look = look
         size = SIZE * (look.times(SIZE * getattr(self.pdf, "scale", 1.0)) or self.SIZE / SIZE)
-        self.own = (note_font(self.pdf, look.get("font")) or (self.own,))[0]
+        self.own = own_font(self.pdf, look.get("font"), look.get("khmer-font"), self.own)
         self.words = Words(self.pdf, size, gap=0.2 * size / self.pdf.k, own=self.own)
         self.color = rgb(look.colour()) if look.colour() else self.color
         self.rule = rgb(paint(look.get("line-color"))) if look.get("line-color") else self.rule

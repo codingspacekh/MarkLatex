@@ -193,10 +193,33 @@ bullets: • red, –
 | Source Sans 3, Sora, Source Code Pro | the app's own: words, headings, code |
 | Kantumruy Pro | the app's own: every Khmer letter, unless you choose another |
 | Georgia, Times New Roman | on every Mac and Windows computer |
-| Moul, Bokor | the app's own, for Khmer titles: `heading-font: Moul` |
-| Battambang, Siemreap, Koulen | free Khmer fonts: put their .ttf files in a `fonts` folder next to your notes |
+| Moul, Bokor, Battambang, Siemreap and 17 more | the app's own Khmer fonts: see them all in [[Cheat sheet - Khmer fonts]] |
+| any other | put its .ttf file in a `fonts` folder next to your notes |
 
 A PDF needs the font's own file: .ttf, .otf, or .ttc (one file holding several fonts, like the Mac's Palatino, Baskerville and Khmer MN). If a note asks for a font the app can't find, the export tells you, and the note is written in the app's fonts instead. A web page can't take a .ttc file: it shows the font only on a computer that has it.
+
+## A watermark
+
+Pale words or a picture across every page of the PDF, the web page and the LaTeX file (the preview has no pages, so it isn't there):
+
+```markdown
+---
+watermark: DRAFT
+watermark-color: red
+---
+```
+
+| Say | Values |
+|:----|:-------|
+| `watermark:` | words, in Khmer too: `DRAFT`, `សម្ងាត់`, `{title}`; or a picture: `images/logo.png` |
+| `watermark-color:` | grey, if you don't say |
+| `watermark-opacity:` | how strong it is: `5%` is very pale, `30%` strong (12%) |
+| `watermark-angle:` | how far it is turned: `0`, `45`, `90` (words: 45, a picture: 0) |
+| `watermark-size:` | how much of the page's width it takes: `50%`; or points: `90` |
+| `watermark-font:` | `Moul`, `Georgia` |
+| `watermark-layer:` | `behind` the words, or `over` them: then coloured boxes don't hide it |
+
+In a style file: `watermark { words: "DRAFT"; color: red; opacity: 10% }`.
 
 ## Your own house style
 

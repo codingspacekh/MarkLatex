@@ -23,7 +23,7 @@ from marklatex.markup.list_looks import BULLETS, shown_marker
 from marklatex.markup.parser import Block, Span, fill_length, parse, parse_inline, plain_words, task
 from marklatex.markup.shapes import BOX as BOXED
 from marklatex.markup.shapes import shape_of
-from marklatex.markup.styles import Look
+from marklatex.markup.styles import LETTERS, Look
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
 FONT = "font:"                  # a tag like "font:Moul": these words in the font Moul
@@ -375,6 +375,9 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                     item_runs = [*marked(marker, item), Run("\n", ("li",))]
                 if number and own.get("gap"):
                     item_runs[0] = tagged(item_runs[0], ITEM_GAP + own.get("gap"))
+                if letters := own.only(LETTERS):         # list 1 { font: Battambang }
+                    item_runs = [lettered(run, letters) for run in item_runs]
+                    under = [lettered(run, letters) for run in under]
                 runs += [in_list(run, level) for run in item_runs + under]
         elif block.kind == "definitions":                # the word in bold, its meaning under it
             for word, meaning in block.rows:
@@ -522,6 +525,13 @@ def marked(marker: str, words: str) -> list[Run]:
     runs = inline_runs(words, "li")
     line = tuple(tag for run in runs[:1] for tag in run.tags if tag.startswith((SPREAD, "line_break")))
     return [Run(marker + MARKERS_APART, ("li", "marker", *line)), *runs]
+
+
+def lettered(run: Run | Table, look: Look) -> Run | Table:
+    """A run in the letters of the list it is in, but for what it says itself."""
+    if isinstance(run, Table):
+        return dataclasses.replace(run, look=look.around(run.look or Look()))
+    return run if "gap" in run.tags else Run(run.text, (*run.tags, BLOCK_LOOK + look.written()), run.target)
 
 
 def tagged(run: Run | Table, tag: str) -> Run | Table:

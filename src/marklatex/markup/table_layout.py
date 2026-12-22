@@ -89,6 +89,7 @@ def row_look(look: Look, number: int, header: bool, headed: bool) -> Look:
     else:
         stripe = look.get("stripe") if number % 2 == (0 if headed else 1) else ""
         said = {"color": look.get("color"), "background": stripe or look.get("background")}
+    said |= {name: look.get(name) for name in ("font", "khmer-font", "size")}
     return Look(tuple((name, value) for name, value in said.items() if value))
 
 

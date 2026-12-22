@@ -165,7 +165,10 @@ class NoteFonts:
     own_heading: bool = False    # True: the headings have a font of their own (heading-font:)
 
     def names(self) -> list[str]:
-        """The fonts to look along for a letter, the way a browser does (text first)."""
+        """The fonts to look along for a letter, the way a browser does (text first; but a font
+        with only Khmer letters before one that has them too)."""
+        if self.split and self.khmer in assets.NO_LATIN:
+            return [self.khmer, self.text]
         return [self.text, self.khmer] if self.split else [self.text]
 
     def heading_names(self) -> list[str]:
@@ -197,6 +200,10 @@ def words_fonts(settings: dict[str, str], khmer: bool, found: Callable[[str], bo
         return NoteFonts(text or assets.TEXT, text or assets.HEADING, "", chosen=bool(text))
     letters = settings.get("khmer-font", "").strip()
     letters = letters if letters and found(letters) else assets.KHMER
+    if text in assets.NO_LATIN:                             # font: Siemreap: only its Khmer letters
+        text, letters = "", text
     if text:
         return NoteFonts(text, text, letters, split=True, chosen=True)
+    if letters in assets.NO_LATIN:
+        return NoteFonts(assets.KHMER, assets.KHMER, letters, split=True, chosen=True)
     return NoteFonts(letters, letters, letters)

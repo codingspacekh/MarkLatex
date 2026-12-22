@@ -130,14 +130,36 @@ def find_font(name: str, notes_folder: str | Path | None = None) -> FontFiles | 
     return None
 
 
+@cache
+def writes_khmer(name: str, notes_folder: str | Path | None = None) -> bool:
+    """True if the font called name has Khmer letters."""
+    from fontTools.ttLib import TTFont
+    font = find_font(name, notes_folder)
+    try:
+        if font is None:
+            return False
+        with TTFont(font.file(""), lazy=True, fontNumber=font.face("")) as opened:
+            return ord("ក") in opened.getBestCmap()
+    except Exception:                               # a broken file: as if it had none
+        return False
+
+
 def fonts_named(settings: dict[str, str], blocks: list[Block]) -> list[str]:
     """The fonts a note asks for: font: and khmer-font:, and [words]{font="..."}."""
     names = [settings[name].strip() for name in FONT_SETTINGS if settings.get(name, "").strip()]
     names += [span.target for span in spans_of(blocks, "font")]   # (not ones in ``` code)
     looks = [block.look for block in every_block(blocks) if block.look]          # (a style's: styles.py)
     looks += [look_of(span.target) for span in spans_of(blocks, "styled")]
-    names += [look.get(kind) for look in looks for kind in ("font", "title-font") if look.get(kind)]
+    kinds = ("font", "khmer-font", "title-font")
+    names += [look.get(kind) for look in looks for kind in kinds if look.get(kind)]
     return list(dict.fromkeys(names))               # each once, in order
+
+
+def khmer_only_fonts(blocks: list[Block]) -> set[str]:
+    """The fonts a note's styles want only the Khmer letters of (h2 { khmer-font: Moul })."""
+    looks = [block.look for block in every_block(blocks) if block.look]
+    looks += [look_of(span.target) for span in spans_of(blocks, "styled")]
+    return {look.get("khmer-font") for look in looks} - {""}
 
 
 def missing_fonts(text: str, notes_folder: str | Path | None) -> list[str]:

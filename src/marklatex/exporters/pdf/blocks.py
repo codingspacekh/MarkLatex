@@ -4,7 +4,8 @@ frames, formulas, drawings. fpdf2 can draw simple HTML, so some go in as HTML
 import dataclasses
 import io
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from fpdf import FPDF
@@ -14,7 +15,7 @@ from marklatex.exporters.base import Exporter
 from marklatex.exporters.html_renderer import block_html
 from marklatex.exporters.pdf.boxes import draw_box, on_paper
 from marklatex.exporters.pdf.contents import keep_pages, start_section
-from marklatex.exporters.pdf.fonts import fonts, note_font, safe, width_of
+from marklatex.exporters.pdf.fonts import fonts, safe, width_of
 from marklatex.exporters.pdf.page import (
     NotesPDF,
     at_page_top,
@@ -37,7 +38,16 @@ from marklatex.exporters.pdf.style import (
     rgb,
 )
 from marklatex.exporters.pdf.tables import TableWriter
-from marklatex.exporters.pdf.words import CODE_SCALE, Piece, Words, spread, styled_letters, unstretched
+from marklatex.exporters.pdf.words import (
+    CODE_SCALE,
+    NO_OWN,
+    Piece,
+    Words,
+    own_font,
+    spread,
+    styled_letters,
+    unstretched,
+)
 from marklatex.markup import plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look
 from marklatex.markup.formulas import formula
@@ -46,7 +56,7 @@ from marklatex.markup.list_layout import EDGE, GAP, column
 from marklatex.markup.list_looks import BULLETS, shown_marker
 from marklatex.markup.parser import Block, as_written, bare, parse_inline, task
 from marklatex.markup.spacing import Length, Spacing
-from marklatex.markup.styles import Look
+from marklatex.markup.styles import LETTERS, Look
 
 PICTURE_WIDTH = 300                     # a picture's width, in fpdf2's pixels (72 to the inch)
 PROBLEM = (207, 34, 46)                 # red: a line of a ```plot block that couldn't be read
@@ -184,7 +194,7 @@ class BlockWriter:
         self.base: float = SIZE                           # points: the text's size here (a style's)
         self.size: float = SIZE                           # ... and of the words being written
         self.letters = ""                                 # "B" in a bold style
-        self.own = ""                                     # a style's font
+        self.own = NO_OWN                                 # a style's fonts
         self.spacing: Spacing = getattr(pdf, "spacing", None) or Spacing()   # indent:, line-spacing: ...
         self.text_line: float = LINE * self.spacing.line  # mm: from one line of text to the next
         self.line: float = self.text_line                 # ... of the words being written
@@ -397,6 +407,11 @@ class BlockWriter:
         return spare / 2 if side == "center" else spare
 
     def list_items(self, block: Block) -> None:
+        """A list, in its style's letters: list 1 { font: Battambang }."""
+        with self.lettered((block.look or Look()).only(LETTERS)):
+            self.items_of(block)
+
+    def items_of(self, block: Block) -> None:
         """A list. All its words start at one place, as far in as its widest marker needs,
         and its markers end at one place before them (list_layout.py). What is under an
         item (its own lists, more paragraphs, formulas) starts where its words do."""
@@ -759,10 +774,9 @@ class BlockWriter:
             if said := look.get("align"):
                 self.align = said if said != "left" else ""
             self.letters = styled_letters(look.only(("italic", "underline")), "")
-            chosen = note_font(pdf, look.get("font"))
             bold = look.yes("bold") is not False and "I" not in self.letters    # (its font is bold)
             family = fonts(pdf).heading if bold else fonts(pdf).text
-            self.own = chosen[0 if not bold else 1] if chosen else ""
+            self.own = own_font(pdf, look.get("font"), look.get("khmer-font"), NO_OWN, heading=bold)
             if not bold and look.yes("bold") is not False:
                 self.letters = "B" + self.letters
             self.lines([block.text], indent=self.indent, family=family,
@@ -806,28 +820,37 @@ class BlockWriter:
             next_area(pdf)                                 # no room for its first lines here
         if not at_page_top(pdf):
             pdf.ln(self.space_before(look))
-        saved = (self.base, self.size, self.line, self.text_line, self.letters, self.own, self.color,
-                 self.align, self.justify)
-        if times := look.times(self.base * pdf.scale):
+        align, justify = self.align, self.justify
+        if said := look.get("align"):
+            self.align = said if said in ("center", "right") else ""
+            self.justify = said == "justify"
+        with self.lettered(look):
+            self.in_box(look, lambda: self.styled_inside(block), title=lambda: self.styled_title(block, look)
+                        if block.title else None)
+        self.align, self.justify = align, justify
+        pdf.ln(self.mm(str(after)) if after is not None else LINE * 0.5)
+
+    @contextmanager
+    def lettered(self, look: Look) -> Iterator[None]:
+        """What is written in this "with" has the look's letters: size, font, colour, bold ..."""
+        if not look:
+            yield
+            return
+        saved = self.base, self.size, self.line, self.text_line, self.letters, self.own, self.color
+        if times := look.times(self.base * getattr(self.pdf, "scale", 1.0)):
             self.base = self.size = self.base * times
             self.text_line *= times
             self.line = self.text_line
         self.letters = styled_letters(look, self.letters)
-        self.own = (note_font(pdf, look.get("font")) or (self.own,))[0]
+        self.own = own_font(self.pdf, look.get("font"), look.get("khmer-font"), self.own)
         self.color = rgb(look.colour()) if look.colour() else self.color
-        if align := look.get("align"):
-            self.align = align if align in ("center", "right") else ""
-            self.justify = align == "justify"
-        self.in_box(look, lambda: self.styled_inside(block), title=lambda: self.styled_title(block, look)
-                    if block.title else None)
-        (self.base, self.size, self.line, self.text_line, self.letters, self.own, self.color,
-         self.align, self.justify) = saved
-        pdf.set_text_color(*self.color)
-        pdf.ln(self.mm(str(after)) if after is not None else LINE * 0.5)
+        yield
+        self.base, self.size, self.line, self.text_line, self.letters, self.own, self.color = saved
+        self.pdf.set_text_color(*self.color)
 
     def styled_title(self, block: Block, look: Look) -> None:
         own, back = self.own, look.back(name="title-background")
-        self.own = (note_font(self.pdf, look.get("title-font")) or (own,))[0]
+        self.own = own_font(self.pdf, look.get("title-font"), "", own)
         said = Look((("color", look.get("title-color")), ("background", look.get("title-background"))))
         self.lines([bold_words(block.title)], indent=self.indent,
                    color=rgb(said.colour()) if said.colour() else self.color)

@@ -185,7 +185,7 @@ class SuggestTest(unittest.TestCase):
 
     def test_fonts(self):
         self.assertEqual(self.labels("---\nfont: Ge"), ["Georgia"])
-        self.assertEqual(self.labels("---\nkhmer-font: "), list(self.FONTS))
+        self.assertEqual(self.labels("---\nkhmer-font: "), ["Battambang", "Moul", "Georgia"])    # Khmer first
         self.assertEqual(self.labels('A [x]{font="M'), ["Moul"])
         self.assertEqual(self.labels("A [x]{f"), ["font"])
 

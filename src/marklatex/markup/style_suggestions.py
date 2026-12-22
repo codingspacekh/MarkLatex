@@ -5,6 +5,7 @@ It all comes from the tables styles.py reads a style with, so what is suggested 
 """
 import re
 
+from marklatex.assets import KHMER, KHMER_TEXT, KHMER_TITLES
 from marklatex.markup import list_looks
 from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.front_matter import PAPERS
@@ -13,7 +14,13 @@ from marklatex.markup.styles import EXAMPLES, KINDS, LINE_STYLES, SELECTORS, WOR
 CURSOR = "‸"                                               # (as in completion.py)
 Choice = tuple[str, str, str]                              # what the list shows, what goes in, a few words
 COLOURS = [name for name in BADGE_COLORS if name != "grey"]
-HELP = {"font": "a font's name", "words": '"left | centre | right"', "title": '"Theorem {number}"'}
+FONT_USES = {**{name: "Khmer, for text" for name in (KHMER, *KHMER_TEXT)},
+             **{name: "Khmer, for titles" for name in KHMER_TITLES}}
+STARTS = {"share": ["50%", "70%", "90%"], "angle": ["0", "30", "45", "90"],
+          "opacity": ["5%", "10%", "15%", "20%", "30%"]}
+HELP = {"font": "a font's name",
+        "khmer-font": "for its Khmer letters: Moul", "words": '"left | centre | right"',
+        "title": '"Theorem {number}"'}
 
 
 def in_sheet(before: str, fonts: tuple[str, ...]) -> tuple[str, list[Choice]]:
@@ -38,7 +45,7 @@ def in_look(before: str, selector: str, fonts: tuple[str, ...]) -> tuple[str, li
     if colon:
         name = name.strip().lower()
         kind = allowed.get(name) or ("border" if name == "border" else "")
-        return value.lstrip(), [(word, word, "") for word in values(kind, name, fonts)]
+        return value.lstrip(), [(word, word, FONT_USES.get(word, "")) for word in values(kind, name, fonts)]
     names = dict(allowed)
     for group, kind in (("border", "border"), ("padding", "length")):
         if f"{group}-top" in allowed:                      # (border: before border-top:)
@@ -60,8 +67,11 @@ def values(kind: str, name: str, fonts: tuple[str, ...]) -> list[str]:
                 if word[0].isalpha()]
     if kind == "paper":
         return list(PAPERS)
+    if kind in STARTS:
+        return STARTS[kind]
     if kind == "yes":
         return ["yes", "no"]
     if kind == "font":
-        return list(fonts)
+        khmer = [font for font in FONT_USES if font in fonts and name == "khmer-font"]
+        return khmer + [font for font in fonts if font not in khmer]
     return [] if kind in EXAMPLES or kind == "words" else kind.split()

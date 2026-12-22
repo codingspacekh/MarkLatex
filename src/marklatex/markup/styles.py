@@ -42,8 +42,8 @@ LINE_STYLES = ("solid", "dashed", "dotted", "double")
 NONE = "none"
 
 # What can be said about words, and about a box (a kind of value: see READERS).
-WORDS = {"color": "colour", "background": "colour", "font": "font", "size": "size", "bold": "yes",
-         "italic": "yes", "underline": "yes"}
+WORDS = {"color": "colour", "background": "colour", "font": "font", "khmer-font": "font", "size": "size",
+         "bold": "yes", "italic": "yes", "underline": "yes"}
 BOX = {**{f"padding-{side}": "length" for side in SIDES}, **{f"border-{side}": "border" for side in SIDES},
        "radius": "length", "align": "left center right justify", "indent": "length",
        "space-above": "length", "space-below": "length"}
@@ -52,25 +52,29 @@ HEADING = {**WORDS, **BOX, "align": "left center right"}
 PAGE = {"paper": "paper", "orientation": "portrait landscape", "columns": "1 2 3", "margin": "setting",
         **{f"margin-{side}": "setting" for side in (*SIDES, "inside", "outside")}, "digits": "khmer latin"}
 FOOTER = {"words": "words", "first-words": "words", "last-words": "words", "color": "colour",
-          "background": "colour", "line": " ".join(RULES)}
+          "background": "colour", "font": "font", "line": " ".join(RULES)}
 HEADER = {**FOOTER, "logo": "words"}
 TEXT = {"font": "font", "khmer-font": "font", "size": "points", "color": "colour", "align": "left justify",
         "indent": "setting", "space-below": "setting", "line-spacing": "number", "hyphenate": "yes"}
 QUOTE = {**WORDS, **BOX}
 FORMULA = {"align": "left center", **{name: kind for name, kind in QUOTE.items() if name not in (
-    "align", "font", "bold", "italic", "underline")}}
+    "align", "font", "khmer-font", "bold", "italic", "underline")}}
 CODE = {name: kind for name, kind in FORMULA.items() if name != "align"}
 TABLE = {"lines": "none rows all box outside", "line-color": "colour", "header-background": "colour",
          "header-color": "colour", "stripe": "colour", "align": "left center right",
-         **{name: WORDS[name] for name in ("color", "background", "font", "size")},
+         **{name: WORDS[name] for name in ("color", "background", "font", "khmer-font", "size")},
          **{f"padding-{side}": "length" for side in SIDES}}
-LIST = {"marker": "marker", "indent": "length", "gap": "length"}
+LIST = {"marker": "marker", "indent": "length", "gap": "length",
+        **{name: WORDS[name] for name in ("color", "font", "khmer-font", "size", "bold", "italic")}}
+LETTERS = ("color", "font", "khmer-font", "size", "bold", "italic")     # of a list, that its words have
+WATERMARK = {"words": "words", "image": "words", "color": "colour", "font": "font", "size": "share",
+             "angle": "angle", "opacity": "opacity", "layer": "behind over"}
 LISTS = ("list", "numbers", "bullets")                 # each also with a level: "list 2"
 ALERTS = ("alerts", "note", "tip", "important", "warning", "caution", "quotation", "example")
 HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 # Everything a style file can name, and what can be said about it. "." is any .name.
 SELECTORS: dict[str, dict[str, str]] = {
-    "page": PAGE, "header": HEADER, "footer": FOOTER, "text": TEXT,
+    "page": PAGE, "header": HEADER, "footer": FOOTER, "watermark": WATERMARK, "text": TEXT,
     "headings": {**HEADING, "numbers": "yes"}, **{name: HEADING for name in HEADINGS},
     **{name: LIST for kind in LISTS for name in (kind, *(f"{kind} {level}" for level in range(1, 5)))},
     "table": TABLE, "formula": FORMULA, "code": CODE, "quote": QUOTE, "frame": QUOTE,
@@ -100,7 +104,11 @@ AS_SETTINGS = {**{("page", name): name for name in PAGE},
                ("headings", "numbers"): "section-numbers", ("page", "digits"): "page-digits",
                **{(which, said): setting.replace("*", which) for which in ("header", "footer")
                   for said, setting in (("words", "*"), ("first-words", "first-*"), ("last-words", "last-*"),
-                                        ("color", "*-color"), ("background", "*-band"), ("line", "*-rule"))},
+                                        ("color", "*-color"), ("font", "*-font"), ("background", "*-band"),
+                                        ("line", "*-rule"))},
+               ("watermark", "words"): "watermark", ("watermark", "image"): "watermark",
+               **{("watermark", name): f"watermark-{name}" for name in WATERMARK
+                  if name not in ("words", "image")},
                ("header", "logo"): "logo", ("formula", "align"): "formulas"}
 
 
@@ -144,6 +152,11 @@ class Look:
     def over(self, under: "Look | None") -> "Look":
         """This look, and what only the other one says."""
         return Look(tuple(({**under.values, **self.values} if under else self.values).items()))
+
+    def around(self, inner: "Look") -> "Look":
+        """This look as what is inside it has it: a font there is for its Khmer letters too."""
+        fonts = inner.get("font") and not inner.get("khmer-font")
+        return inner.over(self.without(("khmer-font",)) if fonts else self)
 
     def only(self, names: Iterable[str]) -> "Look":
         return Look(tuple(pair for pair in self.said if pair[0] in names))
@@ -304,6 +317,25 @@ def read_number(said: str) -> str | None:
     return said.strip() if re.fullmatch(r"\d+(?:\.\d+)?|\.\d+", said.strip()) else None
 
 
+def read_share(said: str) -> str | None:
+    """60%: of the page's width; 90: points."""
+    said = said.strip().lower().replace(" ", "")
+    found = re.fullmatch(r"(\d+(?:\.\d+)?|\.\d+)(?:%|pt)?", said)
+    return said if found and float(found[1]) > 0 else None
+
+
+def read_angle(said: str) -> str | None:
+    said = said.strip().lower().removesuffix("deg").removesuffix("°").strip()
+    return said if re.fullmatch(r"-?\d+(\.\d+)?", said) else None
+
+
+def read_opacity(said: str) -> str | None:
+    """12% or 0.12."""
+    said = said.strip().replace(" ", "")
+    found = re.fullmatch(r"(\d+(?:\.\d+)?|\.\d+)(%)?", said)
+    return said if found and 0 < float(found[1]) <= (100 if found[2] else 1) else None
+
+
 def read_paper(said: str) -> str | None:
     words = said.lower().split()
     return " ".join(words) if words and all(word in (*PAPERS, "landscape", "portrait") for word in words) \
@@ -311,13 +343,15 @@ def read_paper(said: str) -> str | None:
 
 
 READERS = {"colour": read_colour, "length": read_length, "size": read_size, "points": read_points,
-           "border": read_border, "yes": read_yes, "number": read_number, "paper": read_paper,
+           "border": read_border, "yes": read_yes, "share": read_share, "angle": read_angle,
+           "opacity": read_opacity, "number": read_number, "paper": read_paper,
            "marker": read_marker,
            "font": lambda said: re.sub(r"[;{}\"|]", "", said).split(",")[0].strip() or None,
            "words": lambda said: said, "setting": lambda said: said if all(
                evaluate(part, {}) is not None for part in said.split()) and said.strip() else None}
 EXAMPLES = {"colour": "red, pale blue or #1a7f37", "length": "4mm or 1em", "size": "16 (points) or 1.2em",
             "points": "11 (points)", "border": "1 solid red", "yes": "yes or no", "number": "1.5",
+            "share": "60% (of the page's width) or 90 (points)", "angle": "45", "opacity": "10%",
             "paper": "a4 or a5 landscape", "marker": "square pink, bold, star or – red", "setting": "2cm"}
 
 
@@ -473,6 +507,7 @@ COMMENT = re.compile(r"/\*.*?(?:\*/|\Z)", re.DOTALL)
 RULE = re.compile(r"""([^{}]*)\{((?:"[^"\n]*"|'[^'\n]*'|[^{}])*)(\}|\Z)""")
 NAMES = re.compile(r"(?:[^\n]*,[ \t]*\n)*[^\n]*\s*\Z")         # the last line, and those ending in a comma
 KINDS = {"page": "the page", "header": "the header", "footer": "the footer",
+         "watermark": "the watermark",
          "text": "the text", "headings": "a heading",
          **{name: "a heading" for name in HEADINGS}, ".": "a style of your own", "table": "a table",
          "formula": "a formula", "code": "a code block", "quote": "a quote", "frame": "a frame",

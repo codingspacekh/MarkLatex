@@ -14,6 +14,7 @@ from marklatex.exporters.pdf.margins import TOP_WITH_HEADER, headers_and_footers
 from marklatex.exporters.pdf.page import NotesPDF, layout
 from marklatex.exporters.pdf.style import DPI, SIZE, TEXT_COLOR, rgb
 from marklatex.exporters.pdf.tables import TableWriter
+from marklatex.exporters.pdf.watermark import draw_watermark
 from marklatex.markup.alerts import word_color
 from marklatex.markup.formulas.batch import Request, draw_ahead
 from marklatex.markup.front_matter import (
@@ -28,6 +29,7 @@ from marklatex.markup.front_matter import (
 from marklatex.markup.note import Note
 from marklatex.markup.parser import Block, every_block, parse_inline
 from marklatex.markup.spacing import spacing
+from marklatex.markup.watermark import watermark
 
 
 def formula_requests(blocks: list[Block], math_scale: float) -> list[Request]:
@@ -107,6 +109,8 @@ class PdfExporter(Exporter):
                 html.flush()                               # to see when the words get past it
                 pdf.past_beside()
         html.flush()
-        headers_and_footers(pdf, settings, margin_values(settings, title), notes_folder)
+        values = margin_values(settings, title)
+        headers_and_footers(pdf, settings, values, notes_folder)
+        draw_watermark(pdf, watermark(settings, values), notes_folder)
         pdf.shrink()
         pdf.output(str(path))

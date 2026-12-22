@@ -142,7 +142,16 @@ NOTE_SETTINGS = {
     "footer-color": NoteSetting(COLOUR_NAMES, "the footer's colour"),
     "header-band": NoteSetting(COLOUR_NAMES, "a pale band behind the header"),
     "footer-band": NoteSetting(COLOUR_NAMES, "a pale band behind the footer"),
+    "header-font": NoteSetting(help="the header's font: Moul"),
+    "footer-font": NoteSetting(help="the footer's font"),
     "logo": NoteSetting(help="images/logo.png"),
+    "watermark": NoteSetting(help="DRAFT, or images/logo.png: across every page"),
+    "watermark-color": NoteSetting(COLOUR_NAMES, "the watermark's colour"),
+    "watermark-opacity": NoteSetting("5% 10% 15% 20% 30%", "how strong it is"),
+    "watermark-angle": NoteSetting("0 30 45 90", "how far it is turned"),
+    "watermark-size": NoteSetting("50% 70% 90%", "of the page's width, or points: 90"),
+    "watermark-font": NoteSetting(help="the watermark's font: Moul"),
+    "watermark-layer": NoteSetting("behind over", "behind the words, or over them"),
     "font": NoteSetting(help="the words' font: Georgia"),
     "heading-font": NoteSetting(help="the headings' font: Moul"),
     "list-numbers": NoteSetting(help="I pink square, ក yellow diamond, ១ blue circle"),
@@ -163,7 +172,8 @@ NOTE_SETTINGS = {
     "hyphenate": NoteSetting("yes no", "long words broken by hyphens"),
     "bibliography": NoteSetting(help="refs.bib: the sources \\cite points at"),
 }
-FONT_SETTINGS = ("font", "khmer-font", "heading-font")   # their values: the computer's fonts
+FONT_SETTINGS = ("font", "khmer-font", "heading-font", "header-font", "footer-font",
+                 "watermark-font")                       # their values: the computer's fonts
 
 
 def note_title(settings: dict[str, str], title: str) -> str:

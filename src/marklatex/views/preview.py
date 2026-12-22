@@ -10,7 +10,7 @@ import customtkinter as ctk
 from PIL import Image, ImageTk
 
 from marklatex.assets import KHMER as KHMER_FONT
-from marklatex.assets import TEXT, font_file
+from marklatex.assets import NO_LATIN, TEXT, font_file
 from marklatex.markup import plot
 from marklatex.markup.alerts import (
     ALERT_COLORS,
@@ -22,6 +22,7 @@ from marklatex.markup.alerts import (
     pale_band_colors,
     word_color,
 )
+from marklatex.markup.font_finder import writes_khmer
 from marklatex.markup.formulas import formula
 from marklatex.markup.khmer import KHMER_RUN, has_khmer, word_breaks
 from marklatex.markup.list_layout import EDGE, GAP, column
@@ -100,7 +101,7 @@ class Preview(ctk.CTkFrame):
         self.places_kept = {}                # (lists, size) -> where the words of each list start
         self.margin_tags = set()             # tags that say where a list's lines start
         self.look_tags = {}                  # (a style's look, font ...) -> a tag that shows it
-        self.own_fonts = set()               # ... the ones with a font of their own, for all letters
+        self.own_fonts = {}                  # ... the ones with a font for Khmer letters -> that font
         self.text_color = ""                 # text-color: the note's own colour for its words
         self.color_tags = set()              # [words]{color=red}: "color:red", a tag of that colour
         self.runs = None                     # what is shown now (while filling: the part done)
@@ -183,17 +184,18 @@ class Preview(ctk.CTkFrame):
 
     def khmer_family(self):
         """The font for Khmer letters: khmer-font:, or Kantumruy Pro."""
-        chosen = self.usable(self.note_fonts[1])
+        first, second = self.note_fonts[:2]
+        chosen = self.usable(second or (first if first in NO_LATIN else ""))
         if chosen:
             return chosen
         return KHMER_FONT if add_app_fonts() else None
 
     def font_family(self):
         note_font = self.usable(self.note_fonts[0])
-        if note_font:
+        if note_font and self.note_fonts[0] not in NO_LATIN:
             return note_font                 # (its Khmer letters: khmer_family, insert_words)
         if self.khmer and self.khmer_family():
-            return self.khmer_family()
+            return self.khmer_family() if self.khmer_family() not in NO_LATIN else KHMER_FONT
         # "": the app's own font, Source Sans 3, as in the PDF (or the system's, without it)
         return self.family or FONTS["ui"] or tkfont.nametofont("TkDefaultFont").actual("family")
 
@@ -217,11 +219,13 @@ class Preview(ctk.CTkFrame):
     def insert_words(self, text, tags):
         """Insert words. If the note's Khmer letters have a font of their own (its text is
         in Georgia, its Khmer in Kantumruy Pro), each Khmer piece gets a tag with it."""
-        khmer = self.khmer_family() if self.khmer else None
-        if self.heading_family and tags and tags[0] in HEADING_TAGS:
+        khmer, now = self.khmer_family() if self.khmer else None, self.font_family()
+        own = next((self.own_fonts[tag] for tag in tags if tag in self.own_fonts), None)
+        if own and has_khmer(text):              # a style's font for them (styles.py)
+            khmer, now = own, None
+        elif self.heading_family and tags and tags[0] in HEADING_TAGS:
             khmer = None                         # heading-font: is for all of a heading's letters
-        if not khmer or khmer == self.font_family() or not has_khmer(text) or \
-                any(tag.startswith("family_") or tag in self.own_fonts for tag in tags):
+        if not khmer or khmer == now or not has_khmer(text) or any(tag.startswith("family_") for tag in tags):
             self.text.insert(FILL, text, tags)
             return
         at = 0
@@ -242,7 +246,7 @@ class Preview(ctk.CTkFrame):
         self.marker_widths, self.places_kept = {}, {}
         for name in self.look_tags.values():
             self.text.tag_delete(name)
-        self.look_tags, self.own_fonts = {}, set()
+        self.look_tags, self.own_fonts = {}, {}
         # Tables are measured in bold: a little too wide is fine, too narrow is not.
         self.table_font = tkfont.Font(family=family, size=-size, weight="bold")
         def font(scale=1.0, **style):
@@ -586,27 +590,29 @@ class Preview(ctk.CTkFrame):
         block = words = Look()
         for tag in tags:                         # (a block's own, then the ones it is in)
             if tag.startswith(BLOCK_LOOK):
-                block = block.over(look_of(tag[len(BLOCK_LOOK):]))
+                block = look_of(tag[len(BLOCK_LOOK):]).around(block)
             elif tag.startswith(LOOK):
                 words = words.over(look_of(tag[len(LOOK):]))
         family, size, weight, slant = self.font_of(rest)
         heading, cell = rest[0] in HEADING_TAGS, rest[0] in ("th", "td")
         code = any(tag.endswith("code") or tag == "codeblock" for tag in rest)
-        own = ""
+        own = khmer = ""
         for look in (block, words):
             if times := look.times(TEXT_POINTS):      # (1.2em: of the words around it)
                 near = -size if look is words else self.size
                 size = -round(times * (near if look.get("size").endswith("em") else self.size))
             weight = {True: "bold", False: "normal", None: weight}[look.yes("bold")]
             slant = {True: "italic", False: "roman", None: slant}[look.yes("italic")]
-            own = self.usable(look.get("font")) or own
+            if chosen := self.usable(look.get("font")):
+                own, khmer = chosen, "" if writes_khmer(chosen, self.notes_folder) else khmer
+            khmer = self.usable(look.get("khmer-font")) or khmer
         font = (family if code else own or family, size, weight, slant)
         key = (block, words, font, heading, cell, is_dark())
         if key not in self.look_tags:
             name = self.look_tags[key] = f"styled_{len(self.look_tags)}_{self.numbered}"
             self.text.tag_configure(name, font=font, **self.look_options(block, words, heading, cell))
-            if own:
-                self.own_fonts.add(name)
+            if khmer or own and writes_khmer(own, self.notes_folder):
+                self.own_fonts[name] = khmer or own
             self.text.tag_raise("word_break")       # the tiny space between Khmer words stays tiny
         return (*rest, self.look_tags[key])
 
@@ -755,7 +761,7 @@ class Preview(ctk.CTkFrame):
         """Lay the table out as wide as the preview is now (table_layout.py), and give
         its tag a tab stop for each column."""
         room = self.text.winfo_width() - 2 * PADDING - 4
-        runs, stops = lay_out(table, room if room > 0 else None, self.table_font.measure,
+        runs, stops = lay_out(table, room if room > 0 else None, self.table_measure(table.look),
                               self.formula_width)
         start = self.table_start(table, room, stops)
         stops = shifted(stops, start)
@@ -779,6 +785,16 @@ class Preview(ctk.CTkFrame):
         moved = self.pixels(table.inside, self.line_width)
         spare = max(0, room - moved - stops[-2]) if table.align_all and room > 0 else 0
         return moved + (spare // 2 if table.align_all == "center" else spare)
+
+    def table_measure(self, look):
+        """How wide words are in a table: in its style's fonts and size, if it has some."""
+        fonts = [self.table_font]
+        if look and any(map(look.get, ("font", "khmer-font", "size"))):
+            size = -round(self.size * (look.times(TEXT_POINTS) or 1))
+            families = [self.usable(look.get("font")) or self.font_family(),
+                        self.usable(look.get("khmer-font"))]
+            fonts = [tkfont.Font(family=family, size=size, weight="bold") for family in families if family]
+        return lambda words: max(font.measure(words) for font in fonts)
 
     def on_resize(self, event):
         """The preview got wider or narrower: lay its tables out again, once the

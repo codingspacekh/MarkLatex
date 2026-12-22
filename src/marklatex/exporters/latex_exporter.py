@@ -23,7 +23,7 @@ from marklatex.exporters.base import Exporter
 from marklatex.exporters.html_renderer import UNCOLOURED
 from marklatex.markup import plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look, word_color
-from marklatex.markup.font_finder import APP_FONTS, find_font
+from marklatex.markup.font_finder import APP_FONTS, find_font, writes_khmer
 from marklatex.markup.formulas import equations
 from marklatex.markup.front_matter import (
     NO,
@@ -42,12 +42,13 @@ from marklatex.markup.khmer import KHMER_PHRASE, has_khmer
 from marklatex.markup.latex.references import CONTENTS_LEVELS
 from marklatex.markup.latex.table_spans import Cell, continuing, has_spans, merged, runs_of
 from marklatex.markup.list_looks import shown_marker
-from marklatex.markup.note import Note, note_fonts
+from marklatex.markup.note import Note, NoteFonts, note_fonts
 from marklatex.markup.numbering import list_marker, style_parts
 from marklatex.markup.parser import Block, is_web_address, parse_inline, task
 from marklatex.markup.shapes import BOX, shape_of
 from marklatex.markup.spacing import Length, is_thin, latex_width, spacing
-from marklatex.markup.styles import SIDES, Look, look_of, paint
+from marklatex.markup.styles import LETTERS, SIDES, Look, look_of, paint
+from marklatex.markup.watermark import LETTER, watermark
 from marklatex.models.note_store import write_text_file
 
 Strings = list[str]     # (LatexWriter has a list() of its own, for lists in a note)
@@ -179,6 +180,8 @@ class LatexWriter:
     # ---------- the whole document
     def document(self, note: Note) -> str:
         self.settings, title = note.settings, note.title
+        self.khmer = note.khmer
+        self.split_khmer = note.khmer and self.chosen_fonts(note.khmer).split
         self.footnotes = next((block.items for block in note.blocks if block.kind == "footnotes"), [])
         self.index_entries = next((block.text.split("\n") for block in note.blocks
                                    if block.kind == "index"), [])
@@ -190,7 +193,7 @@ class LatexWriter:
         self.mathtools = re.search(r"\\begin\{(?:dcases|rcases|drcases|multlined)\*?\}", body) is not None
         if "\\begin{CD}" in body:
             self.packages.add("amscd")                     # commutative diagrams
-        margins = self.margins(title)                      # (before the preamble: it adds packages)
+        margins = self.margins(title) + self.watermark(title)   # (before the preamble: it adds packages)
         preamble = self.preamble(title, note.khmer)        # (it decides split_khmer)
         if self.split_khmer:
             body, margins = self.khmer_letters(body), self.khmer_letters(margins)
@@ -302,24 +305,29 @@ class LatexWriter:
                   rf"\hypersetup{{pdftitle={{{escape(title)}}}}}"]
         return "\n".join(lines) + "\n\n"
 
+    def chosen_fonts(self, khmer: bool) -> NoteFonts:
+        return note_fonts(self.settings, khmer, lambda name: find_font(name, self.notes_folder) is not None)
+
     def note_fonts(self, khmer: bool) -> list[str]:
         r"""The fonts: the note's own (font: Georgia, khmer-font: Moul), or Kantumruy Pro
         for a Khmer note, and the ones its words choose ([សាលា]{font="Moul"}).
         With font: in a Khmer note, the Khmer letters keep a font of their own: each
         piece of Khmer goes in {\khmerfont ...} (khmer_letters)."""
-        fonts = note_fonts(self.settings, khmer, lambda name: find_font(name, self.notes_folder) is not None)
+        fonts = self.chosen_fonts(khmer)
         if not khmer:                                      # LaTeX's own font, or the note's
             main = [if_found(r"\setmainfont", self.font_spec(fonts.text))] if fonts.chosen else []
             return main + self.font_lines
         kantumruy = self.khmer_font()                      # (the line breaks, the digits, too)
-        if fonts.text == assets.KHMER:
-            return kantumruy + self.font_lines
+        if fonts.text == assets.KHMER and not fonts.split:
+            plain = [r"\newcommand\khmerfont{}"] * self.split_khmer    # (a style's khmer-font: sets it)
+            return kantumruy + plain + self.font_lines
         lines = [if_found(r"\setmainfont", self.font_spec(fonts.text, khmer=not fonts.split))]
         if fonts.split:                                    # Latin in one, Khmer in another
             letters = (kantumruy[0].replace(r"\setmainfont", "", 1) if fonts.khmer == assets.KHMER
                        else self.font_spec(fonts.khmer, khmer=True))
             lines.append(if_found(r"\newfontfamily\khmerfont", letters, r"\newcommand\khmerfont{}"))
-            self.split_khmer = True
+        elif self.split_khmer:
+            lines.append(r"\newcommand\khmerfont{}")
         return lines + kantumruy[1:] + self.font_lines
 
     def font_spec(self, name: str, khmer: bool = False) -> str | None:
@@ -352,6 +360,7 @@ class LatexWriter:
         """\notefontA for [words]{font="Moul"}: a command that writes its words in Moul.
         (khmer: its words are Khmer, so the font is set up for Khmer's shapes.)"""
         if name not in self.font_commands:
+            khmer = khmer or self.khmer and writes_khmer(name, self.notes_folder)   # (later words may be)
             spec = self.font_spec(name, khmer=khmer)
             if spec is None:
                 return None
@@ -430,8 +439,10 @@ class LatexWriter:
         """The \\fancyhead and \\fancyfoot lines of one page style: left | centre | right."""
         lines = [r"\fancyhf{}"]
         for which, line, command in (("header", header, r"\fancyhead"), ("footer", footer, r"\fancyfoot")):
+            own = self.settings.get(f"{which}-font", "").strip()
+            face = self.letters(Look((("font", own),)), has_khmer(line)) if own else ""    # header-font: Moul
             colour = margin_look(self.settings, which).ink_alone()
-            ink = rf"\color{{{self.colour(colour)}}}" if colour else ""
+            ink = face + (rf"\color{{{self.colour(colour)}}}" if colour else "")
             parts = list(three_parts(line)) if line else ["", "", ""]
             if which == "header" and logo:
                 parts[0] = rf"\raisebox{{-0.3\height}}{{\includegraphics[height=7mm]{{{logo}}}}}\ " + \
@@ -477,6 +488,38 @@ class LatexWriter:
         said = self.settings.get(f"{which}-rule", "").strip().lower() in ("double", "both")
         look = coloured if ink and width != "0pt" else plain if said else ""   # (not page 1's, "double")
         return rf"\renewcommand{{\{name}}}{{{width}}}" + look
+
+    def watermark(self, title: str) -> str:
+        """watermark: DRAFT, on every page: eso-pic puts it there, TikZ turns it and makes it pale."""
+        mark = watermark(self.settings, margin_values(self.settings, title))
+        if mark is None:
+            return ""
+        sheet = paper(self.settings)
+        width = f"{mark.width(sheet.width, sheet.height):.4g}mm"
+        ink = ""
+        if mark.picture:
+            source = self.notes_folder / mark.picture
+            if not source.is_file():
+                return ""
+            wide = f"{mark.points:g}pt" if mark.points else width
+            inside = rf"\includegraphics[width={wide}]{{{self.copy(source)}}}"
+        else:
+            ink = f", text={self.colour(mark.colour)}"
+            own = self.letters(Look((("font", mark.font),)), has_khmer(mark.words)) if mark.font else ""
+            inside = rf"{own}\bfseries {self.inline(mark.words)}"
+            most = LETTER * min(sheet.width, sheet.height)     # (a short word isn't made huge)
+            if mark.points:
+                inside = rf"\fontsize{{{mark.points:g}pt}}{{{mark.points:g}pt}}\selectfont {inside}"
+            elif len(mark.words) < 4:
+                inside = rf"\resizebox{{!}}{{{most:.4g}mm}}{{{inside}}}"
+            else:
+                inside = rf"\resizebox{{{width}}}{{!}}{{{inside}}}"
+        self.packages |= {"eso-pic", "tikz"}
+        ground = "FG" if mark.over else "BG"
+        return (rf"\AddToShipoutPicture{ground}{{\AtPageCenter{{\begin{{tikzpicture}}[overlay]" "\n"
+                rf"\node[rotate={mark.angle:g}, opacity={mark.opacity:g}, inner sep=0pt{ink}] "
+                rf"{{{inside}}};" "\n"
+                r"\end{tikzpicture}}}" "\n\n")
 
     def logo(self) -> str:
         """logo: images/logo.png, copied into the files folder; "" if there is none."""
@@ -584,6 +627,11 @@ class LatexWriter:
             commands += rf"\fontsize{{{size:.4g}pt}}{{{size * 1.25:.4g}pt}}\selectfont "
         if look.get(font) and (command := self.font_command(look.get(font), khmer)):
             commands += f"{command}face "
+            if self.split_khmer and writes_khmer(look.get(font), self.notes_folder):
+                commands += rf"\let\khmerfont{command}face "     # its Khmer letters too
+        if font == "font" and self.khmer and (command := self.font_command(look.get("khmer-font"), True)):
+            self.split_khmer = True                        # only the Khmer letters (khmer_letters)
+            commands += rf"\let\khmerfont{command}face "
         for name, yes, no in (("bold", r"\bfseries ", r"\mdseries "), ("italic", r"\itshape ", r"\upshape ")):
             if (said := look.yes(name)) is not None:
                 commands += yes if said else no
@@ -669,6 +717,9 @@ class LatexWriter:
             words = rf"\underline{{{words}}}"
         commands = {"center": r"\centering ", "right": r"\raggedleft "}.get(look.get("align"), "") + \
             self.letters(look, has_khmer(block.text))
+        own = self.settings.get("heading-font", "").strip()
+        if own and not look.get("font") and (command := self.font_command(own, has_khmer(block.text))):
+            commands = f"{command}face {commands}"         # headings { font: Moul }, or heading-font:
         if look.is_box():
             size = "" if look.get("size") else {1: r"\LARGE", 2: r"\Large", 3: r"\large"}.get(block.level, "")
             bold = "" if look.yes("bold") is False else r"\bfseries "
@@ -735,6 +786,8 @@ class LatexWriter:
                 lines.append(self.block(inner).rstrip("\n"))
         self.depth -= 1
         lines.append(f"\\end{{{environment}}}")
+        if letters := self.letters(look.only(LETTERS), any(map(has_khmer, block.items))):
+            lines = [f"{{{letters}%", *lines, "}"]         # list 1 { font: Battambang }
         return "\n".join(lines) + "\n\n"
 
     def table(self, block: Block) -> str:

@@ -6,6 +6,7 @@ import re
 import weakref
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from fpdf import FPDF
 from fpdf.fonts import TTFFont
@@ -117,6 +118,23 @@ def narrower(piece: Piece, width: float) -> Piece:
     return dataclasses.replace(piece, width=width, above=piece.above * scale, below=piece.below * scale)
 
 
+class Own(NamedTuple):
+    """The fonts words have of their own (a style's, or [words]{font="Moul"}), as families of the
+    PDF: for all the letters the first has, and for Khmer letters. "": the usual ones."""
+    text: str = ""
+    khmer: str = ""
+
+
+NO_OWN = Own()
+
+
+def own_font(pdf: FPDF, name: str, khmer: str, now: Own, heading: bool = False) -> Own:
+    """The fonts called name and khmer (font:, khmer-font:; "" for neither), over the ones now."""
+    chosen, letters = note_font(pdf, name), note_font(pdf, khmer)
+    own = Own(chosen[heading]) if chosen else now
+    return Own(own.text, letters[heading]) if letters else own
+
+
 def styled_letters(look: Look, style: str) -> str:
     """The letters' style ("BI") as a look changes it: bold: yes, italic: no ..."""
     for name, letter in (("bold", "B"), ("italic", "I"), ("underline", "U")):
@@ -159,14 +177,14 @@ class Words:
     itself, but gives every line the same height, so a tall formula would run into
     the line above. Here each line is as tall as its tallest piece."""
 
-    def __init__(self, pdf: FPDF, size: float, gap: float, family: str = "", own: str = ""):
+    def __init__(self, pdf: FPDF, size: float, gap: float, family: str = "", own: Own = NO_OWN):
         self.pdf, self.size, self.gap = pdf, size, gap   # points; mm between two lines
         self.em = size / pdf.k                            # the font's size in mm
         self.fonts = fonts(pdf)
         self.family = family or self.fonts.text           # the words' font (a heading's: Sora)
         # the Khmer letters' font, if they have their own (font: Georgia in a Khmer note)
         self.khmer = self.fonts.khmer_heading if self.family == self.fonts.heading else self.fonts.khmer
-        self.own = own                                    # a style's font: for every letter it has
+        self.own = own                                    # a style's fonts
         self.letters: dict[tuple[str, str], Collection[int]] = {}   # (family, style) -> its letters
         self.scale = 1.0                                  # the size of the letters being measured
         self.fonts_set = 0                                # how many times font() has set one
@@ -238,9 +256,8 @@ class Words:
             link = span.target if span.kind == "link" else ""
             own = self.own                                 # [សាលា]{font="Moul"}: its font
             if span.kind == "font":
-                chosen = note_font(pdf, span.target)
-                own = (chosen[1] if self.family == self.fonts.heading else chosen[0]) if chosen else own
-            self.font(kind, own)
+                own = own_font(pdf, span.target, "", own, self.family == self.fonts.heading)
+            self.font(kind, own.text)
             words = f"[{span.text}]" if span.kind == "image" else span.text
             first = len(found)
             for bare, after in WORD.findall(words):
@@ -271,7 +288,7 @@ class Words:
                     found[-1].soft = True
                 found[-1].soft = False
                 found[-1].space = space
-                self.font(kind, own)
+                self.font(kind, own.text)
             self.scale = 1.0
             if span.kind in ("code", "kbd") and len(found) > first:   # a box behind it
                 found[first:] = self.filled(found[first:], CODE_BACKGROUND, CODE_PAD)
@@ -307,9 +324,8 @@ class Words:
     def styled_pieces(self, span: Span, style: str, color: tuple[int, int, int]) -> list[Piece]:
         """[words]{.key}: words (Markdown too) in the colour, font, size ... of a style."""
         look, own = look_of(span.target), self.own
-        chosen = note_font(self.pdf, look.get("font"))
-        if chosen:
-            self.own = chosen[1] if self.family == self.fonts.heading else chosen[0]
+        self.own = own_font(self.pdf, look.get("font"), look.get("khmer-font"), own,
+                            self.family == self.fonts.heading)
         ink = rgb(look.colour()) if look.colour() else color
         pieces = self.cut(span.text, styled_letters(look, style), ink)
         self.own = own
@@ -379,20 +395,22 @@ class Words:
         else:
             found[-1].space += length
 
-    def by_font(self, word: str, style: str, own: str = "") -> list[tuple[str, str, str]]:
+    def by_font(self, word: str, style: str, own: Own = NO_OWN) -> list[tuple[str, str, str]]:
         """The word cut where its font changes: (part, style, family). Khmer letters get
         their own font if they have one (self.khmer), and a letter the font lacks, like
         ∈, gets the fallback font (style "fallback"). Most words come back whole.
-        own is a font the words chose for themselves: all their letters use it."""
+        own: the fonts the words chose for themselves, for the letters they have."""
         parts: list[tuple[str, str, str]] = []
         for letter in word:
-            usual = self.khmer if self.khmer and KHMER.match(letter) else ""
-            family = own if own and ord(letter) in self.letters_of(style, own) else usual   # (own lacks
+            khmer = bool(KHMER.match(letter))
+            family = next((mine for mine in ((own.khmer, own.text) if khmer else (own.text,))
+                           if mine and ord(letter) in self.letters_of(style, mine)),
+                          self.khmer if khmer else "")     # (they lack it: the usual one)
             looks = style
             if style == "code" and self.fonts.unicode and ord(letter) not in self.letters_of("code", ""):
                 looks = ""                                 # `ក.`: the code font has no Khmer: the text's
             wanted = looks if looks == "code" or ord(letter) in self.letters_of(looks, family) else "fallback"
-            if not self.fonts.fallback and wanted == "fallback":                              # it: usual)
+            if not self.fonts.fallback and wanted == "fallback":
                 wanted = style                             # no fallback font: as it is
             if parts and parts[-1][1:] == (wanted, family):
                 parts[-1] = (parts[-1][0] + letter, wanted, family)

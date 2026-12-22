@@ -5,7 +5,14 @@ from html import escape
 from pathlib import Path
 
 from marklatex.exporters.base import Exporter
-from marklatex.exporters.html_renderer import KHMER_WORDS, TEXT_POINTS, blocks_html, css_name
+from marklatex.exporters.html_renderer import (
+    KHMER_WORDS,
+    TEXT_POINTS,
+    blocks_html,
+    css_name,
+    inline_html,
+    khmer_only,
+)
 from marklatex.markup.alerts import (
     ALERT_COLORS,
     BADGE_COLORS,
@@ -16,7 +23,7 @@ from marklatex.markup.alerts import (
     pale_band_colors,
     word_color,
 )
-from marklatex.markup.font_finder import FontFiles, find_font, fonts_named
+from marklatex.markup.font_finder import FontFiles, find_font, fonts_named, khmer_only_fonts
 from marklatex.markup.front_matter import (
     FONT_SETTINGS,
     PLACE,
@@ -34,6 +41,7 @@ from marklatex.markup.front_matter import (
 from marklatex.markup.note import Note, note_fonts
 from marklatex.markup.numbering import CSS_KINDS, KHMER_LETTERS
 from marklatex.markup.spacing import spacing
+from marklatex.markup.watermark import LETTER, Watermark, watermark
 
 # Mermaid turns the text of each <pre class="mermaid"> into a drawing when the page opens.
 # It comes from the internet, so without a connection the diagram's text is shown instead.
@@ -286,7 +294,9 @@ class HtmlExporter(Exporter):
         if 'class="math' in body:                                  # or with formulas
             scripts += KATEX
         values = margin_values(settings, title)
-        margins = page_css(settings, values)
+        mark = watermark(settings, values)
+        body += self.fix_image_paths(watermark_html(mark), notes_folder, self.embed) if mark else ""
+        margins = page_css(settings, values) + (WATERMARK_CSS if mark else "")
         margins += print_layout(settings) + text_css(settings)
         links, fonts_css = font_css(note, notes_folder)
         margins += fonts_css
@@ -328,15 +338,64 @@ def font_css(note: Note, notes_folder: str | Path) -> tuple[str, str]:
         links += [f'<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/{slug}@5/{weight}.css">'
                   for weight in ("400", "700")]
         font = find_font(name, notes_folder)
-        if font is not None and Path(notes_folder) / "fonts" in font.file("").parents:   # the notes' own
+        own = font is not None and Path(notes_folder) / "fonts" in font.file("").parents   # the notes' own
+        if font is not None and own:
             css += font_faces(name, font)
+        if name in khmer_only_fonts(note.blocks):
+            css += khmer_faces(name, slug, font if own else None)
     if any(settings.get(name, "").strip() for name in FONT_SETTINGS):
         fonts = note_fonts(settings, note.khmer)       # (a browser finds them itself)
         listed = ", ".join(css_name(name) for name in fonts.names())
         heading = ", ".join(css_name(name) for name in fonts.heading_names())
-        css.append(f"  body {{ --fonts: {listed}, system-ui, sans-serif; "
+        css.append(f"  body, :lang(km) body {{ --fonts: {listed}, system-ui, sans-serif; "
                    f"--heading-fonts: {heading}, var(--fonts); }}")
     return "\n" + "\n".join(links), "\n" + "\n".join(css)
+
+
+def khmer_faces(name: str, slug: str, font: FontFiles | None) -> list[str]:
+    """@font-face rules for only a font's Khmer letters, so the Latin ones beside them keep
+    their own font: h2 { khmer-font: Moul }. font: its files, to put in the page; else it comes
+    from the computer or the internet."""
+    if font is not None:
+        faces = font_faces(khmer_only(name), font)
+        return [face.replace(" }", " unicode-range: " + KHMER_RANGE + "; }") for face in faces]
+    place = f"https://cdn.jsdelivr.net/npm/@fontsource/{slug}@5/files/{slug}-khmer-{{}}-normal.woff2"
+    bold = find_font(name)
+    weights = (("400", "400"), ("700", "700")) if bold and "B" in bold.files else (("400", "100 900"),)
+    return [f"  @font-face {{ font-family: {css_name(khmer_only(name))}; font-weight: {weight}; "
+            f"src: url({place.format(number)}) format('woff2')"
+            + (f", local({css_name(name)}), local({css_name(name + ' Regular')})" if number == "400" else "")
+            + f"; unicode-range: {KHMER_RANGE}; }}" for number, weight in weights]
+
+
+KHMER_RANGE = "U+1780-17FF, U+19E0-19FF, U+200B-200D, U+25CC"
+
+WATERMARK_CSS = """
+  .watermark { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; pointer-events: none; user-select: none; z-index: -1; }   /* on each page, printed */
+  .watermark.over { z-index: 9; }
+  .watermark > div { transform: rotate(var(--turn)); white-space: nowrap; font-weight: 700; line-height: 1; }
+  .watermark img { display: block; width: 100%; }"""
+
+
+def watermark_html(mark: Watermark) -> str:
+    """The watermark, behind the page (or over it), and on every page once it is printed."""
+    page = "min(100vw, 210mm)"
+    long = mark.width(1, 1.414)                            # of the page's width
+    if mark.picture:
+        width = f"{mark.points:g}pt" if mark.points else f"calc({page} * {long:.3g})"
+        css, inside = f"width: {width}", f'<img alt="" src="{escape(mark.picture)}" />'
+    else:
+        # A browser can't be asked how wide words will be here: about 0.62 of a letter's height each
+        # (Khmer: only the letters with a place of their own, a little wider)
+        count = sum(0.8 if "ក" <= letter <= "ឳ" else 0 if "\u17b4" <= letter <= "\u17d3" else 0.62
+                    for letter in plain_words(mark.words)) or 1
+        size = f"{mark.points:g}pt" if mark.points else f"calc({page} * {min(long / count, LETTER):.3g})"
+        font = f"font-family: {css_name(mark.font)}, var(--fonts); " if mark.font else ""
+        css, inside = f"{font}font-size: {size}; color: {mark.colour}", inline_html(mark.words)
+    return (f'\n<div class="watermark{" over" * mark.over}" aria-hidden="true" '
+            f'style="opacity: {mark.opacity:g}; --turn: {-mark.angle:g}deg"><div style="{escape(css)}">'
+            f"{inside}</div></div>")
 
 
 def font_faces(name: str, font: FontFiles) -> list[str]:
@@ -368,7 +427,9 @@ def page_css(settings: dict[str, str], values: dict[str, str]) -> str:
     first: list[str] = []                                  # page 1's own
     for which, edge in (("header", "top"), ("footer", "bottom")):
         strong = margin_look(settings, which).ink_alone()               # header-color: red
-        look = f'font: 9pt "Source Sans 3", system-ui, sans-serif; color: {strong or "#57606a"};'
+        own = settings.get(f"{which}-font", "").strip()
+        named = f"{css_name(own)}, " if own else ""
+        look = f'font: 9pt {named}"Source Sans 3", system-ui, sans-serif; color: {strong or "#57606a"};'
         lines = [(boxes, settings.get(which, ""))]
         if f"first-{which}" in settings:                  # page 1's own: @page :first
             lines.append((first, settings[f"first-{which}"]))

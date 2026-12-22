@@ -201,7 +201,7 @@ Lengths can have names, set once at the top of the note: see Spaces in [[Cheat s
 
 [Sok Dara]{font="Sora"} wrote [x = 2]{font="Source Code Pro"}
 
-Any font on the computer works, like `[សាលារៀន]{font="Moul"}`. For the PDF, a font that isn't installed can go in a `fonts` folder next to your notes. A whole note gets its own fonts in its settings at the top (`font: Georgia`, `khmer-font: Battambang`): see [[Cheat sheet - Worksheets and books]]. A Khmer note is written in Kantumruy Pro unless it says otherwise.
+Any font on the computer works, like `[សាលារៀន]{font="Moul"}`. Moul and 21 other Khmer fonts come with the app ([[Cheat sheet - Khmer fonts]]); another font that isn't installed can go in a `fonts` folder next to your notes. A whole note gets its own fonts in its settings at the top (`font: Georgia`, `khmer-font: Battambang`): see [[Cheat sheet - Worksheets and books]]. A Khmer note is written in Kantumruy Pro unless it says otherwise.
 
 ## Keys
 

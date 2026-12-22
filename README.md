@@ -572,9 +572,15 @@ written inside the file (markup/font_finder.py), in this order:
 1. a `fonts` folder next to the notes (`notes/fonts/Battambang-Regular.ttf`): put a font
    there that isn't installed (.ttf, .otf, or a .ttc collection of several); free Khmer fonts like Battambang, Siemreap and
    Koulen come from Google Fonts;
-2. the fonts that come with the app (Kantumruy Pro, Moul, Bokor, Source Sans 3, Sora,
-   Source Code Pro);
+2. the fonts that come with the app (Source Sans 3, Sora, Source Code Pro, Kantumruy Pro, and
+   21 more for Khmer: Battambang, Siemreap, Hanuman, Moul, Bokor, Koulen ..., all in the
+   guide "Khmer fonts");
 3. the computer's installed fonts.
+
+Each part of a note can have its own, in a style: `h2 { khmer-font: Moul }`,
+`list 2 { font: Hanuman }`, `table`, `quote`, `.theorem` ... `font:` is for every letter the
+font has, `khmer-font:` only for the Khmer ones. `header-font:` and `footer-font:` are for
+the pages' top and foot.
 
 A font that can't be found changes nothing: its words keep the usual font, and the
 app says which fonts it didn't find after a PDF or LaTeX export. A font from the
@@ -590,6 +596,14 @@ free fonts that come with the app (src/marklatex/assets/fonts, with their licenc
 and the PDF carries them inside it, so it looks the same on every computer. A letter
 they don't have comes from DejaVu Sans, which matplotlib brings along. The web page
 loads the fonts from the internet, and uses the computer's own fonts without it.
+
+### Watermark
+
+`watermark: DRAFT` in a note's settings puts pale words across every page of the PDF, the web
+page and the LaTeX file; `watermark: images/logo.png` a picture. `watermark-color:`,
+`-opacity:` (10%), `-angle:` (45), `-size:` (60% of the page's width, or points), `-font:` and
+`-layer: over` change it, or `watermark { words: "DRAFT"; color: red }` in a style
+(markup/watermark.py). The preview has no pages, so it doesn't show it.
 
 ### Pages: header, footer and page breaks
 

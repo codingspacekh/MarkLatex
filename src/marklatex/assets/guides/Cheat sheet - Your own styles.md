@@ -63,6 +63,7 @@ The blocks have Khmer names too, with Khmer titles: `::: ទ្រឹស្ត�
 |:------|:----|
 | `page { ... }` | the paper and its margins |
 | `header { ... }` `footer { ... }` | the top and foot of every page |
+| `watermark { ... }` | pale words or a picture across every page |
 | `text { ... }` | the words of the whole note |
 | `headings { ... }` | every heading |
 | `h1 { ... }` to `h6 { ... }` | the headings with one `#`, two ... |
@@ -103,6 +104,7 @@ In a right-angled triangle, $a^2 + b^2 = c^2$, where $c$ is the [longest side]{.
 | `color:` | `red`, `blue` ... or `#1a7f37` |
 | `background:` | the same, or `pale blue`: the light shade that badges have |
 | `font:` | a font's name: `Moul`, `Georgia` |
+| `khmer-font:` | a font for the Khmer letters only; the Latin ones beside them keep theirs |
 | `size:` | points: `16`; or next to the text's: `1.2em`, `120%` |
 | `bold:` `italic:` `underline:` | `yes` or `no` |
 
@@ -127,6 +129,7 @@ Formulas and code blocks have these too, but not `align` (a formula has `align: 
 | `marker:` | for numbers, a colour and a shape: `square pink`, `solid blue circle`, `bold`; for bullets, a sign and a colour: `star`, `– red`, `→` |
 | `indent:` | how far in the list's words are: `1cm` |
 | `gap:` | more space between two items: `2mm` |
+| `font:` `khmer-font:` `color:` `size:` `bold:` `italic:` | the items' words (and what is under them) |
 
 ```css
 list 1    { marker: square pink; indent: 1cm; gap: 2mm }
@@ -172,6 +175,7 @@ bullets 2 { marker: – red }
 | `words:` | left, centre and right, in quotes: `"Grade 12 \| {title} \| {page} of {pages}"` |
 | `first-words:` `last-words:` | the first page's own, the last page's own; `""` for none |
 | `color:` `background:` | its words, and a band behind them (the band is in the PDF only) |
+| `font:` | its words' font |
 | `line:` | `line`, `double`, `thick`, `both`, `bar` or `none` |
 | `logo:` | a picture at the header's left: `images/logo.png` |
 
@@ -179,6 +183,15 @@ bullets 2 { marker: – red }
 header { words: "Grade 12 | | {date}"; color: white; background: #1d4e89 }
 footer { words: "| {page} / {pages} |"; line: none }
 ```
+
+### A watermark
+
+| Say | Values |
+|:----|:-------|
+| `words:` or `image:` | `"DRAFT"`, or `images/logo.png` |
+| `color:` `font:` `opacity:` `angle:` | `red`, `Moul`, `10%`, `45` |
+| `size:` | `60%` of the page's width, or `90` (points) |
+| `layer:` | `behind` the words, or `over` them |
 
 CSS's own names are understood as well: `font-size`, `font-weight: bold`, `text-align`, `margin-top`, `border-radius`, `background-color`.
 
