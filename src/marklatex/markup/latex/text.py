@@ -21,6 +21,8 @@
     {\\bf x} {\\it x} {\\Large x}         **x** *x*, bigger words
     \\hl{x} \\marginpar{x}               ==x==, a footnote
     figure, \\includegraphics, \\caption  a picture, and "Figure: words {#fig:name}"
+    \\includegraphics[width=4cm]{a.png}   ![](a.png){width=4cm}
+    subfigure, \\subfloat                pictures side by side (::: grid)
     \\tableofcontents                   [TOC]
     \\quad \\qquad                      a wide space (one or two ems)
     \\hspace{2cm} \\hfill \\enspace \\,     {space 2cm} {space} ...  (spacing.py: names too)
@@ -51,7 +53,7 @@ from marklatex.markup.latex.blocks import (
     table,
     words_of,
 )
-from marklatex.markup.spacing import latex_length
+from marklatex.markup.spacing import NUMBER, UNIT, latex_length
 
 # Environments of formulas (left as they are, for whoever reads the note to see what is missing:
 # a $ $ around them), and the ones other parts of the app read.
@@ -144,8 +146,15 @@ IN_CODE = (("&#92;", "\\"), (r"\~", "~"), (r"\^", "^"), (r"\<", "<"), (r"\>", ">
 SYMBOL = re.compile("(" + "|".join(re.escape(name) + (r"(?![a-zA-Z])" if name[-1].isalpha() else "")
                                    for name in sorted(SYMBOLS, key=len, reverse=True))
                     + r"|\\today(?![a-zA-Z]))(?:\{\})?")                # \ldots{}: the {} too
-PICTURE = re.compile(r"\\includegraphics\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
-PART = re.compile(r"\([a-z]\) ")                # what is under a subfigure, before the next one
+PICTURE = re.compile(r"\\includegraphics\*?\s*(?:\[([^\]]*)\])?\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
+PICTURE_WIDTH = re.compile(rf"(?:^|,)\s*width\s*=\s*(?:({NUMBER})?\s*"
+                           rf"\\(?:text|line|column|paper|h)(?:width|size)|({NUMBER})\s*({UNIT}))")
+SHARE = re.compile(rf"\s*({NUMBER})?\s*\\(?:text|line|column)width\s*")       # {0.45\textwidth}
+SUBFLOAT = re.compile(r"\\(?:subfloat|subfigure|subcaptionbox)\s*(?=[\[{])")
+PART = "\ue007"                                 # round what a subfigure becomes, for its figure to find
+BETWEEN = (r"(?:\s|~|%.*|\\(?:hfill|hfil|quad|qquad|hspace\*?\{[^{}]*\}|\\(?:\[[^\]]*\])?|[,;:!]"
+           r"|par(?![a-zA-Z])))*")
+PARTS = re.compile(rf"(?:{BETWEEN}{PART}\d+\|[^{PART}]*{PART}{BETWEEN})+")
 HEADINGS = {"part": "#", "chapter": "#", "section": "##", "subsection": "###", "subsubsection": "####",
             "paragraph": "", "subparagraph": ""}
 HEADING = re.compile(r"\\(" + "|".join(HEADINGS) + r")(\*?)\s*(?:\[[^\]]*\])?\s*\{")
@@ -161,8 +170,8 @@ UNNUMBERED = ("proof", "abstract", "solution", "answer", "hint", "note")
 OWN_THEOREM = re.compile(r"\\newtheorem(\*?)\s*\{([a-zA-Z]+)\*?\}\s*(?:\[([a-zA-Z]+)\])?\s*\{([^{}]*)\}")
 ENVIRONMENT = re.compile(r"\\" + BEGIN)
 # Environments with {arguments} before what is in them, which are left out: how many.
-SKIPPED = {"minipage": 1, "tabularx": 1, "tabulary": 1, "tabular*": 1, "wrapfigure": 2, "wraptable": 2,
-           "subfigure": 1, "subtable": 1, "multicols": 1, "adjustwidth": 2, "spacing": 1}
+SKIPPED = {"tabularx": 1, "tabulary": 1, "tabular*": 1, "wrapfigure": 2, "wraptable": 2,
+           "multicols": 1, "adjustwidth": 2, "spacing": 1}
 TABLES = ("tabular", "tabularx", "tabulary", "longtable", "supertabular")
 FLOATS = {"figure": "figure", "wrapfigure": "figure", "SCfigure": "figure",
           "table": "table", "wraptable": "table", "sidewaystable": "table", "sidewaysfigure": "figure"}
@@ -271,8 +280,7 @@ class Reader:
         text = re.sub(r"\\(textcolor|colorbox)\s*(?:\[(\w*)\])?\s*\{([^{}]*)\}",
                       lambda found: f"\\{found[1]}{{{plain_colour(found[3], found[2] or '')}}}", text)
         text = self.commands(text, re.compile(r"\\textcolor\s*\{"), self.coloured)
-        text = self.commands(text, re.compile(r"\\includegraphics\s*(?:\[[^\]]*\])?\s*\{"),
-                             lambda inside, rest: (f"![]({inside.strip()})", rest))
+        text = PICTURE.sub(lambda image: self.picture(image, ""), text)
         text = re.sub(r"\\color\s*(?:\[\w*\])?\s*\{[^{}]*\}", "", text)
         at = 0
         while (found := STYLE.search(text, at)) is not None:
@@ -402,6 +410,7 @@ class Reader:
     # ---------- environments
     def environments(self, text: str) -> str:
         """Each environment, the innermost first, written as Markdown."""
+        text = subfloats(text)
         while True:
             found = innermost(text)
             if found is None:                    # a titlepage: on a new page, if anything is above it
@@ -439,8 +448,15 @@ class Reader:
         if name in FLOATS:
             inside = r"\centering" * name.startswith("wrap") + inside
             return self.float_with_caption(FLOATS[name], inside)
-        if name in ("subfigure", "subtable"):
-            return self.part_of_figure(inside)
+        if name in ("subfigure", "subtable", "minipage"):
+            while (more := re.match(r"\s*\[[^\]]*\]", inside)) is not None:       # [b][3cm]
+                inside = inside[more.end():]
+            width, inside = argument(inside)
+            share = SHARE.fullmatch(width)
+            part = float(share[1] or 1) if share else 1.0
+            inside = PICTURE.sub(lambda image: self.picture(image, "", part), inside)
+            return inside if name == "minipage" and r"\caption" not in inside else \
+                self.part_of_figure(inside, part)
         if name == "titlepage":                                    # a page of its own
             return f"{PAGE_OF_ITS_OWN}\n\n::: center\n{inside.strip()}\n:::\n\n\\newpage"
         return inside                      # flushleft, minipage, an environment of the note's own
@@ -487,14 +503,34 @@ class Reader:
                 lines.append("")
         return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
 
-    def part_of_figure(self, inside: str) -> str:
-        """A subfigure: its picture, and "(a) its caption" under it."""
+    @staticmethod
+    def picture(found: re.Match[str], alt: str, part: float = 1.0) -> str:
+        """\\includegraphics[width=0.5\\textwidth]{a.png}: ![](a.png){width=50%}. part: how much of
+        the line what holds it takes (a subfigure's 0.45)."""
+        said = PICTURE_WIDTH.search(found[1] or "")
+        width = ""
+        if said and said[3]:
+            width = said[2] + said[3]
+        elif said:
+            width = f"{100 * part * float(said[1] or 1):.3g}%"
+        elif part < 1:
+            width = f"{100 * part:.3g}%"
+        return f"![{alt}]({found[2].strip()})" + f"{{width={width}}}" * bool(width)
+
+    def part_of_figure(self, inside: str, part: float) -> str:
+        """A subfigure: its picture, and "(a) its caption" under it, marked with how many of them
+        go side by side."""
         self.pictures += 1
         words, inside = self.caption_of("figure", inside)
-        inside = re.sub(r"\\centering(?![a-zA-Z])", "", LEFT_LABEL.sub("", inside))
+        inside = re.sub(r"\\centering(?![a-zA-Z])", "", LEFT_LABEL.sub("", inside)).strip()
         said = words_of(words)
-        picture = PICTURE.sub(lambda image: f"![{said}]({image[1].strip()})", inside).strip()
-        return f"{picture}\n({chr(96 + min(self.pictures, 26))}) {said}".strip()
+        inside = inside.replace("![](", f"![{said}](")
+        words = f"({chr(96 + min(self.pictures, 26))}) {said}".rstrip()
+        if "\n" in inside:                                 # more than a picture: one under another
+            return f"{inside}\n\n{words}\n"
+        if part == 1 and (wide := re.search(r"\{width=([\d.]+)(%|\w+)\}", inside)):   # (its picture says it)
+            part = min(1.0, float(wide[1]) / (100 if wide[2] == "%" else 17 if wide[2] == "cm" else 170))
+        return f"{PART}{max(1, int(1.04 / max(part, 0.04)))}|{inside} \\\n{words}{PART}"
 
     def caption_of(self, name: str, inside: str) -> tuple[str, str]:
         """The \\caption in a figure or table as "Figure: words {#name}" ("" if there is none), and
@@ -515,14 +551,42 @@ class Reader:
         inside = re.sub(r"^\s*\[[^\]\n]*\]", "", inside)         # \begin{figure}[h]
         inside, placed = re.subn(r"^[ \t]*:::.*$|\\centering(?![a-zA-Z])", "", inside, flags=re.MULTILINE)
         lines = [line for line in inside.strip().split("\n") if line.strip()]
-        body = "\n".join(line + "\n" * (PART.match(line) is not None) for line in lines).rstrip()
+        body = "\n".join(lines)
         if name == "figure":
-            body = PICTURE.sub(lambda image: f"![{words_of(caption)}]({image[1].strip()})", body)
+            body = PICTURE.sub(lambda image: self.picture(image, words_of(caption)), body)
+            body = PARTS.sub(side_by_side, body)
         if caption:
-            gap = "\n" * (1 + (self.pictures > 0))
-            body = f"{body}{gap}{caption}" if name == "figure" else f"{caption}\n{body}"
+            body = f"{body}\n{caption}" if name == "figure" else f"{caption}\n{body}"
         self.pictures = 0
         return f"::: center\n{body}\n:::" if placed else body       # \centering, or a center in it
+
+
+def subfloats(text: str) -> str:
+    """\\subfloat[words]{...} and \\subcaptionbox{words}{...}: written as a subfigure."""
+    at = 0
+    while (found := SUBFLOAT.search(text, at)) is not None:
+        rest, words = text[found.end():], ""
+        if found[0].startswith(r"\subcaptionbox"):
+            words, rest = argument(rest)
+            rest = leading_option(rest)[1]
+        else:
+            words, rest = leading_option(rest)
+        inside, rest = argument(rest)
+        picture = PICTURE.search(inside)
+        said = picture and PICTURE_WIDTH.search(picture[1] or "")
+        written = (rf"\begin{{subfigure}}{{{1 if said else 0.48}\textwidth}}" "\n"
+                   rf"{inside}\caption{{{words}}}" "\n" r"\end{subfigure}")
+        text = text[:found.start()] + written + rest
+        at = found.start() + len(written)
+    return text
+
+
+def side_by_side(found: re.Match[str]) -> str:
+    """The subfigures one after another, as a ::: grid."""
+    parts = [part.partition("|") for part in found[0].split(PART)[1::2]]
+    columns = min(len(parts), min(int(count) for count, _, _ in parts))
+    items = "\n".join("- " + words.replace("\n", "\n  ") for _, _, words in parts)
+    return f"\n::: grid {columns}\n{items}\n:::\n"
 
 
 def without_preamble(text: str) -> str:

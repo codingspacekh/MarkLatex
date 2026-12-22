@@ -337,6 +337,9 @@ def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str,
     if name := re.search(r"(?:^|[\s(\[*])(:[a-z-]*)$", line):    # :boo -> :book:
         return found(offset - len(name[1]), offset, name[1], ICON_CHOICES, forced or len(name[1]) > 1,
                      MOST_FONTS)
+    if brace := re.search(r"!\[[^\]]*\]\([^)\s]+\)\{([a-z]*)$", line):    # ![cat](cat.png){
+        return found(offset - len(brace[1]), offset, brace[1],
+                     [Suggestion("width", "width=‸%}", "how wide it is: 45% of the text, 4cm")], True)
     if brace := re.search(r"\]\{([fs][a-z]*)$", line):          # [words]{f
         return found(offset - len(brace[1]), offset, brace[1],
                      [Suggestion("font", 'font="‸"}', "these words in another font"),

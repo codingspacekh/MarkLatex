@@ -91,5 +91,12 @@ class SuggestTest(unittest.TestCase):
         self.assertNotIn(CURSOR, after("$\\inf", "\\infty")[0])
 
 
+class PictureWidthTest(unittest.TestCase):
+    def test_width_after_a_picture(self):
+        line = "![cat](cat.png){"
+        [only] = suggest(line, len(line)).items
+        self.assertEqual((only.label, only.text), ("width", f"width={CURSOR}%}}"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,7 @@ import re
 import weakref
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
+from pathlib import Path
 from typing import NamedTuple
 
 from fpdf import FPDF
@@ -14,15 +15,17 @@ from fpdf.fonts import TTFFont
 from marklatex.exporters.pdf.fonts import fonts, note_font, picture_font, safe, width_of
 from marklatex.exporters.pdf.searchable import hidden_latex
 from marklatex.exporters.pdf.style import CODE_BACKGROUND, DPI, LINK_BLUE, MM, TEXT_COLOR, rgb
+from marklatex.exporters.pictures import USUAL, picture_size
 from marklatex.markup.alerts import badge_colors, word_color
 from marklatex.markup.formulas import formula
 from marklatex.markup.hyphenation import places as hyphen_places
 from marklatex.markup.icons import PICTURED
 from marklatex.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_breaks
 from marklatex.markup.latex.references import UNKNOWN
-from marklatex.markup.parser import Span, fill_length, parse_inline
+from marklatex.markup.parser import Span, fill_length, is_web_address, parse_inline
 from marklatex.markup.shapes import BOX, MIDDLE, Shape, corners, shape_of
 from marklatex.markup.shapes import size as shape_size
+from marklatex.markup.spacing import Length
 from marklatex.markup.styles import Look, look_of
 
 
@@ -55,6 +58,7 @@ class Piece:
     solid: bool = False                                   # {fill solid}: a line, not dots
     shape: Shape | None = None                            # [1]{.circle}: a shape round what is
     inside: "tuple[Piece, ...]" = ()                      # inside it
+    picture: bool = False                                 # ![cat](cat.png): png is the picture's file
 
 
 EM_SPACE = "\u2003"                                        # &emsp;, \\quad
@@ -75,6 +79,9 @@ BOX_PAD = 1.4                                              # mm between [words]{
 
 
 BADGE_PAD = 1.2                                           # mm of colour on each side of a badge
+
+
+TALLEST = 0.85                                            # of a page: a picture is never taller
 
 
 FILL_LEAST = 12.0                                         # mm: a {fill} is never shorter
@@ -182,7 +189,9 @@ class Words:
     itself, but gives every line the same height, so a tall formula would run into
     the line above. Here each line is as tall as its tallest piece."""
 
-    def __init__(self, pdf: FPDF, size: float, gap: float, family: str = "", own: Own = NO_OWN):
+    def __init__(self, pdf: FPDF, size: float, gap: float, family: str = "", own: Own = NO_OWN,
+                 room: float = 0.0):
+        self.room = room or pdf.epw                       # mm: the line's, for {width=45%}
         self.pdf, self.size, self.gap = pdf, size, gap   # points; mm between two lines
         self.em = size / pdf.k                            # the font's size in mm
         self.fonts = fonts(pdf)
@@ -201,7 +210,8 @@ class Words:
         font is left as cutting it leaves it (a list's marker, then a space in its font)."""
         pdf = self.pdf
         known = PIECES.setdefault(pdf, {})
-        look = (text, style, color, self.size, self.family, self.khmer, self.own)
+        look = (text, style, color, self.size, self.family, self.khmer, self.own, self.gap,
+                self.room if "![" in text else 0)          # (a shape's height: the gap; {width=45%})
         if look not in known:
             fonts_set = self.fonts_set
             found = self.cut(text, style, color)
@@ -240,6 +250,9 @@ class Words:
                 continue
             if span.kind == "index":                       # \\index{wave}: drawn as nothing, but
                 found.append(Piece(0, 0, 0, 0, color=color, mark=int(span.target)))   # its page is kept
+                continue
+            if span.kind == "image" and (picture := self.picture(span)) is not None:
+                found.append(picture)
                 continue
             if span.kind == "page":                        # \\pageref{fig:a}: its page's number, known
                 span = Span("text", self.page_of(span))    # once the PDF has been written before
@@ -303,6 +316,22 @@ class Words:
             elif "mark" in (span.kind, *span.also) and len(found) > first:
                 found[first:] = self.filled(found[first:], MARK_COLOR, CODE_PAD)
         return found
+
+    def picture(self, span: Span) -> Piece | None:
+        """![cat](cat.png){width=4cm}: the picture, standing on the line the words sit on. With no
+        width it is its own size, but no wider than USUAL."""
+        path = Path(getattr(self.pdf, "notes_folder", ".")) / span.target
+        size = None if is_web_address(span.target) else picture_size(path)
+        if size is None:
+            return None
+        scale = 1 / getattr(self.pdf, "scale", 1.0)
+        if span.width:
+            width = Length.read(span.width).size(self.em, self.room, scale)
+        else:
+            width = min(USUAL, size[0] * scale)
+        tallest = TALLEST * (self.pdf.page_break_trigger - self.pdf.t_margin)
+        width = max(1.0, min(width, tallest * size[0] / size[1]))
+        return Piece(width, 0, width * size[1] / size[0], 0, png=path.read_bytes(), picture=True)
 
     def page_of(self, span: Span) -> str:
         page = getattr(self.pdf, "known_pages", {}).get(span.target)
@@ -461,6 +490,16 @@ class Words:
         return sum(p.width + p.space for p in pieces) - (pieces[-1].space if pieces else 0)
 
     @staticmethod
+    def widest(pieces: list[Piece]) -> float:
+        """How wide the pieces are with a new line only where they say so (a line ending in \\)."""
+        lines: list[list[Piece]] = [[]]
+        for piece in pieces:
+            lines[-1].append(piece)
+            if piece.breaks:
+                lines.append([])
+        return max(map(Words.width, lines))
+
+    @staticmethod
     def wrap(pieces: list[Piece], width: float, cut: "Cut | None" = None,
              full: float = 0.0) -> list[list[Piece]]:
         """The pieces as lines no wider than width. A line only breaks at a space:
@@ -535,8 +574,9 @@ class Words:
             elif piece.png:
                 pdf.image(io.BytesIO(piece.png), x=x, y=baseline - piece.above, w=piece.width,
                           h=piece.above + piece.below)
-                hidden_latex(pdf, piece.latex, x, baseline - piece.above, piece.width,
-                             piece.above + piece.below)
+                if piece.latex:
+                    hidden_latex(pdf, piece.latex, x, baseline - piece.above, piece.width,
+                                 piece.above + piece.below)
             elif not (number and joins(line[number - 1], piece)):   # drawn with the piece before
                 self.font(piece.style, piece.family, piece.scale)
                 pdf.set_text_color(*piece.color)

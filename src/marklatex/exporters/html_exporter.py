@@ -146,6 +146,9 @@ BADGE_CSS = "\n".join(
      "  .band { padding: 4px 12px; border: none; border-radius: 4px; }",
      "  .grid { display: flex; flex-wrap: wrap; gap: 4px 1.5em; margin: 8px 0 16px; break-inside: avoid; }",
      "  .grid > div { flex: 0 1 auto; min-width: var(--share); }",
+     "  .grid.pictures { text-align: center; justify-content: center; }",
+     "  .grid.pictures > div { flex: 0 0 var(--share); }",
+     "  td img, th img { vertical-align: middle; }",
      # {fill}: dots to write on, to the end of the line (a line with one is a flex row)
      "  .fill-line { display: flex; align-items: baseline; gap: 0 0.3em; white-space: pre-wrap; }",
      "  .fill { flex: 1 1 3em; min-width: 3em; border-bottom: 1.5px dotted currentColor; }",

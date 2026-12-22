@@ -133,6 +133,17 @@ the mouse rests on it.
 Drag the bar between the editor and the preview to give one of them more room;
 double-click it to make them the same width again.
 
+## Pictures
+
+```markdown
+![a cat](images/cat.png)                its own size
+![a cat](images/cat.png){width=4cm}     4 cm wide
+![a](a.png){width=45%} ![b](b.png){width=45%}      side by side
+```
+
+A picture sits in its line like a word, in a table's cell and a `::: grid` too, where one that is
+too wide for its column is made smaller. `%` is always a part of the text's width.
+
 ## Graphs and drawings
 
 A code block that starts with ```` ```plot ```` is drawn as a picture, in the

@@ -7,7 +7,7 @@ from pathlib import Path
 from marklatex.markup.note import Note, read_note
 from marklatex.markup.parser import is_web_address
 
-IMAGE_TAG = re.compile(r'<img alt="([^"]*)" src="([^"]+)" />')   # as html_renderer writes it
+IMAGE_TAG = re.compile(r'<img alt="([^"]*)" src="([^"]+)"( style="[^"]*")? />')   # as html_renderer writes it
 
 
 class Exporter(ABC):
@@ -41,5 +41,5 @@ class Exporter(ABC):
             new_src = change(Path(notes_folder) / unescape(src))
             if new_src is None:
                 return f"[{alt}]"
-            return f'<img alt="{alt}" src="{escape(new_src)}" />'
+            return f'<img alt="{alt}" src="{escape(new_src)}"{match[3] or ""} />'
         return IMAGE_TAG.sub(replace, html)

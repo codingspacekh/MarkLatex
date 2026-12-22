@@ -6,7 +6,7 @@ from fpdf import FPDF
 from marklatex.exporters.pdf.fonts import fonts
 from marklatex.exporters.pdf.page import at_page_top, next_area
 from marklatex.exporters.pdf.style import CODE_BACKGROUND, LINE, RULE_COLOR, SIZE, TEXT_COLOR, rgb
-from marklatex.exporters.pdf.words import NO_OWN, Lines, Own, Piece, Words, own_font
+from marklatex.exporters.pdf.words import NO_OWN, Lines, Own, Piece, Words, narrower, own_font
 from marklatex.markup.grid import in_order
 from marklatex.markup.latex.table_spans import Cell, continuing, has_spans, merged, runs_of
 from marklatex.markup.parser import Block
@@ -14,6 +14,13 @@ from marklatex.markup.styles import Look, paint
 from marklatex.markup.table_layout import column_widths, grid_rows, grid_widths
 
 Placed = tuple[Cell, Lines]    # a cell, and its words wrapped to its width
+
+
+PICTURE_LEAST = 15.0           # mm: a picture is made smaller, down to this, if its table is too wide
+
+
+def least_width(piece: Piece) -> float:
+    return min(piece.width, PICTURE_LEAST) if piece.picture else piece.width
 
 
 class TableWriter:
@@ -83,16 +90,20 @@ class TableWriter:
             self.dress(block.look)
         self.lines = set(block.style.split())
         words = self.words
+        words.room = pdf.epw - self.indent
         def hundredths(mm: float) -> int:                  # column_widths works in whole numbers
             return round(mm * 100)
         align = block.align
         if block.plain:                                    # fewer columns, if they don't all fit
             answers = [self.pieces(cell, header=False) for cell in in_order(block.rows, block.down)]
             across = pdf.epw - self.indent - self.before - self.after
-            grid = grid_rows(answers, [hundredths(words.width(cell)) for cell in answers],
+            share = (across - self.GAP * (len(align) - 1)) / len(align) - 0.01     # (rounded, still fits)
+            answers = [[narrower(piece, share) if piece.picture else piece for piece in cell]
+                       for cell in answers]
+            grid = grid_rows(answers, [hundredths(words.widest(cell)) for cell in answers],
                              hundredths(across), hundredths(self.GAP),
                              len(align), [], block.down)
-            align = [""] * len(grid[0])
+            align = [align[0]] * len(grid[0])
             rows = [[(Cell("", column), cell) for column, cell in enumerate(row)] for row in grid]
         else:
             written = (merged(block.rows, len(align)) if has_spans(block.rows) else
@@ -105,15 +116,15 @@ class TableWriter:
         for row in rows:                                   # each column: its widest cell ...
             for cell, pieces in row:                       # (pieces: a cell's words, not wrapped yet)
                 if cell.columns == 1:
-                    natural[cell.column] = max(natural[cell.column], hundredths(words.width(pieces)))
-                    longest = hundredths(max((p.width for p in pieces), default=0))
+                    natural[cell.column] = max(natural[cell.column], hundredths(words.widest(pieces)))
+                    longest = hundredths(max(map(least_width, pieces), default=0))
                     least[cell.column] = max(least[cell.column], longest)
         for row in rows:                                   # ... and room for those across columns
             for cell, pieces in row:
                 if cell.columns > 1:
                     taken = range(cell.column, cell.column + cell.columns)
-                    for sizes, need in ((natural, hundredths(words.width(pieces))),
-                                        (least, hundredths(max((p.width for p in pieces), default=0)))):
+                    for sizes, need in ((natural, hundredths(words.widest(pieces))),
+                                        (least, hundredths(max(map(least_width, pieces), default=0)))):
                         short = need - sum(sizes[c] for c in taken) - gap * (cell.columns - 1)
                         for c in taken:
                             sizes[c] += -(-max(short, 0) // cell.columns)   # (rounded up)
@@ -224,14 +235,17 @@ class TableWriter:
         self.fill_cells(number, cells, heights, widths, left, right)
         single = [lines for cell, lines in cells if cell.rows == 1]
         above = max([words.above(lines[0]) for lines in single] or [0.0])
+        pictured = not self.plain and any(piece.picture for lines in single for line in lines
+                                          for piece in line)
         starts = [left + self.before + sum(widths[:column]) + self.GAP * column
                   for column in range(len(widths))]
         for cell, lines in cells:
             x, width = starts[cell.column], self.span_width(cell, widths)
             side = cell.align or align[cell.column]
-            if cell.rows == 1:
+            if cell.rows == 1 and not pictured:
                 self.draw_cell(lines, x, top + self.above + above - words.above(lines[0]), width, side)
-            else:                                          # down rows: in the middle of them
+            else:                                          # down rows, or beside a picture: in the
+                # middle of them
                 tall = sum(heights[number:number + cell.rows])
                 inside = sum(words.line_height(line) for line in lines)
                 self.draw_cell(lines, x, top + (tall - inside) / 2, width, side)

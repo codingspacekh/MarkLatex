@@ -37,6 +37,7 @@ FIRST = "first:"                # a tag like "first:10mm": this line starts furt
 INSIDE = "inside:"              # ... or this one and all its other lines (::: indent 1cm)
 SHAPE = "shape:"                # a tag like "shape:.circle .blue": in a shape (shapes.py)
 LOOK = "look:"                  # a tag like "look:color: red; bold: yes": words in a style (styles.py)
+PICTURE = "picture:"            # a tag with how wide a picture is: "picture:45%"
 BLOCK_LOOK = "block:"           # ... and one on all of a heading, or of a ::: theorem block
 ITEM_GAP = "gap:"               # a tag like "gap:2mm": the space above a list's item
 STEP_OF = "\ue021"              # before and after a list's own indent, in its level (in_list)
@@ -89,7 +90,8 @@ def inline_runs(text: str, base: str) -> list[Run]:
         if span.kind == "text":
             runs.append(Run(span.text, (base,)))
         elif span.kind == "image":
-            runs.append(Run(span.text, (base, "image"), span.target))
+            wide = (PICTURE + span.width,) if span.width else ()     # ![cat](cat.png){width=4cm}
+            runs.append(Run(span.text, (base, "image", *wide), span.target))
         elif span.kind == "wikilink":                    # a link to a note: "note:" in front
             runs.append(Run(span.text, (base, "link", "wikilink"), NOTE_LINK + span.target))
         elif span.kind == "tag":

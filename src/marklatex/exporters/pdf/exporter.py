@@ -4,9 +4,7 @@ from pathlib import Path
 from marklatex.exporters.base import Exporter
 from marklatex.exporters.pdf.blocks import (
     BlockWriter,
-    HtmlWriter,
     beside_side,
-    drawn_here,
     flows_beside,
 )
 from marklatex.exporters.pdf.fonts import fonts, load_fonts
@@ -80,10 +78,9 @@ class PdfExporter(Exporter):
         pdf.output(str(path))
 
     def compose(self, note: Note, notes_folder: Path, pages: dict[str, int]) -> NotesPDF:
-        """fpdf2 can draw simple HTML, so most of the note goes in as HTML. But it can't
-        put a picture inside a line of text, or a box behind words, so some blocks are
-        written here instead (drawn_here): word by word (BlockWriter), or cell by cell
-        (TableWriter). pages: the page of each \\label, if it is known."""
+        """The note's blocks, drawn word by word (BlockWriter) or cell by cell (TableWriter):
+        fpdf2's own text can't have a formula in a line, or a box behind words. pages: the page of
+        each \\label, if it is known."""
         settings, title = note.settings, note.title
         sheet = paper(settings)                            # paper: a5 landscape, margin: 2cm
         pdf = NotesPDF(*layout(settings), size=(sheet.width, sheet.height))
@@ -110,25 +107,16 @@ class PdfExporter(Exporter):
         pdf.add_page()
         pdf.set_font(pdf.typefaces.text, size=SIZE)
         pdf.set_text_color(*pdf.ink)
-        html = HtmlWriter(pdf, notes_folder)
         blocks = note.blocks
         for number, block in enumerate(blocks):
             if pdf.beside is not None and not flows_beside(block):
-                html.flush()
                 pdf.end_beside()                           # it goes under the drawing
-            if beside_side(block, pdf):                    # place: right: words go beside it
-                html.flush()
-                BlockWriter(pdf, html).beside(block, beside_side(block, pdf))
-            elif drawn_here(block):
-                html.flush()
-                following = blocks[number + 1:number + 3]   # the next block, and the one after it
-                BlockWriter(pdf, html).write(block, *following)
-            else:
-                html.waiting.append(block)
-            if pdf.beside is not None:                     # beside a drawing: one block at a time,
-                html.flush()                               # to see when the words get past it
+            if side := beside_side(block, pdf):            # place: right: words go beside it
+                BlockWriter(pdf).beside(block, side)
+            else:                                          # (with the next block, and the one after it)
+                BlockWriter(pdf).write(block, *blocks[number + 1:number + 3])
+            if pdf.beside is not None:
                 pdf.past_beside()
-        html.flush()
         values = margin_values(settings, title)
         headers_and_footers(pdf, settings, values, notes_folder)
         draw_watermark(pdf, watermark(settings, values), notes_folder)

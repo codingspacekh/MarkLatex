@@ -42,6 +42,7 @@ from marklatex.markup.rich_text import (
     LISTS,
     LOOK,
     MARKERS_APART,
+    PICTURE,
     ROW,
     SHAPE,
     SPACE,
@@ -55,13 +56,14 @@ from marklatex.markup.shapes import Shape, corners, shape_of
 from marklatex.markup.shapes import size as shape_size
 from marklatex.markup.spacing import TEXT_SIZE, Length, Spacing, is_thin
 from marklatex.markup.styles import Look, look_of, paint
-from marklatex.markup.table_layout import STOPS, lay_out
+from marklatex.markup.table_layout import FITTED, STOPS, lay_out
 from marklatex.views.fonts import add_app_fonts, tk_family
 from marklatex.views.repaint import quiet_scrollbar
 from marklatex.views.theme import FONTS, PREVIEW, code_family, is_dark, mode, slim
 
 EMPTY_MESSAGE = "The preview shows up here."
 MAX_PICTURE = (480, 360)
+PICTURE_ROOM = 4                             # pixels at each side of a picture
 HEADING_TAGS = ("h1", "h2", "h3")
 EM_SPACE = "\u2003"
 BOX_EDGE = 16                   # pixels from the side of a quote or a box to its words
@@ -774,15 +776,15 @@ class Preview(ctk.CTkFrame):
         its tag a tab stop for each column."""
         room = self.text.winfo_width() - 2 * PADDING - 4
         runs, stops = lay_out(table, room if room > 0 else None, self.table_measure(table.look),
-                              self.formula_width)
+                              self.formula_width, self.picture_width)
         start = self.table_start(table, room, stops)
         stops = shifted(stops, start)
         # tabular: the 3rd tab always goes to the 3rd stop.  wrap none: tkinter mustn't
         # break a row's line itself; lay_out already made the lines short enough.
         # But with wrap none, Tk starts a new line before a picture that comes after a
         # tab, so a table with formulas or [1]{.circle} uses wrap word (its lines fit anyway).
-        pictures = any("math" in run.tags or any(name.startswith((SHAPE, "badge_")) for name in run.tags)
-                       for run in runs)
+        pictures = any(name in ("math", "image") or name.startswith((SHAPE, "badge_"))
+                       for run in runs for name in run.tags)
         self.text.tag_configure(tag, tabs=stops, tabstyle="tabular", wrap="word" if pictures else "none",
                                 lmargin1=start, lmargin2=start,
                                 lmargincolor=PREVIEW[mode()]["background"] if start else "")
@@ -1019,26 +1021,51 @@ class Preview(ctk.CTkFrame):
             self.text.insert(FILL, f"\nplot: {problem}", ("plot_problem", "math_error"))
 
     def insert_picture(self, run):
-        picture = self.load_picture(run.target)
+        picture = self.load_picture(run.target, self.asked_width(run))
         if picture is None:
             self.text.insert(FILL, f"[missing picture: {run.text}]", ("muted",) + run.tags)
         else:
             start = self.text.index(FILL)
-            self.text.image_create(FILL, image=picture, padx=4, pady=4)
+            self.text.image_create(FILL, image=picture, padx=PICTURE_ROOM, pady=4)
             for tag in run.tags:
-                if tag.startswith(("margin_", "centered", "at_right")):   # in a list item: under its words
+                # in a list item: under its words; in a table: on its row's colour
+                if tag.startswith(("margin_", "centered", "at_right", BLOCK_LOOK)) or tag in ("th", "stripe"):
                     self.text.tag_add(tag, start)
 
-    def load_picture(self, path):
-        if path not in self.pictures:
+    def asked_width(self, run):
+        """How wide a picture's {width=4cm} says it is (or its table's column), in pixels; None if
+        nothing does."""
+        said = next((tag for tag in run.tags if tag.startswith(PICTURE)), None)
+        if said is None:
+            return None
+        if said.startswith(FITTED):
+            return max(1, int(said[len(FITTED):]) - 2 * PICTURE_ROOM)
+        return max(1, self.pixels(said[len(PICTURE):], self.line_width) - 2 * PICTURE_ROOM)
+
+    def picture_width(self, run):
+        """How wide a picture in a table's cell is, so the table can make room."""
+        picture = self.load_picture(run.target, self.asked_width(run))
+        if picture is None:
+            return self.table_font.measure(f"[missing picture: {run.text}]")
+        return picture.width() + 2 * PICTURE_ROOM
+
+    def load_picture(self, path, width=None):
+        """The picture this many pixels wide, or its own size, if that isn't too big."""
+        key = (path, width)
+        if key not in self.pictures:
             try:
                 with Image.open(path) as image:
-                    image.thumbnail(MAX_PICTURE)            # shrink big photos, keep the shape
+                    if width is None:
+                        image.thumbnail(MAX_PICTURE)        # shrink big photos, keep the shape
+                    else:
+                        height = max(1, round(image.height * width / image.width))
+                        image.draft("RGB", (width, height))   # (a big photo: read only as sharp)
+                        image = image.resize((width, height), Image.Resampling.LANCZOS)
                     # Keep a reference! tkinter forgets a picture nobody points to.
-                    self.pictures[path] = ImageTk.PhotoImage(image)
+                    self.pictures[key] = ImageTk.PhotoImage(image)
             except OSError:                                  # missing or not a picture
                 return None
-        return self.pictures[path]
+        return self.pictures[key]
 
     def clear(self):
         self.stop_filling()

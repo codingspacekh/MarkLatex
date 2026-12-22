@@ -22,6 +22,7 @@ from marklatex.assets import ICON_FONT, KHMER, font_file
 from marklatex.exporters.base import Exporter
 from marklatex.exporters.emoji import emoji_picture
 from marklatex.exporters.html_renderer import UNCOLOURED
+from marklatex.exporters.pictures import USUAL, picture_size
 from marklatex.markup import plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look, word_color
 from marklatex.markup.font_finder import APP_FONTS, find_font, writes_khmer
@@ -184,6 +185,7 @@ class LatexWriter:
         self.icon_lines: dict[str, str] = {}               # how icons and emoji are drawn, if it has some
         self.split_khmer = False                           # Khmer letters in a font of their own
         self.footnotes: list[str] = []                     # the note's footnotes: [^1] is the first
+        self.cells, self.grid = 0, False                   # in a table: its columns; a ::: grid's
         self.paged: set[str] = set()                       # what a \\pageref points at
         self.contents = False                              # past the note's [TOC]: its headings are listed
 
@@ -955,12 +957,22 @@ class LatexWriter:
         return begin.sub(lambda found: found[1] + found[2].replace("|", "") + found[3], written)
 
     def table_itself(self, block: Block) -> str:
+        self.cells, self.grid = max(len(row) for row in block.rows), block.plain
+        try:
+            return self.rows_of(block, self.cells)
+        finally:
+            self.cells, self.grid = 0, False
+
+    def rows_of(self, block: Block, count: int) -> str:
         """A table. A ::: grid (plain) has no lines; a form (headless) fills the width."""
-        count = max(len(row) for row in block.rows)
         if block.plain or block.style.startswith("headless"):
             self.packages.add("tabularx")
             lines = "" if block.plain else "|"
-            columns = lines + lines.join("X" for _ in range(count)) + lines
+            column = "X"
+            if block.plain and block.align[0]:             # a grid of pictures: in the middle
+                self.packages.add("array")
+                column = r">{\centering\arraybackslash}X"
+            columns = lines + lines.join(column for _ in range(count)) + lines
             if has_spans(block.rows) and not block.plain:
                 body = "\n".join([r"\hline", *self.spanned_rows(block, count, ["l"] * count, bold=False)])
             else:
@@ -1109,7 +1121,7 @@ class LatexWriter:
             elif span.kind == "link":
                 parts.append(rf"\href{{{escape_address(span.target)}}}{{{words}}}")
             elif span.kind == "image":
-                parts.append(self.picture(span.text, span.target))
+                parts.append(self.picture(span.text, span.target, span.width))
             elif span.kind == "tag":
                 parts.append(rf"\textcolor{{gray}}{{{words}}}")
             elif span.kind == "styled":                    # [words]{.key}, as its style says
@@ -1173,14 +1185,31 @@ class LatexWriter:
         self.packages.add("tikz")
         return rf"\noteshape{{{TIKZ_SHAPES[shape.name]}}}{{{edge}}}{{{inside or 'none'}}}{{{words}}}"
 
-    def picture(self, alt: str, src: str) -> str:
-        """![alt](images/cat.png): the picture, copied into the files folder."""
+    def picture(self, alt: str, src: str, width: str = "") -> str:
+        """![alt](images/cat.png): the picture, copied into the files folder. It is in its
+        line like a word; a big one with no {width=45%} has a line of its own."""
         if is_web_address(src):                            # LaTeX can't fetch it: a link instead
             return rf"\href{{{escape_address(src)}}}{{{escape(alt) or 'picture'}}}"
         source = self.notes_folder / src
         if not source.is_file():
             return f"[{escape(alt)}]"
         name = self.copy(source)
+        size = picture_size(source) or (USUAL, USUAL)
+        wide = ""
+        if width.endswith("%"):                            # (of the column, in a cell too)
+            wide = rf"{float(width[:-1]) / 100:.4g}\columnwidth"
+        elif width:
+            wide = latex_width(width)
+        elif self.cells:                                   # its own size, or what its column can hold
+            wide = rf"{min(size[0] / 170, 0.9 / self.cells):.3g}\columnwidth"
+        elif size[0] < USUAL - 1:
+            wide = f"{size[0]:.1f}mm"
+        if wide:
+            drawn = f"\\includegraphics[width={wide},height=0.85\\textheight,keepaspectratio]{{{name}}}"
+            if self.cells and not self.grid:               # level with the middle of its row's words
+                room = r"[\dimexpr0.5\height+3pt\relax]"
+                drawn = rf"\raisebox{{-0.5\height}}{room}{room}{{{drawn}}}"
+            return drawn
         return (f"\\par\\noindent\\includegraphics[width=0.6\\linewidth,height=0.4\\textheight,"
                 f"keepaspectratio]{{{name}}}\\par\n")
 

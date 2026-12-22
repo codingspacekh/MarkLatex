@@ -130,9 +130,29 @@ Catalyst
 | `[Python](https://www.python.org)` | [Python](https://www.python.org) |
 | `[[Cheat sheet - Math]]` | a link to another note: [[Cheat sheet - Math]] (a note of the project, or a cheat sheet) |
 | `#school` | a tag: #school |
-| `![a cat](images/cat.png)` | a picture |
+| `![a cat](images/cat.png)` | a picture, at its own size |
+| `![a cat](images/cat.png){width=4cm}` | the same, 4 cm wide |
+| `![a cat](images/cat.png){width=45%}` | the same, 45% as wide as the text |
 
 The **Picture** button puts a picture in for you: it copies the picture into the `images` folder next to your notes. The menu above the list of notes shows only the notes with one tag.
+
+A picture sits in its line like a word, so two that fit on one line are **side by side**. In a table's cell, a picture too wide for its column is made smaller. A `::: grid` puts words under each one:
+
+```markdown
+![a](images/a.png){width=45%} ![b](images/b.png){width=45%}
+
+| Animal | Picture |
+|:-------|:-------:|
+| Cat    | ![a cat](images/cat.png){width=3cm} |
+
+::: grid 2
+- ![a](images/a.png) \
+  (a) Before
+- ![b](images/b.png) \
+  (b) After
+:::
+Figure: The two together
+```
 
 ## Quotes and boxes
 

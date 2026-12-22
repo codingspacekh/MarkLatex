@@ -1,18 +1,13 @@
 """Writes a note's blocks into the PDF: headings, paragraphs, lists, quotes,
-frames, formulas, drawings. fpdf2 can draw simple HTML, so some go in as HTML
-(HtmlWriter); the rest are drawn here (drawn_here), word by word."""
+frames, formulas, drawings, word by word."""
 import dataclasses
 import io
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from pathlib import Path
 
 from fpdf import FPDF
-from PIL import Image
 
-from marklatex.exporters.base import Exporter
-from marklatex.exporters.html_renderer import block_html
 from marklatex.exporters.pdf.boxes import draw_box, on_paper
 from marklatex.exporters.pdf.contents import keep_pages, start_section
 from marklatex.exporters.pdf.fonts import fonts, safe, width_of
@@ -54,11 +49,10 @@ from marklatex.markup.formulas import formula
 from marklatex.markup.latex.captions import TABLE_WORDS
 from marklatex.markup.list_layout import EDGE, GAP, column
 from marklatex.markup.list_looks import BULLETS, shown_marker
-from marklatex.markup.parser import Block, as_written, bare, parse_inline, task
+from marklatex.markup.parser import Block, as_written, bare, task
 from marklatex.markup.spacing import Length, Spacing
 from marklatex.markup.styles import LETTERS, Look
 
-PICTURE_WIDTH = 300                     # a picture's width, in fpdf2's pixels (72 to the inch)
 PROBLEM = (207, 34, 46)                 # red: a line of a ```plot block that couldn't be read
 HEADING_PADDING = ("1mm", "2.5mm")      # round a heading's words in its style's box
 CAPTION_ROOM = 3 * LINE                 # room under a picture or table for its caption (mm), with
@@ -72,38 +66,6 @@ Mark = tuple[str, float]
 def captioned(following: Block | None) -> bool:
     """True if the block after a picture or table is its caption (Figure: ...)."""
     return following is not None and following.kind == "caption"
-
-
-def existing_file(image_path: Path) -> str | None:
-    """fpdf2 needs a picture's full path. A missing picture would stop the export,
-    so it is left out instead (None)."""
-    return str(image_path) if image_path.is_file() else None
-
-
-class HtmlWriter:
-    """Blocks that fpdf2 draws from HTML wait here, so that it gets them all at once."""
-
-    def __init__(self, pdf: FPDF, notes_folder: str | Path):
-        self.pdf, self.notes_folder = pdf, notes_folder
-        self.waiting: list[Block] = []
-
-    def flush(self, align: str = "") -> None:
-        if not self.waiting:
-            return
-        html = "\n".join(block_html(dataclasses.replace(block, mark="")) for block in self.waiting)
-        self.waiting = []
-        if align:                                          # ::: center: fpdf2's own way to say it
-            html = html.replace("<p>", f'<p align="{align}">')
-        html = Exporter.fix_image_paths(html, self.notes_folder, existing_file)
-        html = html.replace("<img ", f'<img width="{PICTURE_WIDTH}" ')   # a sensible size
-        family = fonts(self.pdf)
-        self.pdf.set_font(family.text, size=SIZE)
-        self.pdf.write_html(safe(html, self.pdf), font_family=family.text, pre_code_font=family.code,
-                            li_prefix_color=ACCENT)
-
-    def write(self, block: Block, align: str = "") -> None:
-        self.waiting.append(block)
-        self.flush(align)
 
 
 def beside_side(block: Block, pdf: FPDF) -> str:
@@ -140,22 +102,6 @@ def sized(source: str, pdf: FPDF) -> float:
     return scale if re.search(r"^\s*width\s*:", source, re.MULTILINE | re.IGNORECASE) else 1.0
 
 
-HERE = ("math", "table", "quote", "frame", "rule", "code", "pagebreak",   # always drawn_here
-        "definitions", "footnotes", "toc", "caption", "bibliography", "index",
-        "space", "placed", "indented", "styled")
-
-
-def drawn_here(block: Block) -> bool:
-    """Words, formulas, tables, quotes, code and rules are laid out by this file.
-    A paragraph with a picture goes in as HTML, which fpdf2 draws well."""
-    if block.kind in HERE or block.nested or block.small or block.look and block.kind == "heading":
-        return True
-    if block.kind not in ("heading", "paragraph", "list", "numbered"):
-        return False
-    lines = block.items if block.kind in ("list", "numbered") else [block.text]
-    return not any(span.kind == "image" for line in lines for span in parse_inline(line))
-
-
 def bold_words(text: str) -> str:
     """The text in **bold**, but not its $formulas$, [badges]{.red} or a style's
     coloured icon: "**Result:** $a^2$"
@@ -190,8 +136,8 @@ class BlockWriter:
     """Writes one block straight onto the page, line by line (Words), so a line with a
     tall formula is as tall as it needs to be. A quote's box goes behind its words."""
 
-    def __init__(self, pdf: FPDF, html: HtmlWriter):
-        self.pdf, self.html = pdf, html
+    def __init__(self, pdf: FPDF):
+        self.pdf = pdf
         self.base: float = SIZE                           # points: the text's size here (a style's)
         self.size: float = SIZE                           # ... and of the words being written
         self.letters = ""                                 # "B" in a bold style
@@ -340,13 +286,6 @@ class BlockWriter:
             pdf.set_line_width(0.2)
             pdf.set_draw_color(0)
             pdf.ln(LINE * 0.6)
-        elif not drawn_here(block):                        # a picture inside a quote
-            if captioned(following) and not at_page_top(pdf) and \
-                    pdf.get_y() + self.pictures_height(block) + CAPTION_ROOM > pdf.page_break_trigger:
-                next_area(pdf)                             # a picture and its caption: together
-            pdf.set_left_margin(pdf.l_margin + self.indent)
-            self.html.write(block, self.align)
-            pdf.set_left_margin(pdf.l_margin - self.indent)
         elif block.kind == "heading":
             self.size, space = self.heading_size(block)
             self.line = self.size / pdf.k * 1.25           # the font's height and a little more
@@ -388,6 +327,9 @@ class BlockWriter:
         elif block.kind == "paragraph":
             if self.keeps_with_next(block, following):      # a question stays with its figure,
                 next_area(pdf)                              # "So:" with its answer
+            if captioned(following) and "![" in block.text and not at_page_top(pdf) and pdf.get_y() + \
+                    sum(self.line_heights(block.text, self.indent)) + CAPTION_ROOM > pdf.page_break_trigger:
+                next_area(pdf)                             # a picture and its caption: together
             self.lines([block.text], indent=self.indent, italic=self.italic, justify=self.justify,
                        first=self.mm(block.first) if block.first else 0)
             if self.spacing.paragraph_gap is not None:
@@ -498,8 +440,6 @@ class BlockWriter:
             if len(lines) > 2 or not under:
                 return sum(lines if len(lines) < 4 else lines[:2])
             return sum(lines) + self.first_lines(under[0], indent)
-        if block.kind == "paragraph" and not drawn_here(block):   # (pictures)
-            return self.pictures_height(block) + LINE
         if block.kind == "paragraph":
             lines = self.line_heights(block.text, indent)
             return 0.5 * LINE + sum(lines if len(lines) < 4 else lines[:2])
@@ -653,24 +593,12 @@ class BlockWriter:
             return sum(heights if len(heights) < 4 else heights[:2]) + 0.5 * LINE
         return 2.5 * LINE
 
-    def pictures_height(self, block: Block) -> float:
-        """How tall the pictures in these words will be (mm), drawn PICTURE_WIDTH wide."""
-        total = 0.0
-        for span in parse_inline(block.text):
-            if span.kind != "image":
-                continue
-            try:
-                with Image.open(Path(self.html.notes_folder) / span.target) as picture:
-                    total += PICTURE_WIDTH * 25.4 / 72 * picture.height / picture.width
-            except (OSError, ValueError, ZeroDivisionError):   # not found, or on the web
-                continue
-        return total
-
     def line_heights(self, text: str, indent: float | None = None) -> list[float]:
         """How tall each line of these words will be (mm), wrapped to the column (or, in a list,
         to what is right of indent)."""
         room = self.pdf.epw - (self.indent + 12 if indent is None else indent)
-        words = Words(self.pdf, self.base, gap=self.text_line - self.base / self.pdf.k, own=self.own)
+        words = Words(self.pdf, self.base, gap=self.text_line - self.base / self.pdf.k, own=self.own,
+                      room=room)
         return [words.line_height(line)
                 for line in words.wrap(words.pieces(text, self.letters), room, words.cutter())]
 
@@ -991,7 +919,8 @@ class BlockWriter:
         makes each line but the last as wide as the column (align: justify); first moves
         the first line in (mm)."""
         pdf = self.pdf
-        words = Words(pdf, self.size, gap=self.line - self.size / pdf.k, family=family, own=self.own)
+        words = Words(pdf, self.size, gap=self.line - self.size / pdf.k, family=family, own=self.own,
+                      room=pdf.epw - indent)
         color = color or self.color
         style = self.letters + "I" * (italic and "I" not in self.letters)
         for text in texts:

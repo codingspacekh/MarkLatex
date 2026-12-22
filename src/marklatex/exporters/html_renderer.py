@@ -34,6 +34,7 @@ UNCOLOURED = ("image", "badge", "shape", "fill", "space", "break", "index")
 HOLDS_WORDS = ("badge", "shape", "styled")              # their text is Markdown: read again
 
 
+CELL: ContextVar[int] = ContextVar("cell", default=0)   # in a table's cell: -1; a grid's: its columns
 TEXT_POINTS: ContextVar[float] = ContextVar("text_points", default=11.5)   # the text's size in print
 KHMER_WORDS: ContextVar[bool] = ContextVar("khmer_words", default=False)   # lines end between words
 ANCHORS: ContextVar[bool] = ContextVar("anchors", default=False)   # headings get ids (blocks_html)
@@ -81,7 +82,8 @@ def inline_html(text: str) -> str:
             colour = word_color(span.target)
             parts.append(f'<span style="color: {colour}">{words}</span>' if colour else words)
         elif span.kind == "image":
-            parts.append(f'<img alt="{escape(span.text)}" src="{escape(span.target)}" />')
+            wide = f' style="width: {picture_css(span.width)}"' if span.width else ""
+            parts.append(f'<img alt="{escape(span.text)}" src="{escape(span.target)}"{wide} />')
         elif span.kind in INLINE_TAGS:                    # ~~gone~~ ==marked== H~2~O x^2^ <kbd>
             parts.append(f"<{INLINE_TAGS[span.kind]}>{words}</{INLINE_TAGS[span.kind]}>")
         elif span.kind == "footnote":                     # [^1]: its number, a link to its words
@@ -243,6 +245,13 @@ def css_name(family: str) -> str:
 
 def table_html(block: Block) -> str:
     """<table> with the header row in <thead>, written the way the markdown library does."""
+    def inside(words: str) -> str:
+        cell = CELL.set(-1)
+        try:
+            return inline_html(words)
+        finally:
+            CELL.reset(cell)
+
     def row(cells: list[Cell], tag: str) -> str:
         parts = []
         row_fill = next((cell.row_fill for cell in cells if cell.row_fill), "")   # \\rowcolor{gray}
@@ -254,10 +263,14 @@ def table_html(block: Block) -> str:
             style = f' style="{" ".join(css)}"' if css else ""
             span = (f' colspan="{cell.columns}"' if cell.columns > 1 else "") + \
                    (f' rowspan="{cell.rows}"' if cell.rows > 1 else "")
-            parts.append(f"<{tag}{span}{style}>{inline_html(cell.text)}</{tag}>")
+            parts.append(f"<{tag}{span}{style}>{inside(cell.text)}</{tag}>")
         return "<tr>\n" + "\n".join(parts) + "\n</tr>"
     if block.plain:
-        return grid_html(block)
+        cell = CELL.set(len(block.align))
+        try:
+            return grid_html(block)
+        finally:
+            CELL.reset(cell)
     if has_spans(block.rows):                             # \multicolumn, \multirow
         cells = merged(block.rows, len(block.align))
     else:
@@ -301,6 +314,21 @@ def list_css(block: Block) -> str:
     return f' style="{escape("; ".join(css))}"' if css else ""
 
 
+PAGE_WIDTH = 760                                          # pixels: the web page's text (html_exporter)
+
+
+def picture_css(width: str) -> str:
+    """![cat](cat.png){width=45%}: how wide. A part of the text's width, in a table's cell too,
+    where CSS would take it for a part of the cell."""
+    cell = CELL.get()
+    if not cell or not width.endswith("%"):
+        return width
+    part = float(width[:-1])
+    if cell > 0:
+        return f"{min(100.0, part * cell):g}%"
+    return f"min({part:g}vw, {part * PAGE_WIDTH / 100:g}px)"
+
+
 def grid_html(block: Block) -> str:
     """A ::: grid: its answers in a row that wraps. Each gets an equal share of the
     line, or more if it needs it; on a narrow page they go on to the next line."""
@@ -311,7 +339,8 @@ def grid_html(block: Block) -> str:
         return f'<div class="grid down" style="--rows: {len(block.rows)}">\n{cells}</div>'
     style = f"--share: calc((100% - {count} * 1.5em) / {count});"
     cells = "".join(f"<div>{inline_html(item)}</div>\n" for item in items)
-    return f'<div class="grid" style="{style}">\n{cells}</div>'
+    pictures = " pictures" * bool(block.align and block.align[0])
+    return f'<div class="grid{pictures}" style="{style}">\n{cells}</div>'
 
 
 def problems_html(source: str) -> str:

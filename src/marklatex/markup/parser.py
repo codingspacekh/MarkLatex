@@ -34,7 +34,16 @@ from marklatex.markup.latex.text import with_latex_text
 from marklatex.markup.list_looks import bullet_looks, number_looks
 from marklatex.markup.numbering import NUMBERED, interrupts, list_marker, starts_list, style_and_number
 from marklatex.markup.shapes import CLASSES
-from marklatex.markup.spacing import NO_INDENT, WRITTEN, Length, lengths_in, spacing, with_lengths
+from marklatex.markup.spacing import (
+    NO_INDENT,
+    NUMBER,
+    UNIT,
+    WRITTEN,
+    Length,
+    lengths_in,
+    spacing,
+    with_lengths,
+)
 from marklatex.markup.styles import WORDS_LOOK, Look, look_of
 
 # "# Title #" may end with closing marks, but only after a space: "# Learn C#" keeps its "#".
@@ -136,7 +145,8 @@ INLINE = re.compile(
     rf"|(?P<entity>{ENTITY})"
     rf"|(?P<wikilink>{WIKILINK})"
     rf"|(?P<footnote_ref>{FOOTNOTE_REF})"
-    r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
+    r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\)"
+    rf"(?:\{{\s*width\s*=\s*[\"']?(?P<image_width>(?:{NUMBER})(?:{UNIT}))[\"']?\s*\}})?)"
     rf"|(?P<font>{FONT_SPAN})"
     rf"|(?P<styled>{STYLED})"
     rf"|(?P<dressed>{DRESSED})"
@@ -225,6 +235,7 @@ class Span:
                                 # (its plain words are of the kind "color", with it as their target)
     also: tuple[str, ...] = ()  # the other looks it has: **bold *and italic* words**; for a fill,
                                 # "solid" (a line, not dots)
+    width: str = ""             # for an image: how wide: "4cm", or "45%" of the text's width
 
 
 def fill_length(length: str, em: float, width: float = 170.0, mm: float = 1.0) -> float | None:
@@ -452,7 +463,8 @@ def parse_div(name: str, count: str, text: str) -> list[Block]:
     lists = [block for block in inside if block.kind in ("list", "numbered")]
     styles = {block.style or "1" if block.kind == "numbered" else "" for block in lists}
     rows = arrange(items, columns, "", down)
-    return [Block("table", rows=rows, align=[""] * len(rows[0]), plain=True, down=down,
+    side = "center" if all("![" in item for item in items) else ""       # pictures: in the middle
+    return [Block("table", rows=rows, align=[side] * len(rows[0]), plain=True, down=down,
                   numbered=styles.pop() if len(styles) == 1 else "")]
 
 
@@ -922,7 +934,7 @@ def parse_inline(text: str) -> list[Span]:
         elif match["tag"]:
             spans.append(Span("tag", match["tag"]))
         elif match["image"]:
-            spans.append(Span("image", match["alt"], match["src"]))
+            spans.append(Span("image", match["alt"], match["src"], width=match["image_width"] or ""))
         elif match["link"]:
             spans.append(Span("link", match["label"], match["href"]))
         elif match["font"]:

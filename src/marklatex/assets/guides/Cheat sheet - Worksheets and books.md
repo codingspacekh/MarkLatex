@@ -151,7 +151,7 @@ II. Factorise:
     a) $x^2 - 9$
     b) $x^2 + 5x + 6$
 
-**Answers to choose from**: a `::: grid` lays its list out in columns (`::: grid 2` for 2). `::: grid 2 down` goes down the first column, then the second.
+**Answers to choose from**: a `::: grid` lays its list out in columns (`::: grid 2` for 2). `::: grid 2 down` goes down the first column, then the second. The answers can be pictures: `- **A.** ![a](images/a.png){width=3cm}`.
 
 ```markdown
 ::: grid

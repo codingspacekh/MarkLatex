@@ -71,7 +71,7 @@ class LatexTextTest(unittest.TestCase):
                          ["caption", "table", "paragraph", "caption", "paragraph"])
         self.assertEqual(blocks[1].rows, [["A", "B", "$C$"], ["1", "2", "3"]])
         self.assertEqual(blocks[1].align, ["left", "center", "right"])
-        self.assertEqual(blocks[2].text, "![A cart](cart.png)")
+        self.assertEqual(blocks[2].text, "![A cart](cart.png){width=3cm}")
         self.assertEqual((blocks[0].text, blocks[3].text), ("Table 1: Results", "Figure 1: A cart"))
         self.assertEqual(blocks[4].text, "See Table\u00a01.")
 
@@ -175,7 +175,8 @@ class MoreLatexTextTest(unittest.TestCase):
                                "\\end{subfigure}\n\\begin{subfigure}{3cm}\n\\includegraphics{b.png}\n\\caption{B}\n"
                                "\\end{subfigure}\n\\caption{Both}\\label{f}\n\\end{figure}")
         self.assertEqual([line for line in note.split("\n") if line],
-                         ["![A](a.png)", "(a) A", "![B](b.png)", "(b) B", "Figure: Both {#f}"])
+                         ["::: grid 1", "- ![A](a.png) \\", "  (a) A", "- ![B](b.png) \\", "  (b) B", ":::",
+                          "Figure: Both {#f}"])
         self.assertIn("Figure: W", with_latex_text("\\begin{wrapfigure}{r}{3cm}\n\\includegraphics{a.png}\n"
                                                    "\\caption{W}\n\\end{wrapfigure}"))
 

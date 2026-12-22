@@ -11,7 +11,8 @@ one line, like on a web page. A word too long for its column is cut into pieces.
 It only needs measure(text) -> pixels, so it is plain Python and can be tested
 without a window (the tests say every letter is 10 pixels wide). A formula is a
 picture, not letters: measure_math(latex) -> pixels says how wide it is drawn, and
-a formula is never cut or wrapped.
+a formula is never cut or wrapped. measure_picture(run) says the same of a picture, which is
+made smaller if its column is too narrow.
 """
 import re
 from collections.abc import Callable
@@ -19,7 +20,7 @@ from typing import TypeVar
 
 from marklatex.markup.grid import arrange, in_order
 from marklatex.markup.latex.table_spans import Cell
-from marklatex.markup.rich_text import BLOCK_LOOK, SHAPE, Run, Table
+from marklatex.markup.rich_text import BLOCK_LOOK, PICTURE, SHAPE, Run, Table
 from marklatex.markup.styles import Look
 
 Measure = Callable[[str], int]
@@ -30,15 +31,17 @@ WORD = re.compile(r"\S+\s*|\s+")  # a word with the spaces after it
 
 
 def lay_out(table: Table, room: int | None, measure: Measure,
-            measure_math: Measure | None = None) -> tuple[list[Run], list[int | str]]:
+            measure_math: Measure | None = None,
+            measure_picture: "Size | None" = None) -> tuple[list[Run], list[int | str]]:
     """The table's runs (lines, tabs between the cells) and its tab stops.
     room is how many pixels wide it may be; None means as wide as it likes."""
-    size = run_size(measure, measure_math)
+    size = run_size(measure, measure_math, measure_picture)
     if table.plain and room:                             # a ::: grid: fewer columns, if need be
-        answers = in_order(table.rows, table.down)
+        share = (room - 2 * PAD - GAP * (len(table.align) - 1)) // len(table.align)
+        answers = [[smaller(run, share, size) for run in cell] for cell in in_order(table.rows, table.down)]
         rows = grid_rows(answers, [cell_width(cell, size) for cell in answers], room - 2 * PAD, GAP,
                          len(table.align), [], table.down)
-        table = Table(rows, [""] * len(rows[0]), plain=True)
+        table = Table(rows, [table.align[0]] * len(rows[0]), plain=True)
     places = table.places or [[Cell("", column) for column in range(len(row))] for row in table.rows]
     natural, least = [0] * len(table.align), [0] * len(table.align)
     for row, placed in zip(table.rows, places, strict=True):    # each column: its widest cell
@@ -203,10 +206,14 @@ def tab_stops(widths: list[int], align: list[str]) -> list[int | str]:
 Size = Callable[[Run], int]
 
 
-def run_size(measure: Measure, measure_math: Measure | None = None) -> Size:
+def run_size(measure: Measure, measure_math: Measure | None = None,
+             measure_picture: Size | None = None) -> Size:
     """How wide a run is drawn: a formula by its picture, words by their letters."""
     def size(run: Run) -> int:
-        if is_formula(run) and measure_math is not None:
+        if "image" in run.tags and measure_picture is not None:
+            fitted = next((tag for tag in run.tags if tag.startswith(FITTED)), None)
+            return int(fitted[len(FITTED):]) if fitted else measure_picture(run)
+        if "math" in run.tags and measure_math is not None:
             return measure_math(run.text)
         if any(tag.startswith(SHAPE) for tag in run.tags):     # (a circle round it: about so much more)
             return measure(run.text) + 2 * measure("0")
@@ -214,14 +221,32 @@ def run_size(measure: Measure, measure_math: Measure | None = None) -> Size:
     return size
 
 
-def is_formula(run: Run) -> bool:
-    return "math" in run.tags
+FITTED = PICTURE + "="          # a picture made smaller to fit its column: "picture:=120" (pixels)
+PICTURE_LEAST = 60              # pixels: a table too wide makes its pictures smaller, down to this
+
+
+def is_drawn(run: Run) -> bool:
+    """True for a formula or a picture: not letters, and never cut."""
+    return "math" in run.tags or "image" in run.tags
+
+
+def is_break(run: Run) -> bool:
+    """True where a line of the cell ended with \\: a new line."""
+    return run.text == "\n" and "line_break" in run.tags
+
+
+def smaller(run: Run, width: int, size: Size) -> Run:
+    """A picture wider than its column, as wide as that."""
+    if "image" not in run.tags or size(run) <= width:
+        return run
+    tags = tuple(tag for tag in run.tags if not tag.startswith(PICTURE))
+    return Run(run.text, (*tags, f"{FITTED}{max(1, width)}"), run.target)
 
 
 def stripped(run: Run, side: str = "both") -> Run:
     """The run without spaces at its end, its start, or both. A formula has none, and those in
     a [box]{.box} are part of it."""
-    if is_formula(run) or "boxed" in run.tags:
+    if is_drawn(run) or "boxed" in run.tags:
         return run
     text = {"end": run.text.rstrip, "start": run.text.lstrip}.get(side, run.text.strip)()
     return Run(text, run.tags, run.target)
@@ -231,7 +256,7 @@ def words(cell: list[Run]) -> list[Run]:
     """The cell's runs cut into words, each keeping its run's tags. A formula stays whole."""
     pieces = []
     for run in cell:
-        if is_formula(run):
+        if is_drawn(run) or is_break(run):
             pieces.append(run)
         else:
             pieces += [Run(word, run.tags, run.target) for word in WORD.findall(run.text)]
@@ -240,13 +265,16 @@ def words(cell: list[Run]) -> list[Run]:
 
 def is_blank(piece: Run) -> bool:
     """True for spaces, which don't show at a line's ends (in a [box]{.box} they do)."""
-    return not piece.text.strip() and not is_formula(piece) and "boxed" not in piece.tags
+    return not piece.text.strip() and not is_drawn(piece) and "boxed" not in piece.tags
 
 
 def cell_width(cell: list[Run], size: Size) -> int:
     """How wide the cell is on one line, without the spaces at its two ends. It adds
     up its words one by one, just as wrap() does, so that wrap() agrees it fits."""
     pieces = words(cell)
+    for number, piece in enumerate(pieces):
+        if is_break(piece):                              # its lines, one at a time
+            return max(cell_width(pieces[:number], size), cell_width(pieces[number + 1:], size))
     while pieces and is_blank(pieces[0]):
         pieces = pieces[1:]                              # no spaces at the start
     while pieces and is_blank(pieces[-1]):
@@ -258,7 +286,8 @@ def cell_width(cell: list[Run], size: Size) -> int:
 
 
 def longest_word(cell: list[Run], size: Size) -> int:
-    return max([size(stripped(word)) for word in words(cell)], default=0)
+    return max([min(size(word), PICTURE_LEAST) if "image" in word.tags else size(stripped(word))
+                for word in words(cell)], default=0)
 
 
 def wrap(cell: list[Run], width: int, size: Size) -> list[list[Run]]:
@@ -266,7 +295,11 @@ def wrap(cell: list[Run], width: int, size: Size) -> list[list[Run]]:
     line don't count, because nobody sees them."""
     lines: list[list[Run]] = [[]]
     used = 0
-    for word in words(cell):
+    for word in words([smaller(run, width, size) for run in cell]):
+        if is_break(word):
+            lines.append([])
+            used = 0
+            continue
         if not lines[-1] and is_blank(word):
             continue                                     # no spaces at the start of a line
         if lines[-1] and used + size(stripped(word, "end")) > width:
@@ -285,7 +318,7 @@ def wrap(cell: list[Run], width: int, size: Size) -> list[list[Run]]:
 def cut(word: Run, width: int, size: Size) -> list[Run]:
     """A word wider than width, cut into pieces that fit. Most words come back whole,
     and a formula always does: half a formula can't be drawn."""
-    if is_formula(word) or size(stripped(word, "end")) <= width:
+    if is_drawn(word) or size(stripped(word, "end")) <= width:
         return [word]
     pieces = [""]
     for letter in word.text:
@@ -300,7 +333,7 @@ def join_up(line: list[Run]) -> list[Run]:
     preview has fewer pieces to insert."""
     runs: list[Run] = []
     for word in line:
-        if runs and (runs[-1].tags, runs[-1].target) == (word.tags, word.target) and not is_formula(word):
+        if runs and (runs[-1].tags, runs[-1].target) == (word.tags, word.target) and not is_drawn(word):
             runs[-1] = Run(runs[-1].text + word.text, word.tags, word.target)
         else:
             runs.append(word)

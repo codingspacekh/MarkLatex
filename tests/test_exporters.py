@@ -9,9 +9,7 @@ from PIL import Image
 
 from marklatex.exporters import EXPORTERS
 from marklatex.exporters.base import Exporter
-from marklatex.exporters.pdf.blocks import drawn_here
 from marklatex.exporters.pdf.tables import TableWriter
-from marklatex.markup.parser import parse
 from marklatex.models.note_store import NoteStore
 from marklatex.models.workspace import Workspace
 from marklatex.presenters.export_presenter import ExportPresenter
@@ -104,12 +102,6 @@ class ExporterTest(unittest.TestCase):
         EXPORTERS["pdf"].export("Matrix", note, self.folder, path)
         self.assertIn(b"/Subtype /Image", path.read_bytes())    # pictures ...
         self.assertNotIn(b"/Courier", path.read_bytes())        # ... not LaTeX written out
-
-    def test_which_blocks_the_pdf_draws_itself(self):
-        note = "words\n\n![a](b.png)\n\n| a |\n|---|\n\n> said\n\n```\nx\n```\n\n---"
-        [plain, picture, table, quote, code, rule] = parse(note)
-        self.assertEqual([drawn_here(b) for b in (plain, picture, table, quote, code, rule)],
-                         [True, False, True, True, True, True])
 
     def test_a_letter_the_font_lacks_comes_from_the_fallback(self):
         from fpdf import FPDF

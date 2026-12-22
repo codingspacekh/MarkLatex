@@ -165,6 +165,8 @@ A note can be written the LaTeX way too: paste the body of a `.tex` file and it 
 | `\begin{questions}` `\question[5]` `\part` `\choice` (exam) | questions 1. a) A. |
 | `\begin{tabular}{lc}` with `&` and `\\` (`tabularx`, `longtable`) | a table |
 | `\begin{figure}` `\includegraphics{a.png}` `\caption{...}` | a picture, and Figure 1: ... |
+| `\includegraphics[width=0.4\textwidth]{a.png}` | a picture that wide: `{width=40%}` |
+| `\begin{subfigure}{0.45\textwidth}` `\subfloat[A]{...}` | pictures side by side, (a) (b) under them |
 | `one\quad two\qquad three` | one\quad two\qquad three |
 | `\hspace{2cm}` `\hfill` `\,` `\enspace` | a space in the line (`{space 2cm}`, `{space}`) |
 | `\vspace{1cm}` `\smallskip` `\medskip` `\bigskip` | a space down the page (`{vspace 1cm}`) |
