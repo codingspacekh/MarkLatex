@@ -21,6 +21,7 @@ from marklatex.markup.formulas.packages import with_packages
 from marklatex.markup.formulas.units import with_units
 from marklatex.markup.front_matter import formulas_left, split_front_matter
 from marklatex.markup.grid import arrange
+from marklatex.markup.icons import icon_words, with_icons, without_icons
 from marklatex.markup.latex import captions
 from marklatex.markup.latex.citations import MARK as CITATIONS_MARK
 from marklatex.markup.latex.citations import with_citations
@@ -118,7 +119,8 @@ KBD = r"<kbd>(?P<kbd_text>[^<\n]+)</kbd>"
 
 # A mark written to be seen, not to do its work: \* \_ \# 1\. (Markdown's own way). Not
 # \, \; \: \' \" \\, which are LaTeX's.
-ESCAPE = r"\\(?P<escape_text>[-.()*_#\[\]{}|<>+~`%&!=^@])"
+# (but \:book: is the words, not the icon).
+ESCAPE = r"\\(?P<escape_text>[-.()*_#\[\]{}|<>+~`%&!=^@]|:(?=[a-z][a-z-]*:))"
 ENTITY = r"&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});"      # &nbsp; &#8203;
 
 INLINE = re.compile(
@@ -882,6 +884,7 @@ def with_break(line: str) -> str:
 
 def parse_inline(text: str) -> list[Span]:
     """Split one block's words into spans: plain text, bold, italic, code, links ..."""
+    text = with_icons(text)                               # :book: (icons.py)
     spans = []
     position = 0
     for match in INLINE.finditer(text):
@@ -917,7 +920,10 @@ def parse_inline(text: str) -> list[Span]:
             family = match["font_quoted"] or match["font_bare"]
             spans.append(Span("font", match["font_text"], family.strip()))
         elif match["styled"]:                            # [words]{.key}, its style in it
-            spans.append(Span("styled", match["styled_text"], match["look"]))
+            words = match["styled_text"]
+            if "icon" in match["look"] and (look := look_of(match["look"])).get("icon"):
+                words = f"{icon_words(look.get('icon'), look.get('icon-color'))} {words}"
+            spans.append(Span("styled", words, match["look"]))
         elif match["dressed"]:                           # [words]{.underline}, [words]{color=red}
             if match["underline"]:
                 spans += styled("underline", match["dressed_text"])
@@ -1017,9 +1023,13 @@ def spans_of(blocks: list[Block], kind: str) -> list[Span]:
 
 
 def plain_words(text: str) -> str:
-    """The words without their marks: **so** [it]{.key} is -> so it is."""
-    return "".join(plain_words(span.text) if span.kind == "styled" else span.text
-                   for span in parse_inline(text))
+    """The words without their marks: **so** [it]{.key} is -> so it is. Icons are left out."""
+    return without_icons(unmarked(text))
+
+
+def unmarked(text: str) -> str:
+    """The same, with its icons' letters."""
+    return "".join(unmarked(span.text) if span.kind == "styled" else span.text for span in parse_inline(text))
 
 
 def spans_in(words: str) -> list[Span]:

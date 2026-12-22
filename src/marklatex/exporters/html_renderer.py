@@ -13,6 +13,7 @@ from marklatex.markup import plot
 from marklatex.markup.alerts import word_color
 from marklatex.markup.formulas import equations
 from marklatex.markup.grid import in_order
+from marklatex.markup.icons import ICON, NAME_OF
 from marklatex.markup.khmer import KHMER_RUN, word_breaks
 from marklatex.markup.latex.index import places
 from marklatex.markup.latex.references import CONTENTS, heading_id
@@ -37,6 +38,12 @@ TEXT_POINTS: ContextVar[float] = ContextVar("text_points", default=11.5)   # the
 KHMER_WORDS: ContextVar[bool] = ContextVar("khmer_words", default=False)   # lines end between words
 ANCHORS: ContextVar[bool] = ContextVar("anchors", default=False)   # headings get ids (blocks_html)
 
+def icon_html(found: re.Match[str]) -> str:
+    """:book: in the icons' font; a screen reader says its name."""
+    name = NAME_OF[found[0]].replace("-", " ")
+    return f'<span class="icon" role="img" aria-label="{name}">{found[0]}</span>'
+
+
 def inline_html(text: str) -> str:
     parts = []
     spans = parse_inline(text)
@@ -44,6 +51,7 @@ def inline_html(text: str) -> str:
         words = escape(span.text, quote=False)            # so "<" shows as "<", not a tag
         if KHMER_WORDS.get() and span.kind not in ("math", "code", "kbd", "image", *HOLDS_WORDS):
             words = KHMER_RUN.sub(whole_words, words)
+        words = ICON.sub(icon_html, words)
         if span.kind == "bold":
             parts.append(f"<strong>{words}</strong>")
         elif span.kind == "italic":

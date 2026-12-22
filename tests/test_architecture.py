@@ -56,7 +56,7 @@ class LayersTest(unittest.TestCase):
     round in a circle."""
     PACKAGES = {
         "exporters.pdf": ["style", "fonts", "searchable", "page", "contents", "words", "tables", "boxes",
-                          "margins", "blocks", "watermark", "exporter"],
+                          "margins", "blocks", "watermark", "page_border", "exporter"],
         "markup.plot": ["expressions", "parts", "geometry", "charts", "solids", "reader", "measure", "canvas",
                         "circuits", "painter", "drawing"],
         "markup.formulas": ["base", "forms", "grid", "chemistry", "macros", "units", "packages", "equations",

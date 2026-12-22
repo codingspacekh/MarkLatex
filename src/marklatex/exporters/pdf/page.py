@@ -49,6 +49,8 @@ class NotesPDF(FPDF):
         self.columns, self.column, self.scale = columns, 0, scale
         self.page_left, self.page_right = self.l_margin, self.r_margin
         self.margins_set = (self.l_margin, self.r_margin)   # page 1's (inside and outside)
+        self.margin_shift = 0.0                 # mm: header and footer moved in, inside a page border
+        self.text_top = self.text_bottom = 0.0  # mm: the margins a page border goes round
         self.inset = 0.0                        # mm: a box's words stop this far short of the right side
         self.facing = False                     # margin-inside: the left and right margins swap
         self.first_number = 1                   # page-start: 2: the first page is a left-hand one

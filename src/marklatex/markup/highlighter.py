@@ -6,6 +6,7 @@ and the editor view turns tags into colours. Each rule is a regular expression.
 import re
 
 from marklatex.markup.front_matter import FRONT_MATTER
+from marklatex.markup.icons import ICON_NAME, LETTERS, OTHER_NAMES
 from marklatex.markup.khmer import KHMER_RUN
 from marklatex.markup.numbering import MARKER
 from marklatex.markup.parser import (
@@ -27,6 +28,8 @@ from marklatex.markup.styles import NAMED_WORDS
 
 M = re.MULTILINE
 
+ICON_WORD = re.compile(ICON_NAME.replace("[a-z][a-z-]*", "|".join(sorted((*LETTERS, *OTHER_NAMES),
+                                                                         key=len, reverse=True))))
 # (tag name, pattern). Later rules are drawn on top of earlier ones.
 RULES = [
     ("list", re.compile(rf"^[ \t]*(?:[-*+]|(?:{MARKER})[.)])(?= )", M)),   # "- ", "1. ", "b) ", "IV. " ...
@@ -41,6 +44,7 @@ RULES = [
     ("link", re.compile(SPACE)),                                    # {space}, {space 2cm}
     ("link", re.compile(r"\{(?:space|fill|vspace)[ \t][^{}\n]*\}|\{(?:no)?indent\}")),   # {space 2*answer}
     ("link", re.compile(FOOTNOTE_REF)),                             # [^1]
+    ("link", ICON_WORD),                                            # :book:
     ("italic", re.compile(STRIKE)),                                 # ~~gone~~
     ("bold", re.compile(MARK)),                                     # ==marked==
     ("list", re.compile(r"^:[ \t]", M)),                           # : a definition's meaning

@@ -9,6 +9,8 @@ from marklatex.assets import ENGLISH, KHMER, KHMER_TEXT, KHMER_TITLES
 from marklatex.markup import list_looks
 from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.front_matter import PAPERS
+from marklatex.markup.icons import NAMES
+from marklatex.markup.page_border import KINDS as KINDS_OF_BORDER
 from marklatex.markup.styles import EXAMPLES, KINDS, LINE_STYLES, SELECTORS, WORDS, selector_of
 
 CURSOR = "‸"                                               # (as in completion.py)
@@ -78,6 +80,10 @@ def values(kind: str, name: str, fonts: tuple[str, ...]) -> list[str]:
     if kind == "marker":
         return [word for word in (*list_looks.LOOKS, "bold", *list_looks.BULLET_NAMES, *COLOURS)
                 if word[0].isalpha()]
+    if kind == "page-border":
+        return [*KINDS_OF_BORDER, "none"]
+    if kind == "icon":
+        return NAMES
     if kind == "paper":
         return list(PAPERS)
     if kind in STARTS:

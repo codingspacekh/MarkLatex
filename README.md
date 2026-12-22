@@ -606,6 +606,29 @@ page and the LaTeX file; `watermark: images/logo.png` a picture. `watermark-colo
 `-layer: over` change it, or `watermark { words: "DRAFT"; color: red }` in a style
 (markup/watermark.py). The preview has no pages, so it doesn't show it.
 
+### Page border
+
+`page-border: double blue` puts a border around every page of the PDF, the printed web page and
+the LaTeX file: `thin`, `thick`, `double`, `dashed`, `dotted`, `thick-thin` or `thin-thick`, a
+colour, and a width in points. `page-border-gap:` (1cm from the paper's edge), `-pages:` (all,
+first, not-first), `-corners:` (square, rounded, fancy) and `-around:` (page, or text: the header
+and footer are outside it) change it, or `page { border: double blue }` in a style. The page's
+margins grow if the words would touch it. markup/page_border.py works out the lines once, and
+each exporter draws them. (A web page puts them in a `@page` corner box: browsers print that even
+with "Background graphics" off.)
+
+### Icons and emoji
+
+`:book:`, `:warning:`, `:clock:` ... are 200 icons that come with the app, suggested after a `:`.
+They are letters of a font (assets/icons/MarkLatexIcons.ttf), so they have the words' size and
+colour: `[:star:]{color="orange"}`. In a style, `icon: pencil` puts one before each block, heading
+or word. markup/icons.py lists them; to add one, add its name there and run
+`tools/make_icon_font.py` on the Phosphor icons it comes from. The new names go at the end of the
+list or anywhere: a note only holds names.
+
+Emoji are drawn in colour in the PDF with the font Twemoji, also in assets/icons, and are small
+pictures in the LaTeX file. The preview and the web page use the computer's own.
+
 ### Pages: header, footer and page breaks
 
 Settings at the very top of a note, between two --- lines, give its exports a title,

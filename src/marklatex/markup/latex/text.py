@@ -44,7 +44,7 @@ LATEX_WORDS = re.compile(
     r"|begin\{(?:itemize|enumerate|description|tabular|table|figure|center|flushleft|flushright|quote"
     r"|quotation|verbatim|lstlisting|minted|abstract|document|multicols|theorem|lemma|proposition"
     r"|corollary|definition|example|exercise|problem|question|solution|remark|note|proof|claim"
-    r"|conjecture|hint|answer)\})(?![a-zA-Z])|\\[,;:](?![^\s]*\\)")
+    r"|conjecture|hint|answer)\})(?![a-zA-Z])|\\(?!:[a-z][a-z-]*:)[,;:](?![^\s]*\\)")
 PRIVATE = "\ue000"                     # marks where a formula or code was taken out
 PLACE = re.compile(PRIVATE + r"(\d+)" + PRIVATE)
 

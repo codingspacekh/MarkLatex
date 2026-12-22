@@ -222,6 +222,28 @@ watermark-color: red
 
 In a style file: `watermark { words: "DRAFT"; color: red; opacity: 10% }`.
 
+## A border around the page
+
+For an exam, a cover or a certificate, in the PDF, the printed web page and the LaTeX file (the preview has no pages, so it isn't there):
+
+```markdown
+---
+page-border: double blue
+page-border-corners: rounded
+page-border-pages: first
+---
+```
+
+| Say | Values |
+|:----|:-------|
+| `page-border:` | `thin`, `thick`, `double`, `dashed`, `dotted`, `thick-thin` or `thin-thick` (the first is outside); a colour; and how wide the line is, in points: `2 dashed red` |
+| `page-border-gap:` | how far it is from the paper's edge: `1cm`, if you don't say |
+| `page-border-pages:` | `all`, `first`, or `not-first`: every page but the first |
+| `page-border-corners:` | `square`, `rounded`, or `fancy`: cut in, with a small star, for a certificate |
+| `page-border-around:` | `page`: the header and footer are inside it; `text`: they are outside it, and the gap is from the words |
+
+The words never touch it: the page's margins grow if they have to. In a style file: `page { border: double #1d4e89; border-corners: fancy }`.
+
 ## Your own house style
 
 A style file says it once for all your notes: colours of headings, boxes for theorems, your own named looks. See [[Cheat sheet - Your own styles]]. Or keep a template:

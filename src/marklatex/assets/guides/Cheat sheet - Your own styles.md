@@ -107,6 +107,8 @@ In a right-angled triangle, $a^2 + b^2 = c^2$, where $c$ is the [longest side]{.
 | `khmer-font:` | a font for the Khmer letters only; the Latin ones beside them keep theirs |
 | `size:` | points: `16`; or next to the text's: `1.2em`, `120%` |
 | `bold:` `italic:` `underline:` | `yes` or `no` |
+| `icon:` | an icon before them: `pencil`, `key`, or a sign or an emoji: see [[Cheat sheet - Icons and symbols]] |
+| `icon-color:` | the icon's colour, if it isn't the words' |
 
 ### Headings and blocks, too
 
@@ -120,13 +122,13 @@ In a right-angled triangle, $a^2 + b^2 = c^2$, where $c$ is the [longest side]{.
 | `indent:` | the whole of it moved in: `1cm` |
 | `space-above:` `space-below:` | the space before and after it: `8mm` |
 
-Formulas and code blocks have these too, but not `align` (a formula has `align: left` or `center`) nor `bold`.
+Formulas and code blocks have these too, but not `align` (a formula has `align: left` or `center`), `bold` nor `icon`.
 
 ### Lists
 
 | Say | Values |
 |:----|:-------|
-| `marker:` | for numbers, a colour and a shape: `square pink`, `solid blue circle`, `bold`; for bullets, a sign and a colour: `star`, `– red`, `→` |
+| `marker:` | for numbers, a colour and a shape: `square pink`, `solid blue circle`, `bold`; for bullets, a sign and a colour: `star`, `– red`, `→`, or an icon: `:check: green` |
 | `indent:` | how far in the list's words are: `1cm` |
 | `gap:` | more space between two items: `2mm` |
 | `font:` `khmer-font:` `color:` `size:` `bold:` `italic:` | the items' words (and what is under them) |
@@ -166,6 +168,7 @@ bullets 2 { marker: – red }
 | `text {` `align:` `indent:` `space-below:` `line-spacing:` `hyphenate:` | its paragraphs |
 | `page {` `paper:` `orientation:` `margin:` `columns:` | as in a note's settings: `paper: a4`, `margin: 2cm 3cm` |
 | `page {` `digits: khmer` | page numbers ១ ២ ៣ |
+| `page {` `border:` | a line around every page: `double blue`; also `border-gap: 1cm`, `border-pages: first`, `border-corners: fancy`, `border-around: text` |
 | `headings {` `numbers: yes` | 1, 1.1 ... before `##` and `###` |
 
 ### Headers and footers

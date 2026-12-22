@@ -20,6 +20,7 @@ from marklatex.markup import list_looks, plot
 from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.format import Change
 from marklatex.markup.front_matter import ALERT_KINDS, FONT_SETTINGS, NOTE_SETTINGS
+from marklatex.markup.icons import GROUPS, OTHER_NAMES
 from marklatex.markup.parser import MATH_FENCES, TABLE_LINES, ends_fence, is_fence
 from marklatex.markup.shapes import BOX, SHAPES
 from marklatex.markup.style_suggestions import Choice, app_first, font_use, in_look, in_sheet
@@ -127,6 +128,9 @@ FILLS = [Suggestion("fill", "fill}‸", "dots to write on, to the end of the lin
          Suggestion("space 2cm", "space ‸2cm}", "an empty space: a length, or a name set at the top"),
          Suggestion("vspace 1cm", "vspace ‸1cm}", "an empty space down the page"),
          Suggestion("noindent", "noindent}‸", "this paragraph's first line isn't moved in")]
+ICON_CHOICES = [Suggestion(f":{name}:", f":{name}:", "icon: " + group.lower())
+                for group, names in GROUPS.items() for name in names] + \
+    [Suggestion(f":{other}:", f":{other}:", f"icon: {name}") for other, name in OTHER_NAMES.items()]
 COLOURS = list(BADGE_COLORS)                               # for badges, frames and headings
 LOOKS = [Suggestion(look, look) for look in ("band", "pale", "center", "underline", *COLOURS)]
 
@@ -323,6 +327,9 @@ def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str,
         return found(offset - len(family[1]), offset, family[1], choices, True, MOST_FONTS)
     if look := re.search(r'\]\{\s*style\s*=\s*"([^"}]*)$', line):     # [words]{style="col
         return style_found(in_look(look[1], "words", fonts), offset, True)
+    if name := re.search(r"(?:^|[\s(\[*])(:[a-z-]*)$", line):    # :boo -> :book:
+        return found(offset - len(name[1]), offset, name[1], ICON_CHOICES, forced or len(name[1]) > 1,
+                     MOST_FONTS)
     if brace := re.search(r"\]\{([fs][a-z]*)$", line):          # [words]{f
         return found(offset - len(brace[1]), offset, brace[1],
                      [Suggestion("font", 'font="‸"}', "these words in another font"),

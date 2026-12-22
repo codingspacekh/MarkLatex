@@ -40,8 +40,10 @@ class Margin:
 
 
 def margins(pdf: FPDF) -> list[Margin]:
-    return [Margin("header", 10.0, 15.5, 1, (7.5, 15.5), 8.5),
-            Margin("footer", pdf.h - 13.8, pdf.h - 15.5, -1, (pdf.h - 15.5, pdf.h - 7.5), pdf.h - 8.5)]
+    top = pdf.margin_shift if isinstance(pdf, NotesPDF) else 0.0       # (inside a page border)
+    end = pdf.h - top
+    return [Margin("header", top + 10.0, top + 15.5, 1, (top + 7.5, top + 15.5), top + 8.5),
+            Margin("footer", end - 13.8, end - 15.5, -1, (end - 15.5, end - 7.5), end - 8.5)]
 
 
 def headers_and_footers(pdf: FPDF, settings: dict[str, str], values: dict[str, str],

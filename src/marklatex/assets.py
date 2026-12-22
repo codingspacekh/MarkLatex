@@ -7,6 +7,8 @@ from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 FONTS = ASSETS / "fonts"                  # free fonts: see the README in that folder
+ICONS = ASSETS / "icons"                  # :book: ... (markup/icons.py), and emoji in colour
+ICON_FONT, EMOJI_FONT = ICONS / "MarkLatexIcons.ttf", ICONS / "TwemojiMozilla.ttf"
 WORDS = ASSETS / "words"                  # the Khmer word list, and English hyphenation patterns
 GUIDES = ASSETS / "guides"                # the cheat sheets and example notes
 STYLES = ASSETS / "styles"                # ready-made styles (style: exam)

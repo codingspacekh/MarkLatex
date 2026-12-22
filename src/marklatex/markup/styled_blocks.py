@@ -7,6 +7,7 @@ marker is written in its mark, as list-numbers: and bullets: do it (list_looks.p
 """
 from marklatex.markup import list_looks
 from marklatex.markup.alerts import ALERT_COLORS, BADGE_COLORS
+from marklatex.markup.icons import icon_words
 from marklatex.markup.parser import TABLE_LINES, Block, every_block
 from marklatex.markup.styles import Look, Sheet, look_of, title_of
 
@@ -37,6 +38,18 @@ def dress(blocks: list[Block], sheet: Sheet) -> None:
         if block.kind == "styled" and block.look and block.look.get("title"):
             count[block.style] = count.get(block.style, 0) + 1
             block.title = title_of(block.look, block.title, count[block.style])
+        if block.look and block.look.get("icon"):
+            with_icon(block, icon_words(block.look.get("icon"), block.look.get("icon-color")))
+
+
+def with_icon(block: Block, icon: str) -> None:
+    """icon: pencil: before a heading's words, a block's title, or the first words in it."""
+    if block.kind == "heading":
+        block.text = f"{icon} {block.text}"
+    elif block.title or not block.blocks or block.blocks[0].kind != "paragraph":
+        block.title = f"{icon} {block.title}".rstrip()
+    else:
+        block.blocks[0].text = f"{icon} {block.blocks[0].text}"
 
 
 def others(blocks: list[Block], sheet: Sheet) -> None:

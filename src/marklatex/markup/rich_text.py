@@ -20,7 +20,7 @@ from marklatex.markup.latex.index import places as index_places
 from marklatex.markup.latex.references import CONTENTS
 from marklatex.markup.latex.table_spans import Cell, has_spans, merged
 from marklatex.markup.list_looks import BULLETS, shown_marker
-from marklatex.markup.parser import Block, Span, fill_length, parse, parse_inline, plain_words, task
+from marklatex.markup.parser import Block, Span, fill_length, parse, parse_inline, task, unmarked
 from marklatex.markup.shapes import BOX as BOXED
 from marklatex.markup.shapes import shape_of
 from marklatex.markup.styles import LETTERS, Look
@@ -148,7 +148,7 @@ def shape_runs(span: Span, base: str) -> list[Run]:
     inside = parse_inline(span.text)
     short = len(inside) == 1 and inside[0].kind == "text" and len(span.text) <= SHORT_BOX
     if shape is not None and (shape.name != BOXED or short):
-        return [Run(plain_words(span.text), (base, SHAPE + span.target))]
+        return [Run(unmarked(span.text), (base, SHAPE + span.target))]
     edge = Run(" ", (base, "boxed"))        # (not \u00a0: Tk starts a new line at one on its own)
     return [edge, *(Run(run.text, (base, "boxed", *run.tags[1:]), run.target)
                     for run in inline_runs(span.text, base)), edge]

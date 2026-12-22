@@ -15,6 +15,7 @@ words can show it: shown_marker() gives an item's.
 """
 
 from marklatex.markup.alerts import BADGE_COLORS, word_color
+from marklatex.markup.icons import EMOJI, icon
 from marklatex.markup.numbering import list_marker
 from marklatex.markup.shapes import SHAPES
 
@@ -64,7 +65,7 @@ def bullet_looks(text: str) -> list[str]:
             sign = found.pop() if found else BULLETS[0]
             found.append(f"[{sign}]{{color={word.lower()}}}")
         else:
-            found.append(BULLET_NAMES.get(word.lower(), word[:2]))
+            found.append(BULLET_NAMES.get(word.lower()) or bullet_icon(word) or word[:2])
     return found
 
 
@@ -99,7 +100,7 @@ def read_marker(said: str) -> str | None:
     parts = [part.split() for part in said.split(",") if part.strip()]
     for words in parts:
         rest = words[1:] if words[0].rstrip(".)") in KINDS and len(words) > 1 else words
-        if not all(word.lower() in (*LOOKS, "bold", *BULLET_NAMES) or is_colour(word) or is_sign(word)
+        if not all(word.lower() in (*LOOKS, "bold", *BULLET_NAMES) or is_colour(word) or is_bullet(word)
                    for word in rest):
             return None
     return ", ".join(" ".join(words) for words in parts) or None
@@ -119,13 +120,19 @@ def numbers_mark(marker: str, style: str) -> str:
 def bullet_mark(marker: str, level: int) -> str:
     """The bullet a style's marker gives a list with bullets. A colour alone is for the usual one."""
     words = marker.replace(",", " ").split()
-    sign = next((BULLET_NAMES.get(word.lower(), word) for word in words if is_bullet(word)), "")
+    sign = next((BULLET_NAMES.get(word.lower()) or bullet_icon(word) or word
+                 for word in words if is_bullet(word)), "")
     colour = next((word.lower() for word in words if is_colour(word)), "")
     return f"[{sign or BULLETS[(level - 1) % len(BULLETS)]}]{{color={colour}}}" if colour else sign
 
 
 def is_bullet(word: str) -> bool:
-    return word.lower() in BULLET_NAMES or is_sign(word)
+    return word.lower() in BULLET_NAMES or is_sign(word) or bool(bullet_icon(word))
+
+
+def bullet_icon(word: str) -> str:
+    """:pencil: as a bullet (its letter), or an emoji; "" for anything else."""
+    return icon(word) if word.startswith(":") else word if EMOJI.fullmatch(word) else ""
 
 
 def dressed(marker: str, look: str) -> str:

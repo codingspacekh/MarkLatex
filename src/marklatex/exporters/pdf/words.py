@@ -11,12 +11,13 @@ from typing import NamedTuple
 from fpdf import FPDF
 from fpdf.fonts import TTFFont
 
-from marklatex.exporters.pdf.fonts import fonts, note_font, safe, width_of
+from marklatex.exporters.pdf.fonts import fonts, note_font, picture_font, safe, width_of
 from marklatex.exporters.pdf.searchable import hidden_latex
 from marklatex.exporters.pdf.style import CODE_BACKGROUND, DPI, LINK_BLUE, MM, TEXT_COLOR, rgb
 from marklatex.markup.alerts import badge_colors, word_color
 from marklatex.markup.formulas import formula
 from marklatex.markup.hyphenation import places as hyphen_places
+from marklatex.markup.icons import PICTURED
 from marklatex.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_breaks
 from marklatex.markup.parser import Span, fill_length, parse_inline
 from marklatex.markup.shapes import BOX, MIDDLE, Shape, corners, shape_of
@@ -81,6 +82,9 @@ FILL_LEAST = 12.0                                         # mm: a {fill} is neve
 MARK_COLOR = (255, 243, 163)                              # ==marked==: pale yellow behind it
 SCRIPT = 0.7                                              # H~2~O, x^2^, a footnote's number: smaller
 RISES = {"sup": 0.36, "footnote": 0.36, "sub": -0.14}     # ... and up or down, in em
+
+
+PICTURES = ("icon", "emoji")                               # a piece's style, when it is one of these
 
 
 def joins(piece: Piece, after: Piece) -> bool:
@@ -279,7 +283,8 @@ class Words:
                     for part, part_style, family in self.by_font(khmer_word, upright, own):  # never
                         self.font(part_style, family)                                      # slanted
                         rise = RISES.get(span.kind, 0.0) * self.em
-                        found.append(Piece(width_of(pdf, part), 0,
+                        wide = self.em * self.scale if part_style in PICTURES else width_of(pdf, part)
+                        found.append(Piece(wide, 0,
                                            0.75 * self.em * self.scale + max(rise, 0),
                                            0.25 * self.em * self.scale + max(-rise, 0),
                                            part, part_style, b"", LINK_BLUE if link else ink, link,
@@ -401,6 +406,11 @@ class Words:
         ∈, gets the fallback font (style "fallback"). Most words come back whole.
         own: the fonts the words chose for themselves, for the letters they have."""
         parts: list[tuple[str, str, str]] = []
+        if self.fonts.unicode and (drawn := PICTURED.search(word)):      # 📚, :book:
+            before, after = word[:drawn.start()], word[drawn.end():]
+            return [*(self.by_font(before, style, own) if before else ()),
+                    (drawn[0], drawn.lastgroup or "", ""),
+                    *(self.by_font(after, style, own) if after else ())]
         for letter in word:
             khmer = bool(KHMER.match(letter))
             family = next((mine for mine in ((own.khmer, own.text) if khmer else (own.text,))
@@ -431,6 +441,8 @@ class Words:
         size = self.size * (self.scale if scale is None else scale)
         if style == "fallback":
             self.pdf.set_font(self.fonts.fallback, "", size)
+        elif style in PICTURES:
+            self.pdf.set_font(picture_font(self.pdf, style), "", size)
         elif style == "code":
             self.pdf.set_font(self.fonts.code, "", size * CODE_SCALE)
         else:
@@ -525,7 +537,11 @@ class Words:
                 while last + 1 < len(line) and joins(line[last], line[last + 1]):   # a word's
                     last += 1                              # syllables, drawn as one
                     text += line[last].text
+                shaping = pdf.text_shaping
+                if piece.style == "emoji":                 # (🇰🇭 is two letters: shaping makes them one)
+                    pdf.set_text_shaping(True)
                 self.put(text, x + piece.lead, baseline - piece.rise)
+                pdf.text_shaping = shaping
             if piece.strike:                               # ~~gone~~: a line through it (and the
                 more = piece.space if number + 1 < len(line) and line[number + 1].strike else 0
                 pdf.set_draw_color(*piece.color)          # space, if the next word is struck too)

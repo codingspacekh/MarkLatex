@@ -1,4 +1,5 @@
 import io
+import math
 import re
 import time
 import tkinter as tk
@@ -9,8 +10,8 @@ from tkinter import font as tkfont
 import customtkinter as ctk
 from PIL import Image, ImageTk
 
+from marklatex.assets import EMOJI_FONT, ICON_FONT, NO_LATIN, TEXT, font_file
 from marklatex.assets import KHMER as KHMER_FONT
-from marklatex.assets import NO_LATIN, TEXT, font_file
 from marklatex.markup import plot
 from marklatex.markup.alerts import (
     ALERT_COLORS,
@@ -24,6 +25,8 @@ from marklatex.markup.alerts import (
 )
 from marklatex.markup.font_finder import writes_khmer
 from marklatex.markup.formulas import formula
+from marklatex.markup.icons import FAMILY as ICONS
+from marklatex.markup.icons import ICON, PICTURED
 from marklatex.markup.khmer import KHMER_RUN, has_khmer, word_breaks
 from marklatex.markup.list_layout import EDGE, GAP, column
 from marklatex.markup.parser import parse_inline
@@ -219,6 +222,13 @@ class Preview(ctk.CTkFrame):
     def insert_words(self, text, tags):
         """Insert words. If the note's Khmer letters have a font of their own (its text is
         in Georgia, its Khmer in Kantumruy Pro), each Khmer piece gets a tag with it."""
+        if ICON.search(text):                    # :book: in the icons' font
+            for number, part in enumerate(re.split(f"({ICON.pattern})", text)):
+                if number % 2:
+                    self.text.insert(FILL, part, (*tags, self.font_tag(tags, ICONS)))
+                elif part:
+                    self.insert_words(part, tags)
+            return
         khmer, now = self.khmer_family() if self.khmer else None, self.font_family()
         own = next((self.own_fonts[tag] for tag in tags if tag in self.own_fonts), None)
         if own and has_khmer(text):              # a style's font for them (styles.py)
@@ -770,9 +780,10 @@ class Preview(ctk.CTkFrame):
         # tabular: the 3rd tab always goes to the 3rd stop.  wrap none: tkinter mustn't
         # break a row's line itself; lay_out already made the lines short enough.
         # But with wrap none, Tk starts a new line before a picture that comes after a
-        # tab, so a table with formulas uses wrap word (its lines fit anyway).
-        has_formulas = any("math" in run.tags for run in runs)
-        self.text.tag_configure(tag, tabs=stops, tabstyle="tabular", wrap="word" if has_formulas else "none",
+        # tab, so a table with formulas or [1]{.circle} uses wrap word (its lines fit anyway).
+        pictures = any("math" in run.tags or any(name.startswith((SHAPE, "badge_")) for name in run.tags)
+                       for run in runs)
+        self.text.tag_configure(tag, tabs=stops, tabstyle="tabular", wrap="word" if pictures else "none",
                                 lmargin1=start, lmargin2=start,
                                 lmargincolor=PREVIEW[mode()]["background"] if start else "")
         for own in {name for run in runs for name in run.tags if name.startswith(STOPS)}:
@@ -1105,6 +1116,8 @@ def shape_image(words: str, shape: Shape, size: int, dark: bool) -> Image.Image:
     except OSError:
         font = ImageFont.load_default(size * times)
     left, _, right, _ = font.getbbox(words or " ")
+    if PICTURED.search(words):
+        left, right = 0, mixed_width(words, font)
     width, height = (round(side) for side in shape_size(shape.name, right - left, size * times))
     inside, edge, ink = shape.colors(dark)
     line = times + times // 2
@@ -1121,8 +1134,35 @@ def shape_image(words: str, shape: Shape, size: int, dark: bool) -> Image.Image:
     # level with the middle of a capital letter, or of ក: not each word's own
     _, high, _, low = font.getbbox("ក" if has_khmer(words) else "H")
     at = (times + (width - right + left) / 2 - left, times + (height - low - high) / 2)
-    draw.text(at, words, font=font, fill=ink)
+    draw_mixed(draw, at, words, font, ink)
     return image.resize((image.width // times, image.height // times), Image.Resampling.LANCZOS)
+
+
+def mixed_parts(words, font):
+    """The words cut into (words, their font): :book: is in the icons' font, 📚 in the emoji's."""
+    from PIL import ImageFont
+    parts, at = [], 0
+    for found in PICTURED.finditer(words):
+        parts += [(words[at:found.start()], font)] if found.start() > at else []
+        file = ICON_FONT if found["icon"] else EMOJI_FONT
+        parts.append((found[0].replace("\ufe0f", ""), ImageFont.truetype(str(file), font.size)))
+        at = found.end()
+    return parts + ([(words[at:], font)] if at < len(words) or not parts else [])
+
+
+def mixed_width(words, font):
+    return math.ceil(sum(of.getlength(part) for part, of in mixed_parts(words, font)))
+
+
+def draw_mixed(draw, at, words, font, colour):
+    """Draw the words, all of them on one line (at: where the top left of their font goes)."""
+    if not PICTURED.search(words):
+        draw.text(at, words, font=font, fill=colour)
+        return
+    x, baseline = at[0], at[1] + font.getmetrics()[0]
+    for part, of in mixed_parts(words, font):
+        draw.text((x, baseline), part, font=of, fill=colour, anchor="ls", embedded_color=True)
+        x += of.getlength(part)
 
 
 def badge_image(words: str, size: int, colour: str, back: str) -> Image.Image:
@@ -1132,11 +1172,11 @@ def badge_image(words: str, size: int, colour: str, back: str) -> Image.Image:
         font = ImageFont.truetype(str(BADGE_FONT), size)
     except OSError:
         font = ImageFont.load_default(size)
-    left, top, right, bottom = font.getbbox(words)
+    left, _, right, _ = (0, 0, mixed_width(words, font), 0) if PICTURED.search(words) else font.getbbox(words)
     across, down = round(size * 0.45), round(size * 0.18)       # room around the words
     ascent, descent = font.getmetrics()
     image = Image.new("RGBA", (right - left + 2 * across, ascent + descent + 2 * down), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     draw.rounded_rectangle((0, 0, image.width - 1, image.height - 1), radius=max(2, size // 4), fill=back)
-    draw.text((across - left, down), words, font=font, fill=colour)
+    draw_mixed(draw, (across - left, down), words, font, colour)
     return image

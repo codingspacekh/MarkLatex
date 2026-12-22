@@ -44,6 +44,7 @@ where = ["src"]                                     # the code lives in src/
 [tool.setuptools.package-data]
 marklatex = ["assets/*.png", "assets/*.ico",   # the app icon, installed with the code
                   "assets/fonts/*",                 # and the PDF's fonts
+                  "assets/icons/*",                 # and the icons and emoji
                   "assets/words/*",                 # and the Khmer word list
                   "assets/guides/*",                # and the cheat sheets
                   "assets/styles/*",                # and the ready-made styles

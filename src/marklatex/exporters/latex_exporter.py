@@ -18,8 +18,9 @@ from pathlib import Path
 import matplotlib
 
 from marklatex import assets
-from marklatex.assets import KHMER, font_file
+from marklatex.assets import ICON_FONT, KHMER, font_file
 from marklatex.exporters.base import Exporter
+from marklatex.exporters.emoji import emoji_picture
 from marklatex.exporters.html_renderer import UNCOLOURED
 from marklatex.markup import plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look, word_color
@@ -29,6 +30,7 @@ from marklatex.markup.front_matter import (
     NO,
     fill_in,
     formulas_left,
+    has_header,
     has_margins,
     is_khmer_digits,
     logo_path,
@@ -38,12 +40,14 @@ from marklatex.markup.front_matter import (
     paper,
     three_parts,
 )
+from marklatex.markup.icons import PICTURED
 from marklatex.markup.khmer import KHMER_PHRASE, has_khmer
 from marklatex.markup.latex.references import CONTENTS_LEVELS
 from marklatex.markup.latex.table_spans import Cell, continuing, has_spans, merged, runs_of
 from marklatex.markup.list_looks import shown_marker
 from marklatex.markup.note import Note, NoteFonts, note_fonts
 from marklatex.markup.numbering import list_marker, style_parts
+from marklatex.markup.page_border import Stroke, page_border
 from marklatex.markup.parser import Block, is_web_address, parse_inline, task
 from marklatex.markup.shapes import BOX, shape_of
 from marklatex.markup.spacing import Length, is_thin, latex_width, spacing
@@ -173,6 +177,7 @@ class LatexWriter:
         self.settings: dict[str, str] = {}
         self.font_commands: dict[str, str] = {}            # [words]{font="Moul"}: "Moul" -> \notefontA
         self.font_lines: list[str] = []                    # ... and its \newfontfamily in the preamble
+        self.icon_lines: dict[str, str] = {}               # how icons and emoji are drawn, if it has some
         self.split_khmer = False                           # Khmer letters in a font of their own
         self.footnotes: list[str] = []                     # the note's footnotes: [^1] is the first
         self.contents = False                              # past the note's [TOC]: its headings are listed
@@ -193,12 +198,41 @@ class LatexWriter:
         self.mathtools = re.search(r"\\begin\{(?:dcases|rcases|drcases|multlined)\*?\}", body) is not None
         if "\\begin{CD}" in body:
             self.packages.add("amscd")                     # commutative diagrams
-        margins = self.margins(title) + self.watermark(title)   # (before the preamble: it adds packages)
-        preamble = self.preamble(title, note.khmer)        # (it decides split_khmer)
+        margins = self.margins(title) + self.watermark(title) + self.page_border()
+        preamble = self.preamble(title, note.khmer)        # (after those: they add packages)
         if self.split_khmer:
             body, margins = self.khmer_letters(body), self.khmer_letters(margins)
+        body, margins = self.pictured(body), self.pictured(margins)     # 📚 and :book:
+        if self.icon_lines:
+            preamble += "\n".join(self.icon_lines.values()) + "\n\n"
         preamble += self.fallback(margins + body)
         return preamble + "\\begin{document}\n" + margins + body + "\\end{document}\n"
+
+    def pictured(self, latex: str) -> str:
+        """:book: in the app's icon font, and each emoji as a small picture (XeLaTeX can't draw
+        letters in colour), both copied next to the .tex file. Not in a verbatim, which is as it is."""
+        def draw(found: re.Match[str]) -> str:
+            if found["verbatim"]:
+                return found[0]
+            if letter := found["icon"]:
+                if "icon" not in self.icon_lines:
+                    self.copy_to("fonts", ICON_FONT.name, ICON_FONT.read_bytes())
+                    self.icon_lines["icon"] = (
+                        rf"\newfontfamily\iconface{{{ICON_FONT.name}}}[Path=./{self.files_name}/fonts/]" "\n"
+                        r"\newcommand\icon[1]{{\iconface\symbol{#1}}}")
+                return rf"\icon{{{ord(letter)}}}"
+            self.icon_lines["emoji"] = (r"\newcommand\emoji[1]{\raisebox{-0.17em}{"
+                                        r"\includegraphics[height=1.05em]"
+                                        rf"{{{self.files_name}/emoji/#1.pdf}}}}}}")
+            name = "-".join(f"{ord(letter):x}" for letter in found["emoji"] if letter != "\ufe0f")
+            self.copy_to("emoji", f"{name}.pdf", emoji_picture(found["emoji"]))
+            return rf"\emoji{{{name}}}"
+        return re.sub(rf"(?P<verbatim>\\begin\{{verbatim\}}.*?\\end\{{verbatim\}})|{PICTURED.pattern}", draw,
+                      latex, flags=re.DOTALL)
+
+    def copy_to(self, folder: str, name: str, data: bytes) -> None:
+        (self.files / folder).mkdir(parents=True, exist_ok=True)
+        (self.files / folder / name).write_bytes(data)
 
     def fallback(self, text: str) -> str:
         r"""LaTeX's fonts have no α, ≤, ₁, ▸ or ★ in words, and its code font no Khmer: XeLaTeX
@@ -248,13 +282,44 @@ class LatexWriter:
         """paper: a5 landscape and margin: 1cm 2cm, for the geometry package (2cm all
         round on A4 if the note says nothing)."""
         sheet = paper(self.settings)
-        if not sheet.chosen:
+        border = page_border(self.settings)
+        if not sheet.chosen and border is None:
             return r"\usepackage[margin=2cm]{geometry}"
         options = [f"{sheet.name}paper"] + (["landscape"] if sheet.landscape else [])
-        sides = {side: sheet.margins.get(side, 20.0) for side in ("top", "right", "bottom", "left")}
+        sides = self.sides()
         names = {"left": "inner", "right": "outer"} if sheet.facing else {}      # margin-inside:
-        options += [f"{names.get(side, side)}={size:g}mm" for side, size in sides.items()]
+        options += [f"{names.get(side, side)}={size:.4g}mm" for side, size in sides.items()]
+        if border is not None and border.around_text:      # the header is above it, the footer below
+            out = border.gap + border.thick
+            options += [f"headsep={out + 2.5:.4g}mm", f"footskip={out + 6:.4g}mm"]
         return rf"\usepackage[{','.join(options)}]{{geometry}}"
+
+    def sides(self) -> dict[str, float]:
+        """The page's margins, in mm (a page border makes them wider if it has to)."""
+        sheet, border = paper(self.settings), page_border(self.settings)
+        sides = {side: sheet.margins.get(side, 20.0) for side in ("top", "right", "bottom", "left")}
+        return sides if border is None else border.margins(sides, has_header(self.settings), True)
+
+    def page_border(self) -> str:
+        """page-border: double blue, drawn by TikZ behind every page (eso-pic puts it there)."""
+        border = page_border(self.settings)
+        if border is None:
+            return ""
+        self.packages |= {"eso-pic", "tikz"}
+        sheet, sides, colour = paper(self.settings), self.sides(), self.colour(border.colour)
+
+        def drawn(sides: dict[str, float]) -> str:
+            lines = [tikz_path(stroke, colour) for stroke in border.strokes(sheet.width, sheet.height, sides)]
+            return "\n".join([r"\AtPageUpperLeft{\begin{tikzpicture}[overlay, x=1mm, y=-1mm]", *lines,
+                              r"\end{tikzpicture}}"])
+        picture = drawn(sides)
+        if sheet.facing and border.around_text:            # (left and right swap on each page)
+            other = drawn({**sides, "left": sides["right"], "right": sides["left"]})
+            picture = f"\\ifodd\\value{{page}}%\n{picture}\n\\else\n{other}\n\\fi"
+        if border.pages != "all":
+            first = rf"\ifnum\value{{page}}={page_start(self.settings) or 1} "
+            picture = first + ("" if border.pages == "first" else "\\else\n") + picture + "\n\\fi"
+        return rf"\AddToShipoutPictureBG{{{picture}}}" "\n\n"
 
     def preamble(self, title: str, khmer: bool) -> str:
         left, facing = formulas_left(self.settings), paper(self.settings).facing
@@ -1098,3 +1163,19 @@ class LatexWriter:
 def escape_address(address: str) -> str:
     """A web address inside \\href: only % and # need a backslash there."""
     return address.replace("\\", "/").replace("%", r"\%").replace("#", r"\#")
+
+
+def tikz_path(stroke: Stroke, colour: str) -> str:
+    """A line of a page border, or a small filled shape, for TikZ."""
+    path = ""
+    for name, numbers in stroke.path:
+        points = [f"({x:.3f},{y:.3f})" for x, y in zip(numbers[::2], numbers[1::2], strict=True)]
+        path += {"M": "", "L": " -- ", "C": " .. controls ", "Z": " -- cycle"}[name]
+        path += f"{points[0]} and {points[1]} .. {points[2]}" if name == "C" else "".join(points)
+    if not stroke.width:
+        return rf"\fill[{colour}] {path};"
+    look = f"{colour}, line width={stroke.width:.3f}mm"
+    if stroke.dash:
+        on, off = stroke.dash
+        look += f", dash pattern=on {on:.3f}mm off {off:.3f}mm" + ("" if on else ", line cap=round")
+    return rf"\draw[{look}] {path};"

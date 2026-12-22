@@ -34,7 +34,9 @@ from marklatex.markup.alerts import (
     word_color,
 )
 from marklatex.markup.front_matter import NO, PAPERS, RULES, YES
+from marklatex.markup.icons import read_icon
 from marklatex.markup.list_looks import read_marker
+from marklatex.markup.page_border import read_page_border
 from marklatex.markup.spacing import Length, evaluate
 
 SIDES = ("top", "right", "bottom", "left")
@@ -43,14 +45,16 @@ NONE = "none"
 
 # What can be said about words, and about a box (a kind of value: see READERS).
 WORDS = {"color": "colour", "background": "colour", "font": "font", "khmer-font": "font", "size": "size",
-         "bold": "yes", "italic": "yes", "underline": "yes"}
+         "bold": "yes", "italic": "yes", "underline": "yes", "icon": "icon", "icon-color": "colour"}
 BOX = {**{f"padding-{side}": "length" for side in SIDES}, **{f"border-{side}": "border" for side in SIDES},
        "radius": "length", "align": "left center right justify", "indent": "length",
        "space-above": "length", "space-below": "length"}
 TITLE = {"title": "words", "title-color": "colour", "title-background": "colour", "title-font": "font"}
 HEADING = {**WORDS, **BOX, "align": "left center right"}
 PAGE = {"paper": "paper", "orientation": "portrait landscape", "columns": "1 2 3", "margin": "setting",
-        **{f"margin-{side}": "setting" for side in (*SIDES, "inside", "outside")}, "digits": "khmer latin"}
+        **{f"margin-{side}": "setting" for side in (*SIDES, "inside", "outside")}, "digits": "khmer latin",
+        "border": "page-border", "border-gap": "setting", "border-pages": "all first not-first",
+        "border-corners": "square rounded fancy", "border-around": "page text"}
 FOOTER = {"words": "words", "first-words": "words", "last-words": "words", "color": "colour",
           "background": "colour", "font": "font", "line": " ".join(RULES)}
 HEADER = {**FOOTER, "logo": "words"}
@@ -58,7 +62,7 @@ TEXT = {"font": "font", "khmer-font": "font", "size": "points", "color": "colour
         "indent": "setting", "space-below": "setting", "line-spacing": "number", "hyphenate": "yes"}
 QUOTE = {**WORDS, **BOX}
 FORMULA = {"align": "left center", **{name: kind for name, kind in QUOTE.items() if name not in (
-    "align", "font", "khmer-font", "bold", "italic", "underline")}}
+    "align", "font", "khmer-font", "bold", "italic", "underline", "icon", "icon-color")}}
 CODE = {name: kind for name, kind in FORMULA.items() if name != "align"}
 TABLE = {"lines": "none rows all box outside", "line-color": "colour", "header-background": "colour",
          "header-color": "colour", "stripe": "colour", "align": "left center right",
@@ -96,7 +100,7 @@ CSS_VALUES = {("font-weight", "bold"): ("bold", "yes"), ("font-weight", "normal"
               ("text-decoration", "underline"): ("underline", "yes"),
               ("text-decoration", "none"): ("underline", "no")}
 # What is said by a setting that a note can have at its top too.
-AS_SETTINGS = {**{("page", name): name for name in PAGE},
+AS_SETTINGS = {**{("page", name): f"page-{name}" if name.startswith("border") else name for name in PAGE},
                **{("text", name): name for name in ("font", "khmer-font", "align", "indent", "line-spacing",
                                                     "hyphenate")},
                ("text", "size"): "font-size", ("text", "color"): "text-color",
@@ -345,14 +349,15 @@ def read_paper(said: str) -> str | None:
 READERS = {"colour": read_colour, "length": read_length, "size": read_size, "points": read_points,
            "border": read_border, "yes": read_yes, "share": read_share, "angle": read_angle,
            "opacity": read_opacity, "number": read_number, "paper": read_paper,
-           "marker": read_marker,
+           "marker": read_marker, "icon": read_icon, "page-border": read_page_border,
            "font": lambda said: re.sub(r"[;{}\"|]", "", said).split(",")[0].strip() or None,
            "words": lambda said: said, "setting": lambda said: said if all(
                evaluate(part, {}) is not None for part in said.split()) and said.strip() else None}
 EXAMPLES = {"colour": "red, pale blue or #1a7f37", "length": "4mm or 1em", "size": "16 (points) or 1.2em",
             "points": "11 (points)", "border": "1 solid red", "yes": "yes or no", "number": "1.5",
             "share": "60% (of the page's width) or 90 (points)", "angle": "45", "opacity": "10%",
-            "paper": "a4 or a5 landscape", "marker": "square pink, bold, star or – red", "setting": "2cm"}
+            "paper": "a4 or a5 landscape", "marker": "square pink, bold, star or – red", "setting": "2cm",
+            "icon": "pencil, or any sign: ★", "page-border": "double blue, or 2 dashed red"}
 
 
 def read_value(kind: str, said: str) -> str | None:
@@ -363,9 +368,10 @@ def read_value(kind: str, said: str) -> str | None:
     return word if word in kind.split() else None
 
 
-def spread_out(name: str, said: str) -> list[tuple[str, str]]:
-    """padding: 2mm 4mm and border: 1 solid, for each side, as CSS has them."""
-    if name == "border":
+def spread_out(name: str, said: str, allowed: Mapping[str, str]) -> list[tuple[str, str]]:
+    """padding: 2mm 4mm and border: 1 solid, for each side, as CSS has them (but a page's border
+    is one thing)."""
+    if name == "border" and name not in allowed:
         return [(f"border-{side}", said) for side in SIDES]
     if name == "padding":
         parts = said.split()
@@ -386,7 +392,7 @@ def read_pair(name: str, said: str, allowed: Mapping[str, str], what: str) -> tu
     if name not in allowed:
         name = CSS_NAMES.get(name, name)
     found = {}
-    for one, value in spread_out(name, said):
+    for one, value in spread_out(name, said, allowed):
         if one not in allowed:
             boxes = [group for group in ("border", "padding") if f"{group}-top" in allowed]
             near = difflib.get_close_matches(written, [*allowed, *boxes], 1, 0.7)

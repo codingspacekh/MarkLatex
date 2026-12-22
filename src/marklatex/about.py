@@ -31,6 +31,9 @@ GPL_FILE = ASSETS / "LICENSE.txt"                       # a copy of LICENSE, mad
 OWN_FILES = [
     ("Kantumruy Pro font", "fonts/KantumruyPro-OFL.txt"),
     *[(f"{name} font", f"fonts/{name.replace(' ', '')}-OFL.txt") for name in MORE_FONTS],
+    ("Icons (Phosphor Icons)", "icons/Phosphor-LICENSE.txt"),
+    ("Emoji (Twemoji, © Twitter and other contributors, CC-BY 4.0; font by Mozilla)",
+     "icons/Twemoji-LICENSE.md"),
     ("Sora font", "fonts/Sora-OFL.txt"),
     ("Source Code Pro font", "fonts/SourceCodePro-LICENSE.md"),
     ("Source Sans 3 font", "fonts/SourceSans-LICENSE.md"),

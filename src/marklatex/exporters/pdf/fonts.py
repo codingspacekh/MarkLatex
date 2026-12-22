@@ -153,6 +153,14 @@ def fonts(pdf: FPDF) -> Fonts:
 WIDTHS: "weakref.WeakKeyDictionary[FPDF, dict[tuple, float]]" = weakref.WeakKeyDictionary()
 
 
+def picture_font(pdf: FPDF, kind: str) -> str:
+    """The PDF's family of icons (kind "icon": :book:) or of emoji: put in when one is first drawn."""
+    family = f"marklatex-{kind}"
+    if family not in pdf.fonts:
+        pdf.add_font(family, "", assets.EMOJI_FONT if kind == "emoji" else assets.ICON_FONT)
+    return family
+
+
 def width_of(pdf: FPDF, text: str) -> float:
     """pdf.get_string_width(text), remembered for each font, style and size. fpdf2 runs
     the whole Unicode bidi algorithm each time it measures (with text shaping on: for

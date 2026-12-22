@@ -12,6 +12,7 @@ from marklatex.exporters.pdf.blocks import (
 from marklatex.exporters.pdf.fonts import fonts, load_fonts
 from marklatex.exporters.pdf.margins import TOP_WITH_HEADER, headers_and_footers
 from marklatex.exporters.pdf.page import NotesPDF, layout
+from marklatex.exporters.pdf.page_border import draw_page_border, make_room
 from marklatex.exporters.pdf.style import DPI, SIZE, TEXT_COLOR, rgb
 from marklatex.exporters.pdf.tables import TableWriter
 from marklatex.exporters.pdf.watermark import draw_watermark
@@ -27,6 +28,7 @@ from marklatex.markup.front_matter import (
     paper,
 )
 from marklatex.markup.note import Note
+from marklatex.markup.page_border import page_border
 from marklatex.markup.parser import Block, every_block, parse_inline
 from marklatex.markup.spacing import spacing
 from marklatex.markup.watermark import watermark
@@ -87,6 +89,9 @@ class PdfExporter(Exporter):
         footer = any(settings.get(name) for name in ("footer", "first-footer", "last-footer"))
         if footer and pdf.b_margin < FOOTER_ROOM:          # and for the footer below it
             pdf.set_auto_page_break(True, FOOTER_ROOM)
+        border = page_border(settings)
+        if border is not None:
+            make_room(pdf, border, has_header(settings), footer)
         pdf.add_page()
         pdf.set_font(pdf.typefaces.text, size=SIZE)
         pdf.set_text_color(*pdf.ink)
@@ -112,5 +117,6 @@ class PdfExporter(Exporter):
         values = margin_values(settings, title)
         headers_and_footers(pdf, settings, values, notes_folder)
         draw_watermark(pdf, watermark(settings, values), notes_folder)
+        draw_page_border(pdf, border)
         pdf.shrink()
         pdf.output(str(path))

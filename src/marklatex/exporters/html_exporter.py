@@ -3,8 +3,9 @@ import mimetypes
 import re
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
-from marklatex.assets import FONT_FILES
+from marklatex.assets import FONT_FILES, ICON_FONT
 from marklatex.exporters.base import Exporter
 from marklatex.exporters.html_renderer import (
     KHMER_WORDS,
@@ -31,6 +32,7 @@ from marklatex.markup.front_matter import (
     columns,
     fill_in,
     font_size,
+    has_header,
     hyphenates,
     is_khmer_digits,
     justified,
@@ -39,8 +41,10 @@ from marklatex.markup.front_matter import (
     paper,
     three_parts,
 )
+from marklatex.markup.icons import FAMILY, ICON, with_icons
 from marklatex.markup.note import Note, note_fonts
 from marklatex.markup.numbering import CSS_KINDS, KHMER_LETTERS
+from marklatex.markup.page_border import Stroke, page_border
 from marklatex.markup.spacing import spacing
 from marklatex.markup.watermark import LETTER, Watermark, watermark
 
@@ -298,9 +302,12 @@ class HtmlExporter(Exporter):
         mark = watermark(settings, values)
         body += self.fix_image_paths(watermark_html(mark), notes_folder, self.embed) if mark else ""
         margins = page_css(settings, values) + (WATERMARK_CSS if mark else "")
-        margins += print_layout(settings) + text_css(settings)
+        margins += print_layout(settings) + border_css(settings) + text_css(settings)
         links, fonts_css = font_css(note, notes_folder)
         margins += fonts_css
+        if ICON.search(body + margins):
+            data = base64.b64encode(ICON_FONT.read_bytes()).decode("ascii")
+            margins += ICON_CSS.format(family=FAMILY, data=data)
         lang = "km" if note.khmer else "en"                       # Khmer: its own font
         page = PAGE.format(title=escape(title), lang=lang, body=body, scripts=scripts, ALERT_CSS=ALERT_CSS,
                            BADGE_CSS=BADGE_CSS, FONT_LINKS=FONT_LINKS + links, PAGE_CSS=margins,
@@ -379,6 +386,10 @@ def khmer_faces(name: str, slug: str, font: FontFiles | None) -> list[str]:
 
 KHMER_RANGE = "U+1780-17FF, U+19E0-19FF, U+200B-200D, U+25CC"
 
+ICON_CSS = """
+  @font-face {{ font-family: '{family}'; src: url(data:font/ttf;base64,{data}) format('truetype'); }}
+  .icon {{ font-family: '{family}'; font-weight: 400; font-style: normal; line-height: 1; }}"""
+
 WATERMARK_CSS = """
   .watermark { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     overflow: hidden; pointer-events: none; user-select: none; z-index: -1; }   /* on each page, printed */
@@ -438,13 +449,14 @@ def page_css(settings: dict[str, str], values: dict[str, str]) -> str:
         strong = margin_look(settings, which).ink_alone()               # header-color: red
         own = settings.get(f"{which}-font", "").strip()
         named = f"{css_name(own)}, " if own else ""
-        look = f'font: 9pt {named}"Source Sans 3", system-ui, sans-serif; color: {strong or "#57606a"};'
+        look = f'font: 9pt {named}"Source Sans 3", "{FAMILY}", system-ui, sans-serif; ' \
+            f'color: {strong or "#57606a"};'
         lines = [(boxes, settings.get(which, ""))]
         if f"first-{which}" in settings:                  # page 1's own: @page :first
             lines.append((first, settings[f"first-{which}"]))
         for into, line in lines:
             for text, side in zip(three_parts(line), ("left", "center", "right"), strict=True):
-                content = css_content(plain_words(text), values, digits) if text else "none"
+                content = css_content(plain_words(with_icons(text)), values, digits) if text else "none"
                 if text or into is first:                  # (none: page 1 without this part)
                     into.append(f"    @{edge}-{side} {{ content: {content}; {look} }}")
     if not boxes and not first:
@@ -509,6 +521,59 @@ def print_layout(settings: dict[str, str]) -> str:
     if size:
         rules.append(f"    body {{ --text: {min(max(size, 6), 16):g}pt; }}")
     return "\n  @media print {\n" + "\n".join(rules) + "\n  }" if rules else ""
+
+
+def border_css(settings: dict[str, str]) -> str:
+    """The border of printed pages: a picture as big as the page, in the box at its top left corner.
+    (Browsers print it even with "Background graphics" off, and cut off what is put in a page's
+    margins in any other way.)"""
+    border = page_border(settings)
+    if border is None:
+        return ""
+    sheet = paper(settings)
+    sides = {side: sheet.margins.get(side, 22.0 if side in ("top", "bottom") else 18.0)
+             for side in ("top", "right", "bottom", "left")}
+    footer = any(settings.get(name) for name in ("footer", "first-footer", "last-footer"))
+    sides = border.margins(sides, has_header(settings), footer)
+
+    def page(which: str, sides: dict[str, float], drawn: bool) -> str:
+        margin = " ".join(f"{sides[side]:.4g}mm" for side in ("top", "right", "bottom", "left"))
+        content = border_picture(border.strokes(sheet.width, sheet.height, sides), border.colour,
+                                 sheet.width, sheet.height) if drawn else "none"
+        return f"    @page{which} {{ margin: {margin}; @top-left-corner {{ content: {content}; {CORNER} }} }}"
+    every, turned = border.pages != "first", {**sides, "left": sides["right"], "right": sides["left"]}
+    rules = [f"    @page {{ size: {sheet.width:g}mm {sheet.height:g}mm; }}", page("", sides, every)]
+    if sheet.facing:
+        rules.append(page(" :left", turned, every))
+    if border.pages != "all":
+        rules.append(page(" :first", sides, not every))
+    inside = border.gap + border.thick                     # the header is in what is left of the margin
+    for edge, near, far in (("top", "top", "bottom"), ("bottom", "bottom", "top")):
+        side = far if border.around_text else near
+        rules += [f"    @page {{ @{edge}-{place} {{ padding-{side}: {inside:.4g}mm; }} }}"
+                  for place in ("left", "center", "right")]
+    return "\n  @media print {\n" + "\n".join(rules) + "\n  }"
+
+
+CORNER = "padding: 0; overflow: visible; vertical-align: top; text-align: left;"
+
+
+def border_picture(strokes: list[Stroke], colour: str, width: float, height: float) -> str:
+    """The lines as an SVG picture, in CSS."""
+    paths = []
+    for stroke in strokes:
+        path = "".join(name + " ".join(f"{number:.3f}".rstrip("0").rstrip(".") for number in numbers)
+                       for name, numbers in stroke.path)
+        look = f"fill='none' stroke='{colour}' stroke-width='{stroke.width:.3f}'" if stroke.width else \
+            f"fill='{colour}'"
+        if stroke.dash:
+            look += f" stroke-dasharray='{stroke.dash[0]:g} {stroke.dash[1]:.3f}'"
+            look += "" if stroke.dash[0] else " stroke-linecap='round'"
+        paths.append(f"<path d='{path}' {look}/>")
+    svg = (f"<svg xmlns='http://www.w3.org/2000/svg' width='{width:g}mm' height='{height:g}mm' "
+           f"viewBox='0 0 {width:g} {height:g}'>{''.join(paths)}</svg>")
+    written = quote(svg, safe=" =:/'")
+    return f'url("data:image/svg+xml,{written}")'
 
 
 def css_content(text: str, values: dict[str, str], digits: str = "") -> str:

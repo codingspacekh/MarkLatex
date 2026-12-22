@@ -16,7 +16,7 @@ from functools import cache, lru_cache
 from pathlib import Path
 from tkinter import font as tkfont
 
-from marklatex.assets import FONT_FILES, FONTS, KHMER
+from marklatex.assets import FONT_FILES, FONTS, ICON_FONT, KHMER
 from marklatex.markup.font_finder import find_font
 
 # Kantumruy Pro (Tk has no font with Khmer letters), and the app's own: Source Sans 3,
@@ -35,7 +35,7 @@ def add_app_fonts() -> bool:
     global _added
     if _added is None:
         try:
-            paths = [FONTS / name for name in FILES if (FONTS / name).is_file()]
+            paths = [path for path in (*(FONTS / name for name in FILES), ICON_FONT) if path.is_file()]
             _added = bool(paths) and all(add_font(path) for path in paths)
         except (OSError, AttributeError, TypeError):
             _added = False

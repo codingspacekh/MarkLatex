@@ -5,6 +5,7 @@ import customtkinter as ctk
 
 from marklatex.assets import KHMER as KHMER_FONT
 from marklatex.markup import completion
+from marklatex.markup.icons import FAMILY
 from marklatex.views.fonts import add_app_fonts
 from marklatex.views.repaint import quiet_scrollbar
 from marklatex.views.text_places import Places
@@ -178,7 +179,7 @@ class Editor(ctk.CTkFrame):
     def font_names(self):
         """The fonts the computer has (and the app's own), for font: and {font="..."}."""
         if not hasattr(self, "families"):
-            names = {name for name in tkfont.families(self) if not name.startswith((".", "@"))}
+            names = {name for name in tkfont.families(self) if not name.startswith((".", "@", FAMILY))}
             self.families = tuple(sorted(names, key=str.lower))
         return self.families
 
