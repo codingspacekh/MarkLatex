@@ -15,8 +15,10 @@ class FakeSidebar:
     def show_folder(self, name):
         self.folder = name
 
-    def show_notes(self, notes, pinned=()):
+    def show_notes(self, notes, pinned=(), styles=None):
         self.notes = [note.name for note in notes]
+        self.styles = None if styles is None else [style.label for style in styles]
+        self.style_infos = styles
         self.pinned = set(pinned)
 
     def show_tags(self, tag_counts, selected):
@@ -35,7 +37,7 @@ class FakeSidebar:
     def show_search(self):
         self.searching = True
 
-    def ask_name(self, title, initial):
+    def ask_name(self, title, initial, label="Note name:"):
         self.offered_name = initial
         return self.names_to_type.pop(0) if self.names_to_type else None
 

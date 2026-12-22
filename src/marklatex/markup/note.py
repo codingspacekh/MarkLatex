@@ -6,7 +6,7 @@ does it, and the exporters only write what it found in their own way.
 """
 import dataclasses
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -102,9 +102,14 @@ def style_called(name: str, read: Callable[[str], str | None] | None) -> Sheet:
                  used=True)
 
 
-def known_styles(text: str, folder: Path | None) -> Known:
-    """What a note's style: can ask for (the .style files next to it, and the app's own), and the
-    names its styles have."""
+def is_style_note(text: str) -> bool:
+    """True if other notes can ask for this one as their style: it has a ```style block."""
+    return bool(style_blocks(text)[0])
+
+
+def known_styles(text: str, folder: Path | None, notes: Iterable[tuple[str, str]] = ()) -> Known:
+    """What a note's style: can ask for (the .style files next to it, those of the other notes,
+    (name, text), that have a style in them, and the app's own), and the names its styles have."""
     settings, body = split_front_matter(text)
     sheet, _ = note_sheet(settings, body, files_in(folder) if folder else None)
     try:
@@ -113,7 +118,8 @@ def known_styles(text: str, folder: Path | None) -> Known:
     except OSError:
         files = []
     own = sorted(path.stem for path in assets.STYLES.glob("*.style"))
-    return Known(tuple(dict.fromkeys([*sorted(files), *own])), tuple(sheet.names()))
+    others = [name for name, words in notes if is_style_note(words)]
+    return Known(tuple(dict.fromkeys([*sorted(files), *others, *own])), tuple(sheet.names()))
 
 
 def notes_in(folder: Path) -> Find:

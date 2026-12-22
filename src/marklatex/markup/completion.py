@@ -228,11 +228,13 @@ def odd_dollars(line: str) -> bool:
 # ---------------------------------------------------------------- the suggestions
 
 def suggest(text: str, offset: int, forced: bool = False, fonts: tuple[str, ...] = (),
-            known: Callable[[], Known] = Known) -> Found | None:
+            known: Callable[[], Known] = Known, sheet: bool = False) -> Found | None:
     """What could go at the cursor, or None. Without forced (Ctrl+Space), something
     must have been typed first, so the list doesn't pop up all the time. fonts are
     the names of the fonts the computer has, for font: and {font="..."}. known() gives the
-    styles there are: it is only asked where one could go."""
+    styles there are: it is only asked where one could go. sheet: the text is a style file's."""
+    if sheet:                                              # a style file: all of it is a style
+        return style_found(in_sheet(text[:offset], fonts), offset, forced)
     place, line = where(text, offset)
     if place == "code":
         return None
@@ -243,8 +245,8 @@ def suggest(text: str, offset: int, forced: bool = False, fonts: tuple[str, ...]
     if place == "settings":
         return setting_suggestions(line, offset, forced, fonts, known)
     if place == "style":
-        sheet = text[:offset].rpartition("```style")[2].partition("\n")[2]
-        return style_found(in_sheet(sheet, fonts), offset, forced)
+        inside = text[:offset].rpartition("```style")[2].partition("\n")[2]
+        return style_found(in_sheet(inside, fonts), offset, forced)
     if place == "plot":
         return plot_suggestions(line, offset, forced)
     if place == "variation":

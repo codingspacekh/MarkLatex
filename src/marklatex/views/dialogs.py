@@ -289,7 +289,8 @@ def ask_image(parent):
 def ask_markdown_file(parent):
     return filedialog.askopenfilename(
         parent=parent, title="Open a Markdown file",
-        filetypes=[("Markdown", "*.md *.markdown"), ("Text", "*.txt"), ("All files", "*.*")]) or None
+        filetypes=[("Markdown", "*.md *.markdown"), ("Styles", "*.style"), ("Text", "*.txt"),
+                   ("All files", "*.*")]) or None
 
 
 def ask_export_path(parent, name, label, extension):

@@ -184,7 +184,7 @@ class Sidebar(ctk.CTkFrame):
             widget.bind("<Enter>", lambda event: row.configure(fg_color=SELECTED))
             widget.bind("<Leave>", lambda event: row.configure(fg_color="transparent"))
 
-    def show_notes(self, notes, pinned=()):
+    def show_notes(self, notes, pinned=(), styles=None):
         for widget in self.list.winfo_children():
             widget.destroy()
         self.buttons = {}
@@ -202,7 +202,27 @@ class Sidebar(ctk.CTkFrame):
                                    command=lambda name=note.name: self.presenter.open(name))
             button.pack(fill="x", pady=1)
             self.buttons[note.name] = button
-        self.count.configure(text=f"{len(notes)} note{'' if len(notes) == 1 else 's'}")
+        words = f"{len(notes)} note{'' if len(notes) == 1 else 's'}"
+        if styles is not None:
+            self.show_styles(styles)
+            words += f"  ·  {len(styles)} style{'' if len(styles) == 1 else 's'}" if styles else ""
+        self.count.configure(text=words)
+
+    def show_styles(self, styles):
+        """Under the notes: how they look (.style files, and notes used as one), and a + to make one."""
+        row = ctk.CTkFrame(self.list, fg_color="transparent")
+        row.pack(fill="x", pady=(12, 2))
+        ctk.CTkLabel(row, text="Styles", anchor="w", text_color=MUTED,
+                     font=ui_font(12, "bold")).pack(side="left", padx=(10, 0))
+        self.style_button = ctk.CTkButton(row, text="", image=icon("plus", 15, MUTED), width=26, height=26,
+                                          **dict(QUIET, anchor="center"), corner_radius=8,
+                                          command=lambda: self.presenter.new_style())
+        tip(self.style_button, "New style: colours, fonts and boxes for your notes").pack(side="right")
+        for style in styles:
+            button = ctk.CTkButton(self.list, text=style.label, height=32, corner_radius=8, **QUIET,
+                                   command=lambda style=style: self.presenter.open_style(style))
+            button.pack(fill="x", pady=1)
+            self.buttons[style.key] = button
 
     def show_no_project(self):
         """No project open: say so, with the two ways to get one."""
@@ -223,8 +243,8 @@ class Sidebar(ctk.CTkFrame):
                              font=ui_font(14, "bold" if chosen else "normal"))
 
     # ---------- called by the presenter: asking the user ----------
-    def ask_name(self, title, initial):
-        return dialogs.ask_text(self.winfo_toplevel(), title, "Note name:", initial)
+    def ask_name(self, title, initial, label="Note name:"):
+        return dialogs.ask_text(self.winfo_toplevel(), title, label, initial)
 
     def confirm(self, question, action="Yes"):
         return dialogs.confirm(self.winfo_toplevel(), question, action)

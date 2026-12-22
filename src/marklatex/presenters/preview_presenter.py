@@ -4,6 +4,7 @@ from marklatex.markup.note import read_note
 from marklatex.markup.parser import is_web_address
 from marklatex.markup.rich_text import NOTE_LINK, Table, backlink_runs, block_runs, problem_runs
 from marklatex.markup.spacing import spacing
+from marklatex.markup.style_page import FENCE, named_problems
 from marklatex.models.note_index import NoteIndex, current_texts
 from marklatex.models.settings import clamp_split
 from marklatex.presenters.later import Later
@@ -51,6 +52,9 @@ class PreviewPresenter:
                 self.preview.clear()                    # the last tab was closed
         elif event == "changed" and self.showing():
             self.waiting.start()                        # typing: wait for a pause
+        elif event == "saved" and document is not self.workspace.active and self.showing() \
+                and (document.is_style or FENCE in document.text):
+            self.waiting.start()                        # a style in another tab: this note may use it
 
     def showing(self):
         """Whether the tab you are looking at has its preview shown."""
@@ -62,14 +66,15 @@ class PreviewPresenter:
             return                                      # hidden: don't do the work
         document = self.workspace.active
         folder = document.path.parent if document.path else self.store.folder
-        note = read_note(document.text, document.name, folder)      # (read once)
+        note = read_note(document.page, document.name, folder)      # (read once)
         self.preview.set_note_fonts(note.settings.get("font", "").strip(),
                                     note.settings.get("khmer-font", "").strip(), folder,
                                     note.settings.get("heading-font", "").strip())
         self.preview.set_spacing(spacing(note.settings))
         self.preview.set_text_color(note.settings.get("text-color", ""))
         runs = [self.with_full_path(run, folder) for run in block_runs(note.blocks)]
-        runs = problem_runs(note.problems) + runs        # what its style (style: school) has wrong
+        runs = problem_runs(named_problems(note.problems, document.title) if document.is_style
+                            else note.problems) + runs        # what its style (style: school) has wrong
         self.preview.show_runs(runs + backlink_runs(self.backlinks))
 
     def find_backlinks(self):

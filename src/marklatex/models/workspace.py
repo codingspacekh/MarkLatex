@@ -8,6 +8,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from marklatex.markup.style_page import style_page
+
 
 @dataclass
 class Document:
@@ -24,6 +26,16 @@ class Document:
     def is_file(self) -> bool:
         """True for a .md file opened from outside the notes folder."""
         return self.path is not None
+
+    @property
+    def is_style(self) -> bool:
+        """True for a style file (school.style): not Markdown, but how notes look."""
+        return self.path is not None and self.path.suffix.lower() == ".style"
+
+    @property
+    def page(self) -> str:
+        """What its preview and its PDF show: its text, or for a style examples of what it does."""
+        return style_page(self.text) if self.is_style else self.text
 
     @property
     def title(self) -> str:
@@ -70,13 +82,14 @@ class Workspace:
         return [document for document in self.documents if document.dirty]
 
     # ---------- changing ----------
-    def open(self, name: str, text: str, path: Path | None = None, read_only: bool = False) -> None:
+    def open(self, name: str, text: str, path: Path | None = None, read_only: bool = False,
+             previewing: bool = False) -> None:
         """Open a note in a new tab, or just switch to it if it's already open
         (then text is not used: the tab may have changes that aren't saved yet).
         For a file from outside the project, give its path too."""
         document = self.find(name)
         if document is None:
-            document = Document(name, text, text, path, read_only=read_only)
+            document = Document(name, text, text, path, previewing, read_only)
             self.documents.append(document)
             self._emit("opened", document)
         self.activate(name)
@@ -99,10 +112,12 @@ class Workspace:
         document.saved_text = document.text
         self._emit("saved", document)
 
-    def rename(self, old: str, new: str) -> None:
+    def rename(self, old: str, new: str, path: Path | None = None) -> None:
+        """path: where a file is now (a note has none)."""
         document = self.find(old)
         if document:
             document.name = new
+            document.path = path or document.path
             self._emit("renamed", document)
 
     def close(self, name: str) -> None:

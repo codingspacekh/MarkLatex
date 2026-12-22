@@ -10,6 +10,7 @@ from collections.abc import Iterable, Iterator
 from functools import lru_cache
 
 from marklatex.markup import parser
+from marklatex.markup.front_matter import split_front_matter
 from marklatex.models.note_store import NoteError, NoteStore
 from marklatex.models.workspace import Workspace
 
@@ -34,6 +35,13 @@ def tags_and_links(text: str) -> tuple[frozenset[str], tuple[str, ...]]:
     return frozenset(tags_in(text)), tuple(links_in(text))
 
 
+@lru_cache(maxsize=10_000)
+def styles_asked(text: str) -> tuple[str, ...]:
+    """The styles a note asks for: "style: school, exam" at its top -> school, exam."""
+    asked = split_front_matter(text)[0].get("style", "") if text.startswith("---") else ""
+    return tuple(name for part in asked.split(",") if (name := part.strip().removesuffix(".style")))
+
+
 def current_texts(store: NoteStore, workspace: Workspace) -> Iterator[tuple[str, str]]:
     """(name, text) for every note. An open tab may have newer text than its file,
     so we use the tab's text for those."""
@@ -54,8 +62,11 @@ class NoteIndex:
     def __init__(self, notes: Iterable[tuple[str, str]]) -> None:
         self.tags: defaultdict[str, set[str]] = defaultdict(set)      # tag -> notes with it
         self.links_to: defaultdict[str, set[str]] = defaultdict(set)  # name -> notes linking to it
+        self.asking: defaultdict[str, set[str]] = defaultdict(set)    # style -> notes asking for it
         for name, text in notes:
             tags, links = tags_and_links(text)
+            for style in styles_asked(text):
+                self.asking[style.casefold()].add(name)
             for tag in tags:
                 self.tags[tag].add(name)
             for target in links:
@@ -67,6 +78,10 @@ class NoteIndex:
 
     def notes_with_tag(self, tag: str) -> set[str]:
         return self.tags.get(tag, set())
+
+    def notes_with_style(self, style: str) -> set[str]:
+        """The notes that ask for it, with style: at their top."""
+        return self.asking.get(style.casefold(), set())
 
     def backlinks(self, name: str) -> list[str]:
         """The notes that link to this one, sorted."""

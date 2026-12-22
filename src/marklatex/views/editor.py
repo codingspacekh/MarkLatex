@@ -161,7 +161,10 @@ class Editor(ctk.CTkFrame):
             return "break"
         text, start, end = self.get_selection()
         known = self.presenter.known_styles if self.presenter else completion.Known
-        found = completion.suggest(text, end, forced, self.font_names(), known) if start == end else None
+        sheet = self.presenter is not None and self.presenter.is_style()
+        found = None
+        if start == end:                                # (nothing is selected)
+            found = completion.suggest(text, end, forced, self.font_names(), known, sheet)
         if found is None:
             self.close_list()
             return "break"

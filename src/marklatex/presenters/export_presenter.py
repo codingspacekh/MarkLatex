@@ -3,6 +3,7 @@ from pathlib import Path
 from marklatex.exporters import EXPORTERS
 from marklatex.markup.font_finder import missing_fonts
 from marklatex.markup.note import read_note
+from marklatex.markup.style_page import named_problems
 
 MOST = 8                                       # problems in a style told at once
 NEEDS_FILES = (".pdf", ".tex")                 # these put the fonts' files in: they must be found
@@ -29,18 +30,20 @@ class ExportPresenter:
         if not path:
             return
         try:
-            exporter.export(title, document.text, folder, path)
+            exporter.export(title, document.page, folder, path)
         except Exception as error:               # a PDF library can fail in many ways
             self.window.show_error(f"Couldn't export: {error}")
             return
         self.window.show_status(f"Exported {document.title} to {path}")
         if exporter.extension in NEEDS_FILES:
-            self.tell_missing_fonts(document.text, folder)
-        self.tell_style_problems(document.text, document.name, folder)
+            self.tell_missing_fonts(document.page, folder)
+        self.tell_style_problems(document, folder)
 
-    def tell_style_problems(self, text, name, folder):
+    def tell_style_problems(self, document, folder):
         """What the note's style (style: school) says that can't be read, or isn't there."""
-        problems = read_note(text, name, Path(folder)).problems
+        problems = read_note(document.page, document.name, Path(folder)).problems
+        if document.is_style:
+            problems = named_problems(problems, document.title)
         if problems:
             more = f"\n... and {len(problems) - MOST} more" if len(problems) > MOST else ""
             self.window.show_info("Style problems", "The note was exported, but some of its style was "

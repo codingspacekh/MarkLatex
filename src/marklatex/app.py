@@ -105,6 +105,7 @@ def build():
                 icon="markdown", side="right", group="note", menu="Export"),
         Command("Save", editor.save, key="s"),
         Command("New note", notes.new_note, key="n"),
+        Command("New style", notes.new_style),
         Command("New project", project.new_project),
         Command("Open a project", project.open_project),
         Command("Close the project", project.close_project),

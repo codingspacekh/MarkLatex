@@ -3,10 +3,11 @@ from pathlib import Path
 
 from marklatex.config import short_path
 from marklatex.markup.format import COMMANDS, insert_image, set_setting
-from marklatex.markup.highlighter import find_spans
+from marklatex.markup.highlighter import find_spans, style_spans
 from marklatex.markup.note import known_styles
 from marklatex.markup.stats import count_words, reading_minutes
 from marklatex.markup.styles import Known
+from marklatex.models.note_index import current_texts
 from marklatex.models.note_store import NO_PROJECT, NoteError, write_text_file
 from marklatex.presenters.later import Later
 
@@ -65,12 +66,13 @@ class EditorPresenter:
         """Colour the Markdown in the editor, and count the words."""
         document = self.workspace.active
         if document is not None:
-            self.editor.show_highlights(find_spans(document.text))
+            spans = style_spans if document.is_style else find_spans
+            self.editor.show_highlights(spans(document.text))
         self.update_counts()
 
     def update_counts(self):
         document = self.workspace.active
-        if document is None:
+        if document is None or document.is_style:      # (a style has no words to read)
             self.window.show_counts("")
             return
         words = count_words(document.text)
@@ -94,7 +96,20 @@ class EditorPresenter:
         document = self.workspace.active
         if document is None:
             return Known()
-        return known_styles(document.text, document.path.parent if document.path else self.store.folder)
+        if document.path:
+            return known_styles(document.text, document.path.parent)
+        others = ((name, text) for name, text in current_texts(self.store, self.workspace)
+                  if name != document.name)
+        return known_styles(document.text, self.store.folder, others)
+
+    def is_style(self):
+        """True if a style file is on screen: the suggestions are a style's from its first line."""
+        return self.workspace.active is not None and self.workspace.active.is_style
+
+    def can_format(self):
+        """Whether Markdown can be put in what is on screen (not in a style, or the app's own notes)."""
+        document = self.workspace.active
+        return document is not None and not document.read_only and not document.is_style
 
     # ---------- saving ----------
     def save_document(self, document):
@@ -187,7 +202,7 @@ class EditorPresenter:
 
     def format(self, command):
         """Ctrl+B, Ctrl+I ... : run a formatting command on the selection."""
-        if self.workspace.active is None or self.workspace.active.read_only:
+        if not self.can_format():
             return
         text, start, end = self.editor.get_selection()
         change = COMMANDS[command](text, start, end)
@@ -201,7 +216,7 @@ class EditorPresenter:
 
     def add_image(self):
         """The picture button: copy a picture into the project's images folder and link to it."""
-        if self.workspace.active is None or self.workspace.active.read_only:
+        if not self.can_format():
             return
         if not self.store.is_open:
             self.window.show_error(NO_PROJECT)
@@ -220,7 +235,7 @@ class EditorPresenter:
     def add_logo(self):
         """The logo button: copy a picture into the project's images folder, and put it at the left
         of the PDF's header on every page (logo: images/... in the note's settings)."""
-        if self.workspace.active is None or self.workspace.active.read_only:
+        if not self.can_format():
             return
         if not self.store.is_open:
             self.window.show_error(NO_PROJECT)

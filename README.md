@@ -530,6 +530,10 @@ Three styles come with the app: `style: exam`, `style: textbook` and `style: che
 (src/marklatex/assets/styles), and `style: textbook, school` puts yours over one of them. The
 editor suggests styles, names and values as you type.
 
+The project's styles are in the list of notes, under **Styles**; its + makes a new one, with a few
+things to change. A style file's preview (and its PDF) shows an example of each thing it styles
+(markup/style_page.py).
+
 A note asks for it with `style: school` in its settings, and uses the names with a dot:
 
 ```markdown

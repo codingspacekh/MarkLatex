@@ -11,6 +11,8 @@ from datetime import datetime
 from pathlib import Path
 
 EXTENSION = ".md"
+STYLE = ".style"                       # how notes look: school.style, for "style: school"
+STYLES = "styles"                      # they can be in notes/styles/ too
 IMAGES = "images"                      # pictures are copied into notes/images/
 BAD_CHARACTERS = '/\\:*?"<>|'          # not allowed in file names on Windows
 MAX_NAME = 60
@@ -29,6 +31,22 @@ class NoteInfo:
     """What the sidebar needs to know about one note."""
     name: str                          # "Shopping list", without .md
     modified: datetime
+
+
+@dataclass(frozen=True)
+class StyleInfo:
+    """A style in the sidebar: a school.style file, or a note other notes use as their style."""
+    name: str                          # what style: asks for: "school"
+    path: Path | None = None           # the file; None for a note
+
+    @property
+    def key(self) -> str:
+        """Its tab's name (see Document.name)."""
+        return self.name if self.path is None else str(self.path)
+
+    @property
+    def label(self) -> str:
+        return self.name if self.path is None else self.path.name
 
 
 class NoteStore:
@@ -147,6 +165,51 @@ class NoteStore:
         except FileNotFoundError:
             raise NoteError(f'There is no note called "{name}".') from None
 
+    # ---------- style files ----------
+    def list_styles(self) -> list[StyleInfo]:
+        """The .style files in the folder and its styles folder, sorted by name."""
+        if not self.is_open:
+            return []
+        folder = self.folder.resolve()
+        found = [StyleInfo(path.stem, path) for place in (folder, folder / STYLES)
+                 for path in place.glob(f"*{STYLE}") if path.is_file()]
+        return sorted(found, key=lambda style: style.name.casefold())
+
+    def has_style(self, path: str | Path | None) -> bool:
+        """True if path is one of the project's own style files."""
+        return path is not None and any(style.path == Path(path) for style in self.list_styles())
+
+    def create_style(self, name: str, text: str) -> Path:
+        self.check_open()
+        path = self.folder.resolve() / f"{self.free_style_name(name)}{STYLE}"
+        write_text_file(path, text)
+        return path
+
+    def rename_style(self, path: Path, new: str) -> Path:
+        """Rename a style file, where it is. Returns its new path."""
+        target = path.with_name(f"{self.free_style_name(new, ignore=path)}{STYLE}")
+        try:
+            os.replace(path, target)
+        except FileNotFoundError:                     # deleted outside the app
+            raise NoteError(f'There is no style called "{path.stem}".') from None
+        return target
+
+    def delete_style(self, path: Path) -> None:
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            raise NoteError(f'There is no style called "{path.stem}".') from None
+
+    def free_style_name(self, name: str, ignore: Path | None = None) -> str:
+        """The name, tidied, or NoteError if a style can't have it."""
+        name = check_name(name.strip().removesuffix(STYLE), "style")
+        if "," in name:                               # "style: school, exam" asks for two
+            raise NoteError("A style name can't contain a comma.")
+        if any(style.name.casefold() == name.casefold() and style.path != ignore
+               for style in self.list_styles()):
+            raise NoteError(f'There is already a style called "{name}".')
+        return name
+
     def add_image(self, source: str | Path) -> str:
         """Copy a picture into the images folder. Returns the path to write in the
         note, like "images/cat.png". A path inside the notes folder keeps working
@@ -213,14 +276,14 @@ def file_stamp(path: Path) -> tuple[int, int, int]:
     return stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size
 
 
-def check_name(name: str) -> str:
-    """Tidy a note name, or raise NoteError if it can't be a file name."""
+def check_name(name: str, what: str = "note") -> str:
+    """Tidy the name of a note (or of what), or raise NoteError if it can't be a file name."""
     name = " ".join(name.split())                     # trim and squash spaces
     if not name:
-        raise NoteError("Give the note a name.")
+        raise NoteError(f"Give the {what} a name.")
     if len(name) > MAX_NAME:
         raise NoteError(f"Keep the name under {MAX_NAME} characters.")
     bad = [c for c in BAD_CHARACTERS if c in name]
     if bad or name.startswith("."):
-        raise NoteError(f"A note name can't contain {' '.join(BAD_CHARACTERS)} or start with a dot.")
+        raise NoteError(f"A {what} name can't contain {' '.join(BAD_CHARACTERS)} or start with a dot.")
     return name

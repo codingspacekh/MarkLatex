@@ -65,6 +65,22 @@ RULES = [
 ]
 
 
+# A style file (school.style), in the same colours.
+STYLE_RULES = [
+    ("heading", re.compile(r"[^{}\n;]+(?=\{)")),                      # h2, .rule
+    ("link", re.compile(r"[\w-]+(?=[ \t]*:)")),                       # color:
+    ("code", re.compile(r'"[^"\n]*"')),                              # "Rule {number}"
+    ("comment", re.compile(r"/\*.*?(?:\*/|\Z)", re.DOTALL)),
+    ("khmer", KHMER_RUN),
+]
+
+
+def style_spans(text: str) -> list[tuple[str, int, int]]:
+    """The same as find_spans, for a style file."""
+    return [(tag, match.start(), match.end()) for tag, pattern in STYLE_RULES
+            for match in pattern.finditer(text)]
+
+
 def find_spans(text: str) -> list[tuple[str, int, int]]:
     """Every (tag, start, end) in the text, in the order of RULES."""
     spans = []

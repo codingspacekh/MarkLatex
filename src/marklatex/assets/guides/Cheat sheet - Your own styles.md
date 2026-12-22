@@ -24,17 +24,15 @@ A **style** says how things look, once: what colour a heading has, what a theore
 ## The first one
 
 ::: recipe
-1. In your notes folder, make a note called `school`, and put this in it:
+1. In the list of notes, press the **+** beside **Styles** (or File ▸ New Style…) and give it a name: `school`. It opens with a few things to change, and its preview shows an example of each:
 
-   ````
-   ```style
+   ```css
    h2       { color: blue; font: Moul; size: 16 }
    .theorem { background: #fff8e1; border-left: 3 solid orange; title: "Theorem" }
    .key     { color: red; bold: yes }
    ```
-   ````
 
-2. At the top of any other note, ask for it:
+2. At the very top of a note, ask for it:
 
    ```yaml
    ---
@@ -45,7 +43,9 @@ A **style** says how things look, once: what colour a heading has, what a theore
 3. Use your own names in its text: `[words]{.key}` and `::: theorem` ... `:::`.
 :::
 
-A plain file called `school.style`, with only the lines inside the block, works too. So does a `style` block in the note itself, for that note alone: this cheat sheet has one at its top. `style: school, exam` takes both, the second over the first.
+The style is a file, `school.style`, next to the notes. It is in the list under **Styles**, where the buttons at the foot rename and delete it too.
+
+A style can also be in a note: put a `style` block in it (three backquotes and `style`, then the lines, then three backquotes). It is for that note alone, like the one at the top of this cheat sheet; but `style: school` can ask for a note called `school` too, and then that note is under Styles. `style: school, exam` takes both, the second over the first.
 
 ### Three that come with the app
 
