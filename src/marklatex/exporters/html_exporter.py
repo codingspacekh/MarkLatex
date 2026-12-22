@@ -367,8 +367,7 @@ def page_css(settings: dict[str, str], values: dict[str, str]) -> str:
     boxes: list[str] = []                                  # every page's
     first: list[str] = []                                  # page 1's own
     for which, edge in (("header", "top"), ("footer", "bottom")):
-        colour = margin_look(settings, which).colour                    # header-color: red
-        strong = badge_colors(colour)[0] if colour else ""
+        strong = margin_look(settings, which).ink_alone()               # header-color: red
         look = f'font: 9pt "Source Sans 3", system-ui, sans-serif; color: {strong or "#57606a"};'
         lines = [(boxes, settings.get(which, ""))]
         if f"first-{which}" in settings:                  # page 1's own: @page :first

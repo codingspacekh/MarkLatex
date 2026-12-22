@@ -16,7 +16,7 @@ from marklatex.markup.khmer import has_khmer
 from marklatex.markup.latex.includes import Find, has_includes, with_includes
 from marklatex.markup.parser import FENCED_CODE, Block, every_block, in_words, parse_body, with_own_lengths
 from marklatex.markup.styled_blocks import dress
-from marklatex.markup.styles import Sheet, read_sheet, with_styles
+from marklatex.markup.styles import Known, Sheet, read_sheet, with_styles
 
 
 @dataclass(frozen=True)
@@ -98,6 +98,20 @@ def style_called(name: str, read: Callable[[str], str | None] | None) -> Sheet:
         return read_sheet(own.read_text(encoding="utf-8"), own.name)
     return Sheet(problems=[f'no style called "{name}": there is no {name}.style in the notes folder'],
                  used=True)
+
+
+def known_styles(text: str, folder: Path | None) -> Known:
+    """What a note's style: can ask for (the .style files next to it, and the app's own), and the
+    names its styles have."""
+    settings, body = split_front_matter(text)
+    sheet, _ = note_sheet(settings, body, files_in(folder) if folder else None)
+    try:
+        files = [path.stem for place in ((folder, folder / "styles") if folder else ())
+                 for path in place.glob("*.style")]
+    except OSError:
+        files = []
+    own = sorted(path.stem for path in assets.STYLES.glob("*.style"))
+    return Known(tuple(dict.fromkeys([*sorted(files), *own])), tuple(sheet.names()))
 
 
 def notes_in(folder: Path) -> Find:

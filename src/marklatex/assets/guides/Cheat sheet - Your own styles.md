@@ -47,11 +47,22 @@ A **style** says how things look, once: what colour a heading has, what a theore
 
 A plain file called `school.style`, with only the lines inside the block, works too. So does a `style` block in the note itself, for that note alone: this cheat sheet has one at its top. `style: school, exam` takes both, the second over the first.
 
+### Three that come with the app
+
+| Ask for | What it is | Its own names |
+|:--------|:-----------|:--------------|
+| `style: exam` | black and white, bold question numbers, `1 / 4` at the foot | `[3 marks]{.marks}`, `::: instructions`, `answer`, `solution` |
+| `style: textbook` | blue headings, a box for each kind of block, numbered | `[word]{.term}`, `::: theorem`, `definition`, `example`, `exercise`, `proof`, `remark` |
+| `style: cheat-sheet` | small letters in three columns on a turned page | `[words]{.key}`, `::: box`, `::: warn` |
+
+The blocks have Khmer names too, with Khmer titles: `::: ទ្រឹស្តីបទ`, `និយមន័យ`, `ឧទាហរណ៍`, `លំហាត់`, `សម្រាយ`, `ចម្លើយ`, `ដំណោះស្រាយ`. To change one a little, put yours after it: `style: textbook, school`.
+
 ## What you can style
 
 | Write | For |
 |:------|:----|
 | `page { ... }` | the paper and its margins |
+| `header { ... }` `footer { ... }` | the top and foot of every page |
 | `text { ... }` | the words of the whole note |
 | `headings { ... }` | every heading |
 | `h1 { ... }` to `h6 { ... }` | the headings with one `#`, two ... |
@@ -151,6 +162,23 @@ bullets 2 { marker: – red }
 | `text {` `font:` `khmer-font:` `size:` `color:` | the whole note's |
 | `text {` `align:` `indent:` `space-below:` `line-spacing:` `hyphenate:` | its paragraphs |
 | `page {` `paper:` `orientation:` `margin:` `columns:` | as in a note's settings: `paper: a4`, `margin: 2cm 3cm` |
+| `page {` `digits: khmer` | page numbers ១ ២ ៣ |
+| `headings {` `numbers: yes` | 1, 1.1 ... before `##` and `###` |
+
+### Headers and footers
+
+| Say | Values |
+|:----|:-------|
+| `words:` | left, centre and right, in quotes: `"Grade 12 \| {title} \| {page} of {pages}"` |
+| `first-words:` `last-words:` | the first page's own, the last page's own; `""` for none |
+| `color:` `background:` | its words, and a band behind them (the band is in the PDF only) |
+| `line:` | `line`, `double`, `thick`, `both`, `bar` or `none` |
+| `logo:` | a picture at the header's left: `images/logo.png` |
+
+```css
+header { words: "Grade 12 | | {date}"; color: white; background: #1d4e89 }
+footer { words: "| {page} / {pages} |"; line: none }
+```
 
 CSS's own names are understood as well: `font-size`, `font-weight: bold`, `text-align`, `margin-top`, `border-radius`, `background-color`.
 
@@ -159,6 +187,7 @@ CSS's own names are understood as well: `font-size`, `font-weight: bold`, `text-
 - **A note's own settings win.** With `font-size: 9` at its top, a note keeps it, whatever its style says. So does one heading's own `{.green}`, and a list in `::: list` or a table in `::: table`.
 - **A mistake is told, not hidden.** What can't be read is left out, and shown in red at the top of the preview with its line: `school.style, line 2: a heading can't have "colr" (did you mean "color"?)`. The rest still works.
 - **The PDF is exact; the preview is simpler.** The preview shows colours, fonts, sizes and boxes. Lines round a box, round corners and exact spaces are in the PDF and on the web page.
+- **The app suggests as you type**: styles after `style:`, your own names after `:::` and `[words]{.`, and in a style what can be said and its values. Ctrl+Space shows them all.
 - `/* ... */` is a comment.
 
 See also [[Cheat sheet - Document styles]] for the settings a note can have by itself.

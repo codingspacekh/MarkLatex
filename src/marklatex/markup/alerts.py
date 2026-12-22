@@ -62,6 +62,12 @@ def badge_colors(name: str, dark: bool = False) -> tuple[str, str]:
     return (dark_strong, dark_pale) if dark else (light_strong, light_pale)
 
 
+def lightness(colour: str) -> float:
+    """How light "#fff8e1" looks: 0 (black) to 1 (white)."""
+    red, green, blue = (int(colour[at:at + 2], 16) / 255 for at in (1, 3, 5))
+    return 0.299 * red + 0.587 * green + 0.114 * blue
+
+
 def band_colors(name: str, dark: bool = False) -> tuple[str, str]:
     """(behind, words) for a heading's band: dark ink, or a colour's strong one."""
     light_back, light_words, dark_back, dark_words = BAND_COLORS.get(name, BAND_COLORS["ink"])

@@ -159,7 +159,8 @@ class Editor(ctk.CTkFrame):
         if not self.suggesting or self.textbox.cget("state") != "normal":
             return "break"
         text, start, end = self.get_selection()
-        found = completion.suggest(text, end, forced, self.font_names()) if start == end else None
+        known = self.presenter.known_styles if self.presenter else completion.Known
+        found = completion.suggest(text, end, forced, self.font_names(), known) if start == end else None
         if found is None:
             self.close_list()
             return "break"

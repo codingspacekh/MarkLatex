@@ -4,15 +4,27 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from marklatex.assets import STYLES
 from marklatex.exporters import EXPORTERS
 from marklatex.markup.alerts import word_color
-from marklatex.markup.completion import where
+from marklatex.markup.completion import suggest, where
 from marklatex.markup.font_finder import missing_fonts
+from marklatex.markup.front_matter import margin_look
 from marklatex.markup.highlighter import find_spans
-from marklatex.markup.note import read_note
+from marklatex.markup.note import known_styles, read_note
 from marklatex.markup.parser import every_block, parse, parse_inline, plain_words
 from marklatex.markup.rich_text import BLOCK_LOOK, LOOK, block_runs, problem_runs
-from marklatex.markup.styles import Look, lightness, look_of, paint, read_look, read_sheet
+from marklatex.markup.style_suggestions import values
+from marklatex.markup.styles import (
+    SELECTORS,
+    Known,
+    Look,
+    lightness,
+    look_of,
+    paint,
+    read_look,
+    read_sheet,
+)
 from tests.screen import ROOT
 
 if ROOT is not None:
@@ -565,6 +577,126 @@ frame   { background: #fffbea }
         for line in (1, 3):                                                # the numbered one too
             backs = [preview.text.tag_cget(tag, "background") for tag in preview.text.tag_names(f"{line}.0")]
             self.assertIn(back, backs)
+
+
+class HeaderTest(Folder):
+    STYLE = ('page { digits: khmer }\nheadings { numbers: yes }\n'
+             'header { words: "Grade 12 | | {date}"; color: white; background: #1d4e89; line: thick }\n'
+             'footer { words: "| {page} |"; first-words: "start | |"; background: pale teal }')
+
+    def test_said_as_settings(self):
+        settings = read_note(noted(self.STYLE, "Hi"), "n").settings
+        self.assertEqual({name: value for name, value in settings.items() if name}, {
+            "page-digits": "khmer", "section-numbers": "yes", "header": "Grade 12 | | {date}",
+            "header-color": "white", "header-band": "#1d4e89", "header-rule": "thick", "footer": "| {page} |",
+            "first-footer": "start | |", "footer-band": "teal"})
+        self.assertEqual(read_sheet("header { background: blue }").settings, {"header-band": "solid blue"})
+        self.assertIn('"line: wavy" isn\'t understood', read_sheet("header { line: wavy }").problems[0])
+
+    def test_the_note_s_own_header_is_for_every_page(self):
+        settings = read_note(noted(self.STYLE, "Hi", "footer: mine"), "n").settings
+        self.assertEqual((settings["footer"], "first-footer" in settings), ("mine", False))
+        self.assertEqual(settings["header"], "Grade 12 | | {date}")
+
+    def test_colours(self):
+        def look(**said):
+            return margin_look({f"header-{name}": value for name, value in said.items()}, "header")
+        red, blue = look(band="red"), look(band="solid blue")
+        self.assertEqual((red.ink(), red.back()), ("#d1242f", "#ffebe9"))
+        self.assertEqual((look(color="red").ink(), look(color="red").back()), ("#d1242f", ""))
+        self.assertEqual((blue.ink(), blue.back()), ("#ffffff", "#0969da"))
+        dark = look(color="white", band="#1d4e89")
+        self.assertEqual((dark.ink(), dark.line(), dark.ink_alone()), ("#ffffff", "#1d4e89", "#1d4e89"))
+        self.assertEqual((look().ink(), look().back(), look(band="none").back()), ("", "", ""))
+
+    @unittest.skipIf(pymupdf is None, "needs PyMuPDF")
+    def test_pdf(self):
+        page = self.exported("pdf", noted(self.STYLE, "## One\n\nHi"))[0]
+        found = {span[0].strip(): span for span in letters(page)}
+        self.assertEqual(next(span[1] for name, span in found.items() if "Grade" in name), "#ffffff")
+        self.assertIn("#1d4e89", dict(filled(page)))
+        self.assertIn("start", found)
+        self.assertIn("1 One", page.get_text())
+
+    def test_no_white_words_where_there_is_no_band(self):
+        self.assertIn("color: #1d4e89;", self.exported("html", noted(self.STYLE, "Hi")))
+        self.assertIn("1D4E89", self.exported("tex", noted(self.STYLE, "Hi")).upper())
+
+
+class ReadyMadeTest(Folder):
+    BODY = {"exam": "[3 marks]{.marks}\n\n::: answer\nx\n:::\n\n::: ដំណោះស្រាយ\nx\n:::\n",
+            "textbook": "[side]{.term}\n\n::: theorem Pythagoras\nx\n:::\n\n::: ឧទាហរណ៍\nx\n:::\n",
+            "cheat-sheet": "[side]{.key}\n\n::: box\nx\n:::\n\n::: warn\nx\n:::\n"}
+
+    def test_each_is_read_without_a_problem(self):
+        self.assertEqual({path.stem for path in STYLES.glob("*.style")}, set(self.BODY))
+        for name, body in self.BODY.items():
+            note = read_note(f"---\nstyle: {name}\n---\n# T\n\n{body}", "n", self.folder)
+            self.assertEqual(note.problems, (), name)
+            self.assertEqual([block.kind for block in note.blocks],
+                             ["heading", "paragraph", "styled", "styled"], name)
+
+    def test_every_output(self):
+        for name, body in self.BODY.items():
+            for kind in ("html", "tex", *(["pdf"] if pymupdf else [])):
+                self.assertTrue(self.exported(kind, f"---\nstyle: {name}\n---\n# T\n\n{body}"))
+
+    def test_your_own_goes_over_it(self):
+        (self.folder / "mine.style").write_text(".term { color: red }", encoding="utf-8")
+        note = read_note("---\nstyle: textbook, mine\n---\n[a]{.term}", "n", self.folder)
+        self.assertIn("color: red", note.blocks[0].text)
+        self.assertIn("bold: yes", note.blocks[0].text)
+        (self.folder / "exam.style").write_text("h1 { color: pink }", encoding="utf-8")    # a name of its own
+        note = read_note("---\nstyle: exam\n---\n# T", "n", self.folder)
+        self.assertNotIn("footer", note.settings)
+
+
+class SuggestTest(Folder):
+    KNOWN = Known(("school", "exam"), ("theorem", "key", "ទ្រឹស្តី"))
+
+    def labels(self, text, forced=False):
+        found = suggest(text, len(text), forced, ("Moul", "Georgia"), lambda: self.KNOWN)
+        return [item.label for item in found.items] if found else []
+
+    def test_what_a_note_can_ask_for(self):
+        self.assertEqual(self.labels("---\nstyle: sc"), ["school"])
+        self.assertEqual(self.labels("---\nstyle: school, ", True), ["school", "exam"])
+
+    def test_its_own_names(self):
+        self.assertEqual(self.labels("::: th"), ["theorem"])
+        self.assertEqual(self.labels("::: ទ្រ"), ["ទ្រឹស្តី"])
+        self.assertEqual(self.labels("a [word]{.k"), ["key"])
+        self.assertEqual(self.labels("## Title {.k"), ["key"])
+        self.assertEqual(self.labels("::: fr"), ["frame"])
+
+    def test_in_a_style(self):
+        def said(text, forced=False):
+            return self.labels(f"```style\n{text}", forced)
+        self.assertEqual(said("he"), ["header", "headings"])
+        self.assertEqual(said("h2, tab"), ["table"])
+        self.assertEqual(said("h2 { color: red }\nfo"), ["footer", "formula"])
+        self.assertEqual(said("h2 { bord")[:2], ["border", "border-top"])
+        self.assertEqual(said('.a { title: "{number}"; col'), ["color"])
+        self.assertEqual(said("table {\n  lines: r"), ["rows"])
+        self.assertEqual(said("table { stripe: pale b"), ["pale blue"])
+        self.assertEqual(said("h2 { bold: "), [])
+        self.assertEqual(said("h2 { bold: ", True), ["yes", "no"])
+        self.assertEqual(said("h2 { font: Mo"), ["Moul"])
+        self.assertEqual(said("list 1 { marker: squ"), ["square"])
+        self.assertEqual(self.labels('[a]{style="col'), ["color"])
+        self.assertEqual(self.labels('[a]{style="bold: y'), ["yes"])
+
+    def test_what_is_suggested_can_be_read(self):
+        for selector, allowed in SELECTORS.items():
+            for name, kind in allowed.items():
+                for value in values(kind, name, ("Moul",)):
+                    self.assertEqual(read_look(f"{name}: {value}", selector)[1], [], f"{selector} {name}")
+
+    def test_the_styles_there_are(self):
+        known = known_styles("---\nstyle: school\n---\n```style\n.mine { bold: yes }\n```", self.folder)
+        self.assertEqual(known.files, ("school", "cheat-sheet", "exam", "textbook"))
+        self.assertEqual(known.names, ("theorem", "key", "mine"))
+        self.assertEqual(known_styles("", None).names, ())
 
 
 if __name__ == "__main__":

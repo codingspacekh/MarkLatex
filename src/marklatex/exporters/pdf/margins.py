@@ -9,7 +9,6 @@ from marklatex.exporters.pdf.fonts import fonts
 from marklatex.exporters.pdf.page import NotesPDF
 from marklatex.exporters.pdf.style import MUTED, RULE_COLOR, TEXT_COLOR, rgb
 from marklatex.exporters.pdf.words import Words
-from marklatex.markup.alerts import badge_colors
 from marklatex.markup.front_matter import (
     has_margins,
     logo_path,
@@ -80,12 +79,11 @@ def headers_and_footers(pdf: FPDF, settings: dict[str, str], values: dict[str, s
 def margin_line(pdf: FPDF, line: str, margin: Margin, settings: dict[str, str], logo: Path | None) -> None:
     """One header or footer: its band, its words in three parts, its line(s), its logo."""
     look = margin_look(settings, margin.which)
-    colour, band = look.colour, look.band
-    strong, pale = badge_colors(band or colour) if (band or colour) else ("", "")
-    words_colour = rgb(strong) if strong else MUTED
+    band, ink, line_colour = look.back(), look.ink(), look.line()
+    words_colour = rgb(ink) if ink else MUTED
     left, right = pdf.l_margin, pdf.w - pdf.r_margin
     if band:                                               # a pale band behind it
-        pdf.set_fill_color(*rgb(pale))
+        pdf.set_fill_color(*rgb(band))
         pdf.rect(left, margin.band[0], right - left, margin.band[1] - margin.band[0], style="F")
     if logo is not None:                                   # the picture, then the words after it
         try:
@@ -108,9 +106,9 @@ def margin_line(pdf: FPDF, line: str, margin: Margin, settings: dict[str, str], 
     if rule == "none":
         return
     if rule == "bar":
-        bar(pdf, taken, margin, rgb(strong) if strong else TEXT_COLOR)
+        bar(pdf, taken, margin, rgb(line_colour) if line_colour else TEXT_COLOR)
         return
-    pdf.set_draw_color(*(rgb(strong) if strong else RULE_COLOR))
+    pdf.set_draw_color(*(rgb(line_colour) if line_colour else RULE_COLOR))
     pdf.set_line_width(0.2 if rule != "thick" else 0.5)
     pdf.line(pdf.l_margin, margin.rule, right, margin.rule)
     if rule == "double":                                   # a second line, a little away

@@ -30,9 +30,10 @@ from marklatex.markup.alerts import (
     WORD_COLORS,
     badge_colors,
     heading_look,
+    lightness,
     word_color,
 )
-from marklatex.markup.front_matter import NO, PAPERS, YES
+from marklatex.markup.front_matter import NO, PAPERS, RULES, YES
 from marklatex.markup.list_looks import read_marker
 from marklatex.markup.spacing import Length, evaluate
 
@@ -49,7 +50,10 @@ BOX = {**{f"padding-{side}": "length" for side in SIDES}, **{f"border-{side}": "
 TITLE = {"title": "words", "title-color": "colour", "title-background": "colour", "title-font": "font"}
 HEADING = {**WORDS, **BOX, "align": "left center right"}
 PAGE = {"paper": "paper", "orientation": "portrait landscape", "columns": "1 2 3", "margin": "setting",
-        **{f"margin-{side}": "setting" for side in (*SIDES, "inside", "outside")}}
+        **{f"margin-{side}": "setting" for side in (*SIDES, "inside", "outside")}, "digits": "khmer latin"}
+FOOTER = {"words": "words", "first-words": "words", "last-words": "words", "color": "colour",
+          "background": "colour", "line": " ".join(RULES)}
+HEADER = {**FOOTER, "logo": "words"}
 TEXT = {"font": "font", "khmer-font": "font", "size": "points", "color": "colour", "align": "left justify",
         "indent": "setting", "space-below": "setting", "line-spacing": "number", "hyphenate": "yes"}
 QUOTE = {**WORDS, **BOX}
@@ -66,7 +70,8 @@ ALERTS = ("alerts", "note", "tip", "important", "warning", "caution", "quotation
 HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 # Everything a style file can name, and what can be said about it. "." is any .name.
 SELECTORS: dict[str, dict[str, str]] = {
-    "page": PAGE, "text": TEXT, "headings": HEADING, **{name: HEADING for name in HEADINGS},
+    "page": PAGE, "header": HEADER, "footer": FOOTER, "text": TEXT,
+    "headings": {**HEADING, "numbers": "yes"}, **{name: HEADING for name in HEADINGS},
     **{name: LIST for kind in LISTS for name in (kind, *(f"{kind} {level}" for level in range(1, 5)))},
     "table": TABLE, "formula": FORMULA, "code": CODE, "quote": QUOTE, "frame": QUOTE,
     **{name: {**QUOTE, **TITLE} for name in ALERTS},
@@ -92,7 +97,19 @@ AS_SETTINGS = {**{("page", name): name for name in PAGE},
                                                     "hyphenate")},
                ("text", "size"): "font-size", ("text", "color"): "text-color",
                ("text", "space-below"): "paragraph-gap", ("headings", "font"): "heading-font",
-               ("formula", "align"): "formulas"}
+               ("headings", "numbers"): "section-numbers", ("page", "digits"): "page-digits",
+               **{(which, said): setting.replace("*", which) for which in ("header", "footer")
+                  for said, setting in (("words", "*"), ("first-words", "first-*"), ("last-words", "last-*"),
+                                        ("color", "*-color"), ("background", "*-band"), ("line", "*-rule"))},
+               ("header", "logo"): "logo", ("formula", "align"): "formulas"}
+
+
+
+def as_setting(name: str, value: str) -> str:
+    """A style's value as the setting called name has it: a header-band: blue is a pale one."""
+    if not name.endswith("-band") or value == NONE or value.startswith("#"):
+        return value
+    return value.removeprefix("pale ") if value.startswith("pale ") else f"solid {value}"
 
 
 # ---------------------------------------------------------------- one look
@@ -208,12 +225,6 @@ def classes_look(style: str) -> Look:
     return Look(tuple((name, value) for name, value in said.items() if value))
 
 
-def lightness(colour: str) -> float:
-    """How light "#fff8e1" looks: 0 (black) to 1 (white)."""
-    red, green, blue = (int(colour[at:at + 2], 16) / 255 for at in (1, 3, 5))
-    return 0.299 * red + 0.587 * green + 0.114 * blue
-
-
 def paint(said: str, dark: bool = False, behind: bool = False) -> str:
     """A style's colour as "#d1242f": red, pale red (as a badge has behind it) or a #colour. In
     the dark preview a light #colour behind words is made dark, and dark words are made light."""
@@ -224,7 +235,8 @@ def paint(said: str, dark: bool = False, behind: bool = False) -> str:
     if dark and name.startswith("#") and (lightness(colour) > 0.5) == behind:
         hue, _, strong = colorsys.rgb_to_hls(*(int(colour[at:at + 2], 16) / 255 for at in (1, 3, 5)))
         light, strong = (0.15, min(strong, 0.35)) if behind else (0.72, min(strong, 0.85))
-        colour = "#%02x%02x%02x" % tuple(round(255 * part) for part in colorsys.hls_to_rgb(hue, light, strong))
+        parts = colorsys.hls_to_rgb(hue, light, strong)
+        colour = "#" + "".join(f"{round(255 * part):02x}" for part in parts)
     return colour
 
 
@@ -412,7 +424,7 @@ class Sheet:
         """This sheet, and what only the other one says."""
         looks = {name: self.looks.get(name, Look()).over(under.looks.get(name))
                  for name in (*under.looks, *self.looks)}
-        return Sheet(looks, {**without_margins(under.settings, self.settings), **self.settings},
+        return Sheet(looks, {**without_replaced(under.settings, self.settings), **self.settings},
                      [*under.problems, *self.problems], self.used or under.used)
 
     def names(self) -> list[str]:
@@ -434,7 +446,7 @@ class Sheet:
 
     def under(self, settings: dict[str, str]) -> dict[str, str]:
         """A note's settings, with this sheet's under them: the note's own win."""
-        return {**without_margins(self.settings, settings), **settings}
+        return {**without_replaced(self.settings, settings), **settings}
 
     def without_what(self, settings: Mapping[str, str]) -> "Sheet":
         """This sheet, without what the note says itself with heading-font: or list-indent:."""
@@ -448,17 +460,20 @@ class Sheet:
         return dataclasses.replace(self, looks=looks)
 
 
-def without_margins(settings: dict[str, str], over: Mapping[str, str]) -> dict[str, str]:
-    """A note's margin: 2cm is for every side, so a style's margin-left: isn't kept then."""
-    if "margin" not in over and "margins" not in over:
-        return settings
-    return {name: value for name, value in settings.items() if not name.startswith("margin")}
+def without_replaced(settings: dict[str, str], over: Mapping[str, str]) -> dict[str, str]:
+    """A note's margin: 2cm is for every side, so a style's margin-left: isn't kept then. Its
+    header: is for every page, so neither is a style's for the first page."""
+    gone = ["margin"] if "margin" in over or "margins" in over else []
+    for which in {"header", "footer"} & set(over):
+        gone += [f"first-{which}", f"last-{which}"]
+    return {name: value for name, value in settings.items() if not name.startswith(tuple(gone))}
 
 
 COMMENT = re.compile(r"/\*.*?(?:\*/|\Z)", re.DOTALL)
 RULE = re.compile(r"""([^{}]*)\{((?:"[^"\n]*"|'[^'\n]*'|[^{}])*)(\}|\Z)""")
 NAMES = re.compile(r"(?:[^\n]*,[ \t]*\n)*[^\n]*\s*\Z")         # the last line, and those ending in a comma
-KINDS = {"page": "the page", "text": "the text", "headings": "a heading",
+KINDS = {"page": "the page", "header": "the header", "footer": "the footer",
+         "text": "the text", "headings": "a heading",
          **{name: "a heading" for name in HEADINGS}, ".": "a style of your own", "table": "a table",
          "formula": "a formula", "code": "a code block", "quote": "a quote", "frame": "a frame",
          **{name: "a list" for name in SELECTORS if name.split()[0] in LISTS},
@@ -500,8 +515,9 @@ def read_sheet(text: str, name: str = "") -> Sheet:
                                     KINDS["." if kind.startswith(".") else kind])
             for at, words in wrong:
                 problem(rule.start(2) + at, words)
-            said = {AS_SETTINGS[kind, one]: value for one, value in look.said if (kind, one) in AS_SETTINGS}
-            settings = {**without_margins(settings, said), **said}
+            said = {setting: as_setting(setting, value) for one, value in look.said
+                    if (setting := AS_SETTINGS.get((kind, one)))}
+            settings = {**without_replaced(settings, said), **said}
             rest = look.without(one for one, _ in look.said if (kind, one) in AS_SETTINGS)
             if rest or kind.startswith("."):
                 looks[kind] = rest.over(looks.get(kind))
@@ -531,6 +547,13 @@ def unknown_selector(name: str) -> str:
     hint = f'did you mean "{near[0]}"?' if near else f'a style of your own starts with a dot: ".{name}"' \
         if re.fullmatch(r"[^\s.{}:#>]+", name) else "it can be page, text, h1, list, table ... or .name"
     return f'there is no "{name}" to style ({hint})' if name else "a { with no name before it"
+
+
+@dataclass(frozen=True)
+class Known:
+    """The styles there are, for the suggestions while typing."""
+    files: tuple[str, ...] = ()                                # what style: can ask for
+    names: tuple[str, ...] = ()                                # the note's own: theorem, key ...
 
 
 # ---------------------------------------------------------------- styles in a note's text

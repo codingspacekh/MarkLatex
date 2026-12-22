@@ -430,8 +430,8 @@ class LatexWriter:
         """The \\fancyhead and \\fancyfoot lines of one page style: left | centre | right."""
         lines = [r"\fancyhf{}"]
         for which, line, command in (("header", header, r"\fancyhead"), ("footer", footer, r"\fancyfoot")):
-            colour = margin_look(self.settings, which).colour
-            ink = rf"\color{{{self.colour(badge_colors(colour)[0])}}}" if colour else ""
+            colour = margin_look(self.settings, which).ink_alone()
+            ink = rf"\color{{{self.colour(colour)}}}" if colour else ""
             parts = list(three_parts(line)) if line else ["", "", ""]
             if which == "header" and logo:
                 parts[0] = rf"\raisebox{{-0.3\height}}{{\includegraphics[height=7mm]{{{logo}}}}}\ " + \
@@ -441,7 +441,7 @@ class LatexWriter:
             parts[1], parts[2] = self.margin_words(parts[1], values), self.margin_words(parts[2], values)
             shown = [bool(words) for words in parts]
             if margin_look(self.settings, which).rule == "bar" and any(shown):    # a thick line beside
-                strong = self.colour(badge_colors(colour)[0]) if colour else "black"      # the words
+                strong = self.colour(colour) if colour else "black"                       # the words
                 bar = rf"\textcolor{{{strong}}}{{\rule[0.35ex]{{0.2\headwidth}}{{2.5pt}}}}"
                 at = shown.index(True) if shown[0] or shown[1] else 2
                 parts[at] = rf"{bar}\ {parts[at]}" if at == 2 else rf"{parts[at]}\ {bar}"
@@ -463,7 +463,7 @@ class LatexWriter:
         kind = margin_look(self.settings, which).rule if words else "none"
         command = r"\headrule" if which == "header" else r"\footrule"
         width = {"none": "0pt", "bar": "0pt", "thick": "1pt"}.get(kind, "0.4pt")
-        ink = rf"\color{{{self.colour(badge_colors(colour)[0])}}}" if colour else ""
+        ink = rf"\color{{{self.colour(colour)}}}" if colour else ""
         if kind == "double":
             return (rf"\renewcommand{{{command}}}{{{{{ink}\hrule height 0.8pt\vspace{{1pt}}"
                     r"\hrule height 0.4pt}\vspace{-1.2pt}}")

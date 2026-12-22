@@ -4,7 +4,9 @@ from pathlib import Path
 from marklatex.config import short_path
 from marklatex.markup.format import COMMANDS, insert_image, set_setting
 from marklatex.markup.highlighter import find_spans
+from marklatex.markup.note import known_styles
 from marklatex.markup.stats import count_words, reading_minutes
+from marklatex.markup.styles import Known
 from marklatex.models.note_store import NO_PROJECT, NoteError, write_text_file
 from marklatex.presenters.later import Later
 
@@ -86,6 +88,13 @@ class EditorPresenter:
             elif document.path:
                 title += f"  ({short_path(document.path.parent)})"
             self.window.show_title(title, document.dirty)
+
+    def known_styles(self):
+        """The styles the note can ask for and use, for the editor's suggestions."""
+        document = self.workspace.active
+        if document is None:
+            return Known()
+        return known_styles(document.text, document.path.parent if document.path else self.store.folder)
 
     # ---------- saving ----------
     def save_document(self, document):

@@ -1,0 +1,26 @@
+/* An exam paper: black and white, its questions numbered in bold, room to breathe.
+   Names of its own: [3 marks]{.marks}, ::: instructions, ::: answer, ::: solution
+   (and in Khmer: ::: សេចក្តីណែនាំ, ::: ចម្លើយ, ::: ដំណោះស្រាយ). */
+
+page     { paper: a4; margin: 2cm }
+text     { align: justify; line-spacing: 1.1 }
+footer   { words: "| {page} / {pages} |" }
+
+headings { color: black }
+h1       { align: center; size: 18; border-bottom: 1.5 double; padding-bottom: 2mm }
+h2       { size: 13; background: pale gray; padding: 1.5mm 3mm; space-above: 6mm }
+h3       { size: 12; space-above: 4mm }
+
+numbers 1 { marker: bold; gap: 2.5mm }
+table     { lines: all; header-background: pale gray }
+
+.marks   { bold: yes; italic: yes }
+.instructions, .សេចក្តីណែនាំ { border: 1 solid; padding: 3mm 4mm }
+.instructions   { title: "Instructions" }
+.សេចក្តីណែនាំ  { title: "សេចក្តីណែនាំ" }
+.answer, .ចម្លើយ { border: 0.7 dashed gray; padding: 3mm 4mm }
+.answer         { title: "Answer" }
+.ចម្លើយ        { title: "ចម្លើយ" }
+.solution, .ដំណោះស្រាយ { border-left: 2 solid green; padding: 1mm 4mm; title-color: green }
+.solution       { title: "Solution" }
+.ដំណោះស្រាយ    { title: "ដំណោះស្រាយ" }

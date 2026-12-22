@@ -525,6 +525,11 @@ note     { title: "ចំណាំ"; radius: 2mm }
 .key     { color: red; bold: yes }
 ```
 
+`header` and `footer` can be styled too (`header { words: "Grade 12 | | {page}"; background: #1d4e89 }`).
+Three styles come with the app: `style: exam`, `style: textbook` and `style: cheat-sheet`
+(src/marklatex/assets/styles), and `style: textbook, school` puts yours over one of them. The
+editor suggests styles, names and values as you type.
+
 A note asks for it with `style: school` in its settings, and uses the names with a dot:
 
 ```markdown
@@ -610,7 +615,8 @@ A header and a footer can hold **bold**, *italic* and $formulas$. More settings:
     page-start: 2                                   the first page's number
     page-digits: khmer                              page numbers in Khmer digits: ១ ២ ៣
     header-color: red                               its words and line in a colour (footer-color: too)
-    header-band: red                                a pale band of the colour behind it (footer-band: too)
+    header-band: red                                a pale band of the colour behind it (footer-band: too);
+                                                   solid red or #1d4e89: a dark one, its words white
     header-rule: double                             two lines under it; none, thick, bar (beside its words), both (footer-rule: too)
     logo: images/logo.png                           a picture at the left of the header
 

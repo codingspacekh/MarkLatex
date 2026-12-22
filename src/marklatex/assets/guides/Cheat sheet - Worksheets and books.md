@@ -39,7 +39,7 @@ footer: {author} | | Page {page} of {pages}
 | `section-numbers: yes` | numbers the headings: 1, 1.1, 1.1.1 (`3`: chapter 3's 3.1, 3.1.1) |
 | `header-rule: double` | the line under the header: `none`, `thick`, `double` |
 | `header-color: blue` | the header's words and line in a colour |
-| `header-band: blue` | a pale band of colour behind the header |
+| `header-band: blue` | a pale band of colour behind the header; `solid blue` or `#1d4e89` for a dark one |
 | `logo: images/logo.png` | a picture at the left of the header |
 | `paper: a5 landscape` | A3 to A6, B5, letter or legal; `landscape` turns it |
 | `margin: 2cm` | the margins (`2cm 3cm`: top and bottom, then the sides; `margin-left:` one side) |

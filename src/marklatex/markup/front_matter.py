@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from marklatex.markup.alerts import ALERT_COLORS, BADGE_COLORS
+from marklatex.markup.alerts import ALERT_COLORS, BADGE_COLORS, badge_colors, lightness, word_color
 
 # --- on the first line, then "name: value" lines (or blank ones), then --- again.
 FRONT_MATTER = re.compile(r"\A---[ \t]*\n((?:[ \t]*[\w-]+[ \t]*:.*\n|[ \t]*\n)*)---[ \t]*(?:\n|\Z)")
@@ -285,16 +285,49 @@ def formulas_left(settings: dict[str, str]) -> bool:
 
 @dataclass(frozen=True)
 class MarginLook:
-    """How a header (or footer) looks: header-color, header-band and header-rule."""
-    colour: str                  # a colour's name for its words and line, or ""
-    band: str                    # a colour's name for a pale band behind it, or ""
+    """How a header (or footer) looks: header-color, header-band and header-rule. The colours
+    below are "#1a7f37", or "" for the usual one."""
+    colour: str                  # its words and line: a colour's name or #1a7f37, or ""
+    band: str                    # behind it: blue (pale), solid blue or #1a7f37, or ""
     rule: str                    # its line: one of RULES
+
+    def back(self) -> str:
+        """The band's colour."""
+        name = self.band.removeprefix("solid ")
+        if not self.band:
+            return ""
+        return strong_color(name) if name != self.band or name.startswith("#") else badge_colors(name)[1]
+
+    def ink(self) -> str:
+        """Its words' colour. On a dark band they are white, if it isn't said."""
+        if self.colour:
+            return strong_color(self.colour)
+        if self.band.startswith(("#", "solid ")):
+            return "#ffffff" if lightness(self.back()) < 0.55 else ""
+        return badge_colors(self.band)[0] if self.band else ""
+
+    def ink_alone(self) -> str:
+        """Its words' colour where the band isn't drawn (a web page, LaTeX): not white on white."""
+        ink = strong_color(self.colour) if self.colour else ""
+        if not ink or not self.band or lightness(ink) < 0.7:
+            return ink
+        back = self.back()
+        return back if lightness(back) < 0.7 else ""
+
+    def line(self) -> str:
+        """Its line's colour: the band's own on a dark band."""
+        return self.back() if self.band.startswith(("#", "solid ")) else self.ink()
+
+
+def strong_color(name: str) -> str:
+    """A header's colour: a name (red, white) or #1a7f37; grey for a name there isn't."""
+    return badge_colors(name)[0] if name in BADGE_COLORS else word_color(name) or badge_colors(name)[0]
 
 
 def margin_look(settings: dict[str, str], which: str) -> MarginLook:
     """which is "header" or "footer"."""
-    return MarginLook(settings.get(f"{which}-color", "").strip().lower(),
-                      settings.get(f"{which}-band", "").strip().lower(),
+    colour, band = (settings.get(f"{which}-{part}", "").strip().lower() for part in ("color", "band"))
+    return MarginLook("" if colour == "none" else colour, "" if band == "none" else band,
                       settings.get(f"{which}-rule", "line").strip().lower())
 
 

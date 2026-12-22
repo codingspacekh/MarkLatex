@@ -1,0 +1,18 @@
+/* A cheat sheet: small letters in three columns on a turned page, every formula in a pale band.
+   Names of its own: [words]{.key}, ::: box, ::: warn. */
+
+page     { paper: a4 landscape; margin: 1cm; columns: 3 }
+text     { size: 8.5; space-below: 0.4em }
+
+h1       { size: 14; color: white; background: #24292f; padding: 1.5mm 3mm; align: center; space-below: 2mm }
+h2       { size: 10.5; color: white; background: #1d4e89; padding: 0.8mm 2mm; space-above: 3mm; space-below: 1mm }
+h3       { size: 9.5; color: #1d4e89; space-above: 2mm; space-below: 0.5mm }
+
+list     { indent: 1.3em }
+table    { lines: rows; header-background: pale blue; padding: 0.5mm 1.5mm; size: 8 }
+formula  { background: #f3f7fb; padding: 0.8mm 2mm; space-above: 1mm; space-below: 1mm }
+code     { size: 7.5; padding: 1mm 2mm; background: #f3f7fb }
+
+.key     { bold: yes; color: red }
+.box     { border: 0.7 solid blue; radius: 1mm; padding: 1mm 2mm; space-above: 1mm; space-below: 1mm }
+.warn    { background: pale yellow; border-left: 2 solid yellow; padding: 1mm 2mm }

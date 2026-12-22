@@ -13,6 +13,7 @@ A suggestion's text can hold CURSOR: the cursor goes there once it is put in, li
 inside the first { } of \\frac{}{}.
 """
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from marklatex.markup import list_looks, plot
@@ -21,6 +22,8 @@ from marklatex.markup.format import Change
 from marklatex.markup.front_matter import ALERT_KINDS, FONT_SETTINGS, NOTE_SETTINGS
 from marklatex.markup.parser import MATH_FENCES, TABLE_LINES, ends_fence, is_fence
 from marklatex.markup.shapes import BOX, SHAPES
+from marklatex.markup.style_suggestions import Choice, in_look, in_sheet
+from marklatex.markup.styles import Known
 
 CURSOR = "‸"
 MOST = 12                                                  # at most this many in the list
@@ -103,6 +106,7 @@ multicolumn=multicolumn{2}{c}{‸}|a cell 2 columns wide  multirow=multirow{2}{*
 
 FENCES = [Suggestion("plot", "plot\n‸\n```", "a graph or drawing"),
           Suggestion("variation", "variation\nx: ‸\nf'(x): \nf(x): \n```", "a table of variations"),
+          Suggestion("style", "style\n‸\n```", "how this note looks: h2 { color: blue }"),
           Suggestion("mermaid", "mermaid\n‸\n```", "a diagram"),
           Suggestion("python", "python\n‸\n```", "Python code")]
 DIVS = [Suggestion("frame", "frame ‸", "a frame with coloured corners (plain: only a thin box)"),
@@ -182,7 +186,7 @@ WORD_BEFORE = re.compile(r"[\w'-]*$")
 
 
 def where(text: str, offset: int) -> tuple[str, str]:
-    """(place, the line so far): place is "settings", "plot", "variation", "code",
+    """(place, the line so far): place is "settings", "plot", "variation", "style", "code",
     "math" or "text"."""
     before = text[:offset]
     lines = before.split("\n")
@@ -198,7 +202,7 @@ def where(text: str, offset: int) -> tuple[str, str]:
         elif row.strip().startswith(MATH_OPENERS) and not closed_on_line(row):
             math = not math                                # $$ on its own line opens or closes
     if fence:
-        return (fence if fence in ("plot", "variation") else "code"), line
+        return (fence if fence in ("plot", "variation", "style") else "code"), line
     if math or odd_dollars(line):
         return "math", line
     return "text", line
@@ -218,10 +222,12 @@ def odd_dollars(line: str) -> bool:
 
 # ---------------------------------------------------------------- the suggestions
 
-def suggest(text: str, offset: int, forced: bool = False, fonts: tuple[str, ...] = ()) -> Found | None:
+def suggest(text: str, offset: int, forced: bool = False, fonts: tuple[str, ...] = (),
+            known: Callable[[], Known] = Known) -> Found | None:
     """What could go at the cursor, or None. Without forced (Ctrl+Space), something
     must have been typed first, so the list doesn't pop up all the time. fonts are
-    the names of the fonts the computer has, for font: and {font="..."}."""
+    the names of the fonts the computer has, for font: and {font="..."}. known() gives the
+    styles there are: it is only asked where one could go."""
     place, line = where(text, offset)
     if place == "code":
         return None
@@ -230,7 +236,10 @@ def suggest(text: str, offset: int, forced: bool = False, fonts: tuple[str, ...]
         choices = MATH_COMMANDS if place in ("math", "plot") else TEXT_COMMANDS + MATH_COMMANDS
         return found(offset - len(command[0]), offset, command[0], choices, forced or len(command[0]) > 1)
     if place == "settings":
-        return setting_suggestions(line, offset, forced, fonts)
+        return setting_suggestions(line, offset, forced, fonts, known)
+    if place == "style":
+        sheet = text[:offset].rpartition("```style")[2].partition("\n")[2]
+        return style_found(in_sheet(sheet, fonts), offset, forced)
     if place == "plot":
         return plot_suggestions(line, offset, forced)
     if place == "variation":
@@ -238,7 +247,14 @@ def suggest(text: str, offset: int, forced: bool = False, fonts: tuple[str, ...]
             return None
         typed = line.lstrip()
         return found(offset - len(typed), offset, typed, VARIATION_LINES, forced or bool(typed))
-    return markdown_suggestions(line, offset, forced, fonts)
+    return markdown_suggestions(line, offset, forced, fonts, known)
+
+
+def style_found(asked: tuple[str, list[Choice]], offset: int, forced: bool) -> Found | None:
+    """What style_suggestions.py found, for the list."""
+    typed, choices = asked
+    return found(offset - len(typed), offset, typed, [Suggestion(*choice) for choice in choices],
+                 forced or bool(typed))
 
 
 def found(start: int, end: int, typed: str, choices: list[Suggestion], show: bool) -> Found | None:
@@ -253,7 +269,8 @@ def found(start: int, end: int, typed: str, choices: list[Suggestion], show: boo
     return Found(start, end, items)
 
 
-def setting_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, ...] = ()) -> Found | None:
+def setting_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, ...] = (),
+                        known: Callable[[], Known] = Known) -> Found | None:
     """In the settings at the top: a setting's name, or one of its values."""
     name, colon, value = line.partition(":")
     if not colon:
@@ -265,6 +282,8 @@ def setting_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, 
     if name.strip().lower() in FONT_SETTINGS:
         values = list(fonts)
     typed = value.lstrip()
+    if name.strip().lower() == "style":                    # style: school, ex
+        values, typed = list(known().files), value.rpartition(",")[2].lstrip()
     choices = [Suggestion(word, word) for word in values]
     return found(offset - len(typed), offset, typed, choices, forced or bool(typed))
 
@@ -294,18 +313,23 @@ def plot_suggestions(line: str, offset: int, forced: bool) -> Found | None:
     return found(offset - len(typed), offset, typed, choices, forced or bool(typed))
 
 
-def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, ...] = ()) -> Found | None:
+def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, ...] = (),
+                         known: Callable[[], Known] = Known) -> Found | None:
     """```plot, ::: frame, > [!NOTE], ## Title {.band}, [words]{font="Moul"}, {fill}."""
     if family := re.search(r'\]\{\s*font\s*=\s*"([^"}]*)$', line):    # [words]{font="Mo
         choices = [Suggestion(name, f'{name}"}}') for name in fonts]
         return found(offset - len(family[1]), offset, family[1], choices, True)
-    if brace := re.search(r"\]\{(f[a-z]*)$", line):              # [words]{f
+    if look := re.search(r'\]\{\s*style\s*=\s*"([^"}]*)$', line):     # [words]{style="col
+        return style_found(in_look(look[1], "words", fonts), offset, True)
+    if brace := re.search(r"\]\{([fs][a-z]*)$", line):          # [words]{f
         return found(offset - len(brace[1]), offset, brace[1],
-                     [Suggestion("font", 'font="‸"}', "these words in another font")], True)
+                     [Suggestion("font", 'font="‸"}', "these words in another font"),
+                      Suggestion("style", 'style="‸"}', "how these words look: color: red; bold: yes")], True)
     if fence := re.fullmatch(r" {0,3}```(\w*)", line):
         return found(offset - len(fence[1]), offset, fence[1], FENCES, forced or bool(fence[1]))
-    if div := re.fullmatch(r"\s*:::+\s*(\w*)", line):
-        return found(offset - len(div[1]), offset, div[1], DIVS, forced or bool(div[1]))
+    if div := re.fullmatch(r"\s*:::+\s*([^\s{}]*)", line):
+        own = [Suggestion(name, f"{name} ‸\n\n:::", "a style of your own") for name in known().names]
+        return found(offset - len(div[1]), offset, div[1], own + DIVS, forced or bool(div[1]))
     if frame := re.fullmatch(r"\s*:::+\s*frame\s+(\w*)", line):
         colours = [Suggestion(colour, colour) for colour in [*COLOURS, "plain"]]
         return found(offset - len(frame[1]), offset, frame[1], colours, True)
@@ -313,14 +337,15 @@ def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str,
         words = [*list_looks.LOOKS, *COLOURS, *list_looks.BULLET_NAMES] if said[1] == "list" else TABLE_LINES
         choices = [Suggestion(word, word) for word in words if word[0].isalpha()]
         return found(offset - len(said[2]), offset, said[2], choices, True)
-    if shaped := re.search(r"(?<!^)\]\{(?:[^{}]*\s)?\.([\w-]*)$", line):     # [1]{.cir, [EASY]{.gr
-        looks = (*SHAPES, BOX, "solid", "outline", *COLOURS, "underline")
+    if shaped := re.search(r"(?<!^)\]\{(?:[^{}]*\s)?\.([^\s{}.]*)$", line):  # [1]{.cir, [EASY]{.gr
+        looks = (*known().names, *SHAPES, BOX, "solid", "outline", *COLOURS, "underline")
         choices = [Suggestion(look, look) for look in looks]
         return found(offset - len(shaped[1]), offset, shaped[1], choices, True)
     if alert := re.fullmatch(r"\s*>\s*\[!(\w*)", line):
         return found(offset - len(alert[1]), offset, alert[1], ALERTS, True)
-    if look := re.search(r"^#{1,6}\s.*\{[^}]*\.([\w-]*)$", line):
-        return found(offset - len(look[1]), offset, look[1], LOOKS, True)
+    if look := re.search(r"^#{1,6}\s.*\{[^}]*\.([^\s{}.]*)$", line):
+        own = [Suggestion(name, name, "a style of your own") for name in known().names]
+        return found(offset - len(look[1]), offset, look[1], own + LOOKS, True)
     if fill := re.search(r"(?<!\])\{([fsvn][a-z]*)$", line):       # Name: {fi, {sp
         return found(offset - len(fill[1]), offset, fill[1], FILLS, True)
     return None

@@ -46,6 +46,7 @@ marklatex = ["assets/*.png", "assets/*.ico",   # the app icon, installed with th
                   "assets/fonts/*",                 # and the PDF's fonts
                   "assets/words/*",                 # and the Khmer word list
                   "assets/guides/*",                # and the cheat sheets
+                  "assets/styles/*",                # and the ready-made styles
                   "assets/samples/*"]               # and the sample documents
 
 [tool.ruff]                                         # the linter: ruff check .

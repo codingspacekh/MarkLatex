@@ -1,0 +1,38 @@
+/* A textbook: blue headings, and a box of its own for each theorem, definition and example.
+   Names of its own: [word]{.term}, ::: theorem, definition, example, exercise, proof, remark
+   (and in Khmer: ទ្រឹស្តីបទ, និយមន័យ, ឧទាហរណ៍, លំហាត់, សម្រាយ, សម្គាល់). */
+
+page     { paper: a4; margin: 2.2cm }
+text     { align: justify; line-spacing: 1.1 }
+header   { words: "{title} | | {page}"; color: #1d4e89 }
+
+h1       { size: 24; color: white; background: #1d4e89; padding: 5mm 6mm; space-below: 6mm }
+h2       { size: 16; color: #1d4e89; border-bottom: 1.5 solid #1d4e89; space-above: 8mm }
+h3       { size: 13; color: teal; space-above: 5mm }
+
+numbers 1 { marker: blue circle; gap: 1mm }
+bullets   { marker: • blue }
+table     { lines: rows; header-background: #1d4e89; header-color: white; stripe: #f3f7fb }
+quote     { border-left: 2 solid gray }
+alerts    { radius: 1.5mm }
+
+.term       { bold: yes; color: #1d4e89 }
+.theorem, .ទ្រឹស្តីបទ { background: #fff8e1; border-left: 3 solid orange; padding: 3mm 4mm; title-color: orange }
+.definition, .និយមន័យ { background: pale blue; border-left: 3 solid blue; padding: 3mm 4mm; title-color: blue }
+.example, .ឧទាហរណ៍ { border: 0.7 solid teal; radius: 1.5mm; padding: 3mm 4mm; title-color: teal }
+.exercise, .លំហាត់ { background: pale purple; radius: 1.5mm; padding: 3mm 4mm; title-color: purple }
+.proof, .សម្រាយ { border-left: 1 solid gray; padding: 1mm 4mm }
+.remark, .សម្គាល់ { italic: yes; padding: 0 4mm }
+
+.theorem    { title: "Theorem {number}" }
+.definition { title: "Definition {number}" }
+.example    { title: "Example {number}" }
+.exercise   { title: "Exercise {number}" }
+.proof      { title: "Proof" }
+.remark     { title: "Remark" }
+.ទ្រឹស្តីបទ  { title: "ទ្រឹស្តីបទ {number}" }
+.និយមន័យ    { title: "និយមន័យ {number}" }
+.ឧទាហរណ៍    { title: "ឧទាហរណ៍ {number}" }
+.លំហាត់      { title: "លំហាត់ {number}" }
+.សម្រាយ     { title: "សម្រាយ" }
+.សម្គាល់     { title: "សម្គាល់" }
