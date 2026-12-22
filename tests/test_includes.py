@@ -68,6 +68,18 @@ class IncludesTest(unittest.TestCase):
         self.assertIn("One", words)
         self.assertIn("First", words)
 
+    def test_a_book_of_contents_then_chapters_has_no_empty_page(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            path = self.folder / "book.pdf"
+            book = "\\tableofcontents\n\n\\include{Chapter 1}\n\n\\newpage\n\nEnd.\n"
+            EXPORTERS["pdf"].export("Book", book, self.folder, path)
+            import pymupdf
+            pages = [page.get_text() for page in pymupdf.open(stream=path.read_bytes())]
+        self.assertEqual(len(pages), 3)                     # the contents, chapter 1, the end
+        self.assertIn("Contents", pages[0])
+        self.assertIn("First", pages[1])
+
 
 if __name__ == "__main__":
     unittest.main()

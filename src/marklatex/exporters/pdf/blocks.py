@@ -233,6 +233,8 @@ class BlockWriter:
             self.size, self.line = size, line
         elif block.kind == "toc":                          # [TOC]: written when the PDF is done
             keep_pages(pdf, len(block.rows), pdf.numbering if isinstance(pdf, NotesPDF) else str)
+            return                                         # (no gap: the page after them is new,
+                                                           # so a \newpage after them stays one)
         elif block.kind == "footnotes":                    # at the end: a short line, then them
             pdf.ln(LINE * 0.6)
             pdf.set_draw_color(*RULE_COLOR)
