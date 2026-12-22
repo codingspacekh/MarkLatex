@@ -1,4 +1,19 @@
 {
+  "1.2.0": [
+    "Projects: each folder of notes is a project, begun empty or as a Book, Exam paper, Worksheet or Cheat sheet; your notes from before are the first one",
+    "A welcome page with your recent projects; the cheat sheets and samples open to read, and Copy into this project makes one yours",
+    "Import LaTeX: File ▸ Import LaTeX… makes a note of a .tex file, with its settings, pictures and references, and lists what to check",
+    "Your own styles, written like CSS: a school.style file (or a ```style block) sets how headings, lists, tables and boxes look; exam, textbook and cheat-sheet are ready to use",
+    "60 fonts: 22 Khmer and 38 English, from textbook to fancy, for a whole note or only its headings or lists",
+    "200 icons by name, like :book:, and emoji in colour in the PDF",
+    "Page borders and watermarks: page-border: and watermark: DRAFT at a note's top",
+    "Pictures with a width, ![cat](cat.png){width=45%}, side by side and in tables",
+    "Spaces by numbers and names: {space 2cm}, {vspace answer}, ::: indent and ::: center; and lists that line up as in LaTeX",
+    "More LaTeX in your words: minipage, \\newcommand, \\cref, \\pageref, colours in tables and author-year citations",
+    "The code and the preview scroll together without the lag",
+    "New to read: the MarkLatex user guide, a maths cheat sheet, and guides to styles, fonts and icons",
+    "Fixed: an empty bibliography, an empty \\hspace{} and a command that uses itself twice no longer stop the app"
+  ],
   "1.1.0": [
     "LaTeX in your words: \\section, \\textbf, \\emph, itemize, enumerate, tabular, theorem, figure and \\footnote work outside formulas too",
     "More formulas: the physics package (\\dv, \\pdv, \\abs, \\ket), \\nicefrac, \\pu, CD diagrams, smallmatrix, dcases, alignedat and more",

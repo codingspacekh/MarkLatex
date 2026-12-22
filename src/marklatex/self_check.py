@@ -1,7 +1,7 @@
 """marklatex --self-check: the installed app checks itself, without a window, before
 an installer is published (tools/build_installer.py runs it on the app it built).
-It checks what a missing file in the installer would break: the fonts, the cheat
-sheets and samples, formulas, drawings, Khmer, every export, the licences and
+It checks what a missing file in the installer would break: the fonts, icons and styles,
+the cheat sheets and samples, formulas, drawings, Khmer, every export, the licences and
 tkinter. It prints what it checked, and ends with an error if anything is wrong.
 """
 import os
@@ -11,10 +11,13 @@ from pathlib import Path
 
 NOTE = """---
 title: Self-check
+style: textbook
+watermark: DRAFT
+page-border: double blue
 ---
 # Self-check ក
 
-A formula $\\frac{a}{b} = \\sqrt{x^2}$, a reaction $\\ce{2H2 + O2 -> 2H2O}$, H~2~O and a note[^1].
+A formula $\\frac{a}{b} = \\sqrt{x^2}$, a reaction $\\ce{2H2 + O2 -> 2H2O}$, H~2~O and a note[^1]. An icon :book:, an emoji 😀.
 
 ```plot
 axes: x "x", y "y", numbers
