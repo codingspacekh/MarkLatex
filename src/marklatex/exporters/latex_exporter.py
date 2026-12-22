@@ -110,7 +110,7 @@ class LatexExporter(Exporter):
 
 def escape(text: str) -> str:
     """Plain words as LaTeX: 50% -> 50\\%, a_b -> a\\_b."""
-    return SPECIAL_LETTER.sub(lambda found: SPECIAL[found[0]], text)
+    return SPECIAL_LETTER.sub(lambda found: SPECIAL[found[0]], text).replace("\u2003", r"\quad{}")
 
 
 def maths(latex: str) -> str:

@@ -24,7 +24,8 @@ from marklatex.markup.alerts import (
 )
 from marklatex.markup.formulas import formula
 from marklatex.markup.khmer import KHMER_RUN, has_khmer, word_breaks
-from marklatex.markup.rich_text import COLOR, FONT, ROW, Run, Table
+from marklatex.markup.list_layout import EDGE, GAP, column
+from marklatex.markup.rich_text import BOX, COLOR, FONT, LISTS, MARKERS_APART, ROW, Run, Table
 from marklatex.markup.table_layout import STOPS, lay_out
 from marklatex.views.fonts import add_app_fonts, tk_family
 from marklatex.views.repaint import quiet_scrollbar
@@ -32,6 +33,9 @@ from marklatex.views.theme import FONTS, PREVIEW, code_family, is_dark, mode, sl
 
 EMPTY_MESSAGE = "The preview shows up here."
 MAX_PICTURE = (480, 360)
+EM_SPACE = "\u2003"
+BOX_EDGE = 16                   # pixels from the side of a quote or a box to its words
+SMALL = 0.85                    # ::: small
 PADDING = 24                    # pixels between the preview's edge and its text
 RESIZE_DELAY = 120              # ms to wait after a resize before laying tables out again
 FILL = "fill"                   # a mark: where the next piece goes in (it moves along after it)
@@ -62,6 +66,9 @@ class Preview(ctk.CTkFrame):
         self.note_fonts = ("", "")           # the note's own font: and khmer-font:, if any
         self.notes_folder = None             # where its fonts folder may be
         self.font_tags = {}                  # (family, font) -> a tag with that font
+        self.marker_widths = {}              # (marker, size) -> pixels
+        self.places_kept = {}                # (lists, size) -> where the words of each list start
+        self.margin_tags = set()             # tags that say where a list's lines start
         self.color_tags = set()              # [words]{color=red}: "color:red", a tag of that colour
         self.runs = None                     # what is shown now (while filling: the part done)
         self.wanted = None                   # what is to be shown: runs, once filling is done
@@ -110,6 +117,8 @@ class Preview(ctk.CTkFrame):
         if (font, khmer_font) != self.note_fonts or folder != self.notes_folder:
             self.note_fonts, self.notes_folder = (font, khmer_font), folder
             self.make_tags()
+            self.stop_filling()
+            self.runs = None                 # all of it goes in again: lists and tables were measured
 
     def usable(self, name):
         """Tk's name for the font called name, or None if it can't be found (fonts.py)."""
@@ -171,6 +180,7 @@ class Preview(ctk.CTkFrame):
         for name in self.font_tags.values():             # sizes may have changed: made again
             self.text.tag_delete(name)
         self.font_tags = {}
+        self.marker_widths, self.places_kept = {}, {}
         # Tables are measured in bold: a little too wide is fine, too narrow is not.
         self.table_font = tkfont.Font(family=family, size=-size, weight="bold")
         def font(scale=1.0, **style):
@@ -182,18 +192,14 @@ class Preview(ctk.CTkFrame):
             "h2": dict(font=font(1.35, bold=True), spacing1=6, spacing3=8),
             "h3": dict(font=font(1.15, bold=True), spacing1=4, spacing3=6),
             "li": dict(font=font(), lmargin1=12, lmargin2=34, spacing3=4),
-            "quote": dict(font=font(italic=slanted), lmargin1=16, lmargin2=16,
+            "quote": dict(font=font(italic=slanted), lmargin1=BOX_EDGE, lmargin2=BOX_EDGE,
                           spacing1=6, spacing3=10),
             "quote_li": dict(font=font(italic=slanted), lmargin1=28, lmargin2=50, spacing3=4),
             # An alert (> [!TIP]): a coloured box. Its colours come from alert_tip ... (apply_colors)
-            "alert_title": dict(font=font(bold=True), lmargin1=16, lmargin2=16, spacing1=8, spacing3=4),
-            "alert": dict(font=font(), lmargin1=16, lmargin2=16, rmargin=8, spacing3=6),
+            "alert_title": dict(font=font(bold=True), lmargin1=BOX_EDGE, lmargin2=BOX_EDGE,
+                                spacing1=8, spacing3=4),
+            "alert": dict(font=font(), lmargin1=BOX_EDGE, lmargin2=BOX_EDGE, rmargin=8, spacing3=6),
             "alert_li": dict(font=font(), lmargin1=28, lmargin2=50, rmargin=8, spacing3=4),
-            # A list inside a list (rich_text.deeper), moved in one more step each time.
-            **{f"nest{level}": dict(lmargin1=12 + 24 * level, lmargin2=34 + 24 * level)
-               for level in range(1, 5)},
-            **{f"box_nest{level}": dict(lmargin1=28 + 24 * level, lmargin2=50 + 24 * level)
-               for level in range(1, 5)},                  # (in a quote, lists start at 28)
             "codeblock": dict(font=(code_family(), -(size - 1)), lmargin1=12, lmargin2=12,
                               spacing1=1, spacing3=1),
             "rule": dict(font=font(), justify="center", spacing3=10),
@@ -218,9 +224,9 @@ class Preview(ctk.CTkFrame):
             "footnote": dict(), "footnote_rule": dict(spacing1=18),
             "dt": dict(font=font(bold=True), spacing1=4),  # a definition list's word,
             "dd": dict(font=font(), lmargin1=24, lmargin2=24, spacing3=6),   # and its meaning
-            "small": dict(font=font(0.85)),              # ::: small (grey: apply_colors)
-            "small_bold": dict(font=font(0.85, bold=True)),
-            "small_italic": dict(font=font(0.85, italic=True)),
+            "small": dict(font=font(SMALL)),             # ::: small (grey: apply_colors)
+            "small_bold": dict(font=font(SMALL, bold=True)),
+            "small_italic": dict(font=font(SMALL, italic=True)),
             "code": dict(font=(code_family(), -(size - 1))),
             "h1_code": dict(font=(code_family(), -round(size * 1.5))),     # `code` in a heading
             "h2_code": dict(font=(code_family(), -round(size * 1.2))),
@@ -259,7 +265,6 @@ class Preview(ctk.CTkFrame):
         }
         tags["word_break"] = dict(font=(family, -1))     # made last: its tiny font wins
         tags["line_break"] = dict(spacing3=2)            # a line ending in \: the next one close under
-        tags["hang"] = dict()                            # ... and under the words (hang_tag)
         for name, options in tags.items():
             self.text.tag_configure(name, **options)
         self.text.tag_raise("link")               # links win over the block's colour
@@ -400,6 +405,7 @@ class Preview(ctk.CTkFrame):
         before = self.text.index(FILL)
         self.making = []
         self.numbered += 1
+        run = run.map_runs(self.with_wide_spaces) if isinstance(run, Table) else self.with_wide_spaces(run)
         if isinstance(run, Table):
             tag = f"table-{self.numbered}"
             self.making.append(tag)
@@ -410,6 +416,14 @@ class Preview(ctk.CTkFrame):
         if isinstance(counted, tuple):           # (older Pythons give a tuple, or None for 0)
             counted = counted[0]
         return counted or 0
+
+    def with_wide_spaces(self, run):
+        """\\quad is an em space, which few fonts have (Tk then takes a narrow one from
+        another font): as many ordinary spaces as are that wide instead."""
+        if EM_SPACE not in run.text or "code" in run.tags or "codeblock" in run.tags:
+            return run
+        spaces = max(1, round(self.size / max(1, self.marker_width("\u00a0", 1.0))))
+        return Run(run.text.replace(EM_SPACE, "\u00a0" * spaces), run.tags, run.target)
 
     def place(self, places):
         """The index this many places from the start (a picture takes one place)."""
@@ -425,6 +439,7 @@ class Preview(ctk.CTkFrame):
 
     def insert_run(self, run, extra_tags, name):
         """name: a tag of its own, if the run is a link (to find where it goes)."""
+        run = self.with_margins(run)
         if "image" in run.tags:
             self.insert_picture(run)
             return
@@ -457,24 +472,62 @@ class Preview(ctk.CTkFrame):
             self.targets[name] = run.target
             self.making.append(name)
             tags = tags + (name,)
-        if "hang" in tags:                       # after a line break in a list item
-            tags = tags + (self.hang_tag(tags),)
         if self.khmer and not extra_tags and "code" not in tags and has_khmer(run.text):
             self.insert_khmer(run.text, tags)
             return
         self.insert_words(run.text, tags)
 
-    def hang_tag(self, tags):
-        """A tag that starts a line where the lines after the first one start (lmargin2):
-        after a line break in a list item, under the item's words, not its number."""
-        order = self.text.tag_names()            # every tag, the weakest first
-        margin = 0
-        for tag in sorted((tag for tag in tags if tag in order), key=order.index):
-            if self.text.tag_cget(tag, "lmargin2"):
-                margin = int(float(str(self.text.tag_cget(tag, "lmargin2"))))
-        name = f"hang_{margin}"
-        self.text.tag_configure(name, lmargin1=margin)
-        self.text.tag_raise(name)
+    # ---------- lists ----------
+    def with_margins(self, run):
+        """A run in a list, its lists: tag swapped for one with the margins of its line: its
+        words, and their other lines, start where all of the list's words do. A marker ends
+        a gap before that, and a tab goes on from it to the words."""
+        lists = next((tag for tag in run.tags if tag.startswith(LISTS)), None)
+        if lists is None:
+            return run
+        scale = SMALL if "small" in run.tags else 1.0
+        places = self.words_places(lists, scale)
+        words, text = places[-1], run.text
+        if "marker" in run.tags:
+            markers = text.removesuffix(MARKERS_APART).split(MARKERS_APART)    # VI. ក.: two lists'
+            text = "\t".join(markers) + "\t"
+            starts = [place - round(GAP * self.size * scale) - self.marker_width(marker, scale)
+                      for marker, place in zip(markers, places[-len(markers):], strict=True)]
+            margins = self.margin_tag(starts[0], words, (*starts[1:], words))
+        else:                                    # (code or a quote in the item: its own margin too)
+            base = run.tags[0]
+            own = 0 if base.endswith("li") else round(float(self.text.tag_cget(base, "lmargin1") or 0))
+            margins = self.margin_tag(words + own, words + own)
+        return Run(text, tuple(margins if tag == lists else tag for tag in run.tags), run.target)
+
+    def words_places(self, lists, scale):
+        """Where the words of each list start (pixels), the outer list first (list_layout.py)."""
+        if (lists, scale) not in self.places_kept:
+            em, at, places = self.size * scale, 0.0, []
+            for level in lists.removeprefix(LISTS).split("/"):
+                if level == BOX:
+                    at += BOX_EDGE
+                    continue
+                at += 0 if places else EDGE * em
+                at += column([self.marker_width(marker, scale) for marker in level.split("|")], em)
+                places.append(round(at))
+            self.places_kept[lists, scale] = places
+        return self.places_kept[lists, scale]
+
+    def marker_width(self, marker, scale):
+        """How wide a marker (or a space) is, in the font it is shown in."""
+        if (marker, scale) not in self.marker_widths:
+            family = (self.khmer_family() if has_khmer(marker) else None) or self.font_family()
+            self.marker_widths[marker, scale] = \
+                tkfont.Font(family=family, size=-round(self.size * scale)).measure(marker)
+        return self.marker_widths[marker, scale]
+
+    def margin_tag(self, first, others, stops=()):
+        """A tag for lines that start at first, and after they wrap at others (pixels)."""
+        name = f"margin_{first}_{others}_{'_'.join(map(str, stops))}"
+        if name not in self.margin_tags:         # (a new tag is over the others: its margins win)
+            self.margin_tags.add(name)
+            self.text.tag_configure(name, lmargin1=first, lmargin2=others, tabs=stops)
         return name
 
     def copy_words(self, event=None):
@@ -600,7 +653,9 @@ class Preview(ctk.CTkFrame):
             tag = f"equation-{self.numbered}"
             self.making.append(tag)
             middle = max(0, (self.line_width - picture.width()) // 2)
-            self.text.tag_configure(tag, lmargin1=30 if "math_left" in run.tags else middle)
+            margin = next((tag for tag in run.tags if tag.startswith("margin_")), "math_left")
+            left = self.text.tag_cget(margin, "lmargin1")          # formulas: left, or a list item's
+            self.text.tag_configure(tag, lmargin1=left if "math_left" in run.tags else middle)
             self.text.tag_add(tag, start)
 
     def insert_badge(self, run, extra_tags):
@@ -615,7 +670,8 @@ class Preview(ctk.CTkFrame):
             self.badges[key] = ImageTk.PhotoImage(badge_image(*key))
         start = self.text.index(FILL)
         self.text.image_create(FILL, image=self.badges[key], align="center", padx=2)
-        for tag in run.tags[:1] + extra_tags:              # its block's style (a heading's ...)
+        margins = tuple(tag for tag in run.tags if tag.startswith("margin_"))
+        for tag in run.tags[:1] + margins + extra_tags:    # its block's style (a heading's ...)
             self.text.tag_add(tag, start)
 
     def font_scale(self, tag):
@@ -676,7 +732,11 @@ class Preview(ctk.CTkFrame):
         if picture is None:
             self.text.insert(FILL, f"[missing picture: {run.text}]", ("muted",) + run.tags)
         else:
+            start = self.text.index(FILL)
             self.text.image_create(FILL, image=picture, padx=4, pady=4)
+            for tag in run.tags:
+                if tag.startswith("margin_"):                  # in a list item: under its words
+                    self.text.tag_add(tag, start)
 
     def load_picture(self, path):
         if path not in self.pictures:

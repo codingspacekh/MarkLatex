@@ -161,6 +161,7 @@ A note can be written the LaTeX way too: paste the body of a `.tex` file and it 
 | `\begin{theorem}[Name]` (`lemma`, `definition`, `proof` ...) | a box: Theorem 1 (Name) |
 | `\begin{tabular}{lc}` with `&` and `\\` | a table |
 | `\begin{figure}` `\includegraphics{a.png}` `\caption{...}` | a picture, and Figure 1: ... |
+| `one\quad two\qquad three` | one\quad two\qquad three |
 | `\footnote{...}` `\href{url}{words}` `verbatim` | a footnote, a link, code |
 
 ## Tables with merged cells

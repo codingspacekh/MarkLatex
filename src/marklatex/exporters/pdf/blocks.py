@@ -41,6 +41,7 @@ from marklatex.markup import plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look
 from marklatex.markup.formulas import formula
 from marklatex.markup.latex.captions import TABLE_WORDS
+from marklatex.markup.list_layout import EDGE, GAP, column
 from marklatex.markup.numbering import list_marker
 from marklatex.markup.parser import Block, as_written, parse_inline, task
 
@@ -48,6 +49,10 @@ PICTURE_WIDTH = 300                     # a picture's width, in fpdf2's pixels (
 PROBLEM = (207, 34, 46)                 # red: a line of a ```plot block that couldn't be read
 CAPTION_ROOM = 3 * LINE                 # room under a picture or table for its caption (mm), with
                                         # the gaps between them
+
+
+# A list item's marker, and where it ends (mm from the column's left side).
+Mark = tuple[str, float]
 
 
 def captioned(following: Block | None) -> bool:
@@ -170,8 +175,8 @@ class BlockWriter:
         self.line: float = LINE                           # mm
         self.indent: float = 0                            # mm: more inside a quote
         self.in_item = 0                                  # > 0 under a list item
-        self.lead: tuple[str, float] | None = None        # VI. ក.: the "VI. " (and its width) before ក.
-        self.beside_formula: tuple[str, float] | None = None   # 3. $$x$$: its "3. " and where that goes
+        self.lead: list[Mark] = []                        # VI. ក.: the "VI." before ក.
+        self.beside_formula: list[Mark] = []              # 3. $$x$$: its "3."
         self.italic = False                               # True inside a quote
         self.color: tuple[int, int, int] = TEXT_COLOR     # the words' colour
         self.justify = getattr(pdf, "justify", False) is True   # align: justify
@@ -251,7 +256,8 @@ class BlockWriter:
             pdf.ln(LINE * 0.3)
             size, line = self.size, self.line
             self.size, self.line = SIZE * SMALL, LINE * SMALL
-            self.lines(block.items, indent=self.indent + 6, marker=lambda n: f"{n}. ")
+            self.marked_lines([f"{n}." for n in range(1, len(block.items) + 1)], block.items,
+                              self.indent + EDGE * self.size / pdf.k)
             self.size, self.line = size, line
         elif block.kind == "index":                        # \\printindex: each word, and its pages
             self.write(Block("heading", block.title, level=2))
@@ -262,7 +268,7 @@ class BlockWriter:
                 where = ", ".join([numbering(page) for page in found] + ([f"*{see}*"] if see else []))
                 self.lines([words + (f", {where}" if where else "")], indent=self.indent + 6 * int(level))
         elif block.kind == "bibliography":                 # the references: [1] its words
-            self.lines(block.items, indent=self.indent, marker=lambda n: f"[{n}]")
+            self.marked_lines([f"[{n}]" for n in range(1, len(block.items) + 1)], block.items, self.indent)
             pdf.ln(LINE * 0.3)
         elif block.kind == "rule":                         # a light line across the page
             pdf.ln(LINE * 0.6)
@@ -315,42 +321,55 @@ class BlockWriter:
                 next_area(pdf)                              # "So:" with its answer
             self.lines([block.text], indent=self.indent, italic=self.italic, justify=self.justify)
         else:
-            numbered = block.kind == "numbered"
-            ticks = {n: ticked for n, (ticked, _) in enumerate(map(task, block.items), start=1)}
-            def marker(n: int) -> str:
-                box = "" if ticks.get(n) is None else ("☑ " if ticks[n] else "☐ ")   # - [ ], - [x]
-                if box and not numbered:
-                    return box
-                return f"{list_marker(block, n)} {box}" if numbered else f"{BULLET} "
-            for number, item in enumerate(block.items, start=1):
-                item = task(item)[1]
-                measure = Words(pdf, self.size, gap=0)     # how wide its marker is: "III. "
-                room = measure.width(measure.pieces(marker(number))) + width_of(pdf, " ")
-                inner_blocks = block.nested.get(number - 1, [])
-                if not item and inner_blocks and inner_blocks[0].kind == "math":
-                    lead, back = self.lead or ("", 0)      # 3. $$x = 1$$: its number goes beside
-                    self.lead = None                       # the formula (display)
-                    self.beside_formula = (lead + marker(number), self.indent + 6 - back)
-                elif self.lead:                              # VI. ក. ...: this list is on the line
-                    lead, back = self.lead                 # of the item it is in, after its number
-                    self.lead = None
-                    self.lines([item], indent=self.indent + 6 - back, italic=self.italic, start=number,
-                               marker=lambda n, lead=lead: lead + marker(n), justify=self.justify)
-                elif not item and inner_blocks and inner_blocks[0].kind in ("list", "numbered"):
-                    self.lead = (marker(number), room)    # its first line is its list's first item
-                else:
-                    self.lines([item], indent=self.indent + 6, italic=self.italic, start=number,
-                               marker=marker, justify=self.justify)
-                for at, inner in enumerate(inner_blocks):  # under the item: a list's markers,
-                    step = room if inner.kind in ("list", "numbered") else 6 + room   # and words,
-                    self.indent += step                    # go under the item's words, not
-                    self.in_item += 1                      # under its number
-                    self.inner(inner, inner_blocks[at + 1:at + 3])
-                    self.in_item -= 1
-                    self.indent -= step
-                if isinstance(pdf, NotesPDF):
-                    pdf.past_beside()
+            self.list_items(block)
         pdf.ln(LINE * 0.5)                                 # a gap after the block
+
+    def list_items(self, block: Block) -> None:
+        """A list. All its words start at one place, as far in as its widest marker needs,
+        and its markers end at one place before them (list_layout.py). What is under an
+        item (its own lists, more paragraphs, formulas) starts where its words do."""
+        em = self.size / self.pdf.k                        # (mm)
+        numbered = block.kind == "numbered"
+        markers = []
+        for number, item in enumerate(block.items, start=1):
+            ticked = task(item)[0]                         # - [ ], - [x]
+            box = "" if ticked is None else "☑" if ticked else "☐"
+            markers.append(" ".join(filter(None, (list_marker(block, number), box))) if numbered
+                           else box or BULLET)
+        outer = self.indent
+        edge = 0 if self.in_item else EDGE * em
+        words_at = outer + edge + column(map(self.marker_width, markers), em)
+        for number, (item, marker) in enumerate(zip(block.items, markers, strict=True)):
+            item = task(item)[1]
+            marks = [*self.lead, (marker, words_at - GAP * em)]
+            self.lead = []
+            inner_blocks = block.nested.get(number, [])
+            starts = inner_blocks[0].kind if inner_blocks and not item else ""
+            if starts == "math":                           # 3. $$x = 1$$: its number goes beside
+                self.beside_formula = marks                # the formula (display)
+            elif starts in ("list", "numbered"):           # VI. ក. ...: its first line is its
+                self.lead = marks                          # list's first item
+            else:
+                self.lines([item], indent=words_at, italic=self.italic, marks=marks, justify=self.justify)
+            self.indent = words_at
+            self.in_item += 1
+            for at, inner in enumerate(inner_blocks):
+                self.inner(inner, inner_blocks[at + 1:at + 3])
+            self.in_item -= 1
+            self.indent = outer
+            if isinstance(self.pdf, NotesPDF):
+                self.pdf.past_beside()
+
+    def marker_width(self, marker: str) -> float:
+        measure = Words(self.pdf, self.size, gap=0)
+        return measure.width(measure.pieces(marker))
+
+    def marked_lines(self, markers: list[str], items: list[str], indent: float = 0) -> None:
+        """Items with their markers, like a list's: the footnotes, the references."""
+        em = self.size / self.pdf.k
+        words_at = indent + column(map(self.marker_width, markers), em)
+        for marker, item in zip(markers, items, strict=True):
+            self.lines([item], indent=words_at, marks=[(marker, words_at - GAP * em)])
 
     def band(self, block: Block) -> None:
         """A heading in a band across the page: its words in the band's colour, on it."""
@@ -619,58 +638,53 @@ class BlockWriter:
         self.indent, self.italic, self.color = saved
         self.pdf.set_text_color(*self.color)
 
-    def lines(self, texts: list[str], indent: float = 0, italic: bool = False, marker=None,
-              start: int = 1, color: tuple[int, int, int] | None = None, family: str = "",
+    def lines(self, texts: list[str], indent: float = 0, italic: bool = False,
+              marks: list[Mark] | None = None, color: tuple[int, int, int] | None = None, family: str = "",
               center: bool = False, underline: bool = False, justify: bool = False) -> None:
-        """Each text as lines of words and formulas, wrapped to the page. marker(n)
-        gives a list item's bullet or number, which goes before its first line. center
+        """Each text as lines of words and formulas, wrapped to the page. marks: a list
+        item's bullet or number, which goes before its first line (two for VI. ក.). center
         puts each line in the middle; underline draws a line under its words; justify
         makes each line but the last as wide as the column (align: justify)."""
         pdf = self.pdf
         words = Words(pdf, self.size, gap=self.line - self.size / pdf.k, family=family)
         color = color or self.color
-        for number, text in enumerate(texts, start=start):
-            mark: list[Piece] = []
-            if marker:
-                bullet = marker(number).startswith(BULLET)        # a bullet is in the accent colour
-                mark = words.pieces(marker(number), color=ACCENT if bullet else color)
-            room = words.width(mark) + (width_of(pdf, " ") if mark else 0)
+        for text in texts:
+            marks = marks or []
             rest = words.pieces(text, "I" if italic else "", color)
-            if mark and not rest:                         # an item with no words: its marker alone
+            if marks and not rest:                        # an item with no words: its marker alone
                 rest = [Piece(0, 0, 0.75 * words.em, 0.25 * words.em)]
             while rest:                                   # (the marker goes before the first line)
-                left_over = self.wrapped_lines(words, rest, indent, room, mark, center, underline, color,
-                                               justify)
+                left_over = self.wrapped_lines(words, rest, indent, marks, center, underline, color, justify)
                 if len(left_over) < len(rest):            # some lines are written: the marker too
-                    mark = []
+                    marks = []
                 rest = left_over
         pdf.set_text_color(*self.color)
 
-    def wrapped_lines(self, words: Words, pieces: list[Piece], indent: float, room: float,
-                      mark: list[Piece], center: bool, underline: bool,
+    def wrapped_lines(self, words: Words, pieces: list[Piece], indent: float,
+                      marks: list[Mark], center: bool, underline: bool,
                       color: tuple[int, int, int], justify: bool = False) -> list[Piece]:
         """Write the pieces as lines as wide as the column. Beside a drawing, a line
         too wide for the room there (a long formula) goes under the drawing instead:
         the pieces still to write then come back, to be wrapped to the full width."""
         pdf = self.pdf
-        wrapped = words.wrap(pieces, pdf.epw - indent - room, words.cutter())
+        wrapped = words.wrap(pieces, pdf.epw - indent, words.cutter())
         heights = [words.line_height(line) for line in wrapped]
         breaks = page_breaks(pdf, heights)
         for row, (line, height) in enumerate(zip(wrapped, heights, strict=True)):
             if (isinstance(pdf, NotesPDF) and pdf.beside is not None
-                    and words.width(line) > pdf.epw - indent - room + 0.01):
+                    and words.width(line) > pdf.epw - indent + 0.01):
                 pdf.end_beside()                          # under the drawing, at the full width
                 return [piece for each in wrapped[row:] for piece in each]
             if row in breaks:
                 next_area(pdf)
             top, left = pdf.get_y(), pdf.l_margin + indent     # (after a break: the new column's)
-            if row == 0 and mark:
-                words.draw_line(mark, left, top, above=words.above(line))
-            x = left + room
+            if row == 0:
+                self.draw_marks(words, marks, top, words.above(line), color)
+            x = left
             if center:
-                x += max(0.0, (pdf.epw - indent - room - words.width(line)) / 2)
+                x += max(0.0, (pdf.epw - indent - words.width(line)) / 2)
             elif justify and row < len(wrapped) - 1 and not line[-1].breaks:   # not its last line
-                line = spread(line, pdf.epw - indent - room)
+                line = spread(line, pdf.epw - indent)
             words.draw_line(line, x, top)
             if underline:
                 under = top + words.gap / 2 + words.above(line) + 0.12 * words.em
@@ -682,6 +696,13 @@ class BlockWriter:
             pdf.set_y(top + height)
         return []
 
+    def draw_marks(self, words: Words, marks: list[Mark], top: float, above: float,
+                   color: tuple[int, int, int]) -> None:
+        """A list item's marker (or two), each ending at its place, level with its first line."""
+        for marker, end in marks:                         # (a bullet is in the accent colour)
+            pieces = words.pieces(marker, color=ACCENT if marker.startswith(BULLET) else color)
+            words.draw_line(pieces, self.pdf.l_margin + end - words.width(pieces), top, above=above)
+
     def display(self, latex: str, number: str = "", left: bool = False, rows: list[str] | None = None,
                 on_last_row: bool = False) -> None:
         """A formula on its own line, in the middle of the column (or, left, a little in
@@ -690,14 +711,14 @@ class BlockWriter:
         multline's one number is level with its last row (on_last_row)."""
         pdf = self.pdf
         drawn = display_formula(latex, pdf)
-        mark, self.beside_formula = self.beside_formula, None
+        marks, self.beside_formula = self.beside_formula, []
         pdf.ln(LINE * FORMULA_GAP)
         top = pdf.get_y()
         if drawn is None:                                  # can't be drawn: show the LaTeX
             pdf.set_font(fonts(pdf).code, size=SIZE)
             pdf.multi_cell(0, LINE, safe(f"$${latex}$$", pdf), align="C")
             height = pdf.get_y() - top
-            self.item_mark(mark, top + SIZE / pdf.k)
+            self.item_marks(marks, top + SIZE / pdf.k)
         else:
             width, height = drawn.width / DPI * MM, drawn.height / DPI * MM
             room = pdf.epw - self.indent
@@ -713,7 +734,7 @@ class BlockWriter:
             hidden_latex(pdf, latex, x, top, width, height)
             pdf.set_y(top + height)
             first = drawn.rows[0][1] if len(drawn.rows) > 1 else drawn.height - drawn.depth
-            self.item_mark(mark, top + first * height / drawn.height)
+            self.item_marks(marks, top + first * height / drawn.height)
             numbers = rows or ([""] * (len(drawn.rows) - 1) + [number] if on_last_row and number else [])
             if numbers and len(numbers) == len(drawn.rows):
                 self.row_numbers(numbers, [top + baseline * height / drawn.height
@@ -731,14 +752,11 @@ class BlockWriter:
             pdf.set_xy(pdf.l_margin, below)
         pdf.ln(LINE * FORMULA_GAP)
 
-    def item_mark(self, mark: tuple[str, float] | None, baseline: float) -> None:
+    def item_marks(self, marks: list[Mark], baseline: float) -> None:
         """The number of a list item that starts with a formula, level with it: 3.   x = 1"""
-        if mark is not None:
-            words = Words(self.pdf, self.size, gap=0)
-            bullet = mark[0].startswith(BULLET)
-            pieces = words.pieces(mark[0], color=ACCENT if bullet else self.color)
+        if marks:
             below = self.pdf.get_y()
-            words.draw_line(pieces, self.pdf.l_margin + mark[1], baseline, above=0)
+            self.draw_marks(Words(self.pdf, self.size, gap=0), marks, baseline, 0, self.color)
             self.pdf.set_xy(self.pdf.l_margin, below)
             self.pdf.set_text_color(*self.color)
 

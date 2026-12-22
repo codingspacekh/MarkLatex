@@ -68,8 +68,12 @@ class NestedListRunsTest(unittest.TestCase):
     def test_each_level_moves_in_with_its_own_bullet(self):
         runs = to_runs("- a\n  - b\n    - c")
         self.assertEqual([(r.text, r.tags) for r in runs if "marker" in r.tags],
-                         [("•  ", ("li", "marker")), ("◦  ", ("li", "marker", "nest1")),
-                          ("▪  ", ("li", "marker", "nest2"))])
+                         [("•  ", ("li", "marker", "lists:•")), ("◦  ", ("li", "marker", "lists:•/•")),
+                          ("▪  ", ("li", "marker", "lists:•/•/•"))])
+
+    def test_the_tag_has_each_kind_of_marker_once(self):
+        items = "\n".join(f"{number}. item" for number in range(1, 13))
+        self.assertEqual(to_runs(items + "\n    a) in it")[-1].tags, ("li", "lists:0.|00./a)"))
 
 
 class HeadingCodeTest(unittest.TestCase):
@@ -96,8 +100,9 @@ class QuoteRunsTest(unittest.TestCase):
 
     def test_a_list_in_a_quote_keeps_the_quote_look(self):
         runs = to_runs("> - one\n\nafter")
-        self.assertEqual(runs[:3], [Run("•  ", ("quote_li", "marker")), Run("one", ("quote_li",)),
-                                    Run("\n", ("quote_li",))])
+        self.assertEqual(runs[:3], [Run("•  ", ("quote_li", "marker", "lists:box/•")),
+                                    Run("one", ("quote_li", "lists:box/•")),
+                                    Run("\n", ("quote_li", "lists:box/•"))])
         self.assertEqual(runs[3], Run("\n", ("gap",)))        # so the next block doesn't touch it
 
     def test_an_alert_has_a_title_and_its_colour_on_every_run(self):

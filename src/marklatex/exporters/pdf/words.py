@@ -48,6 +48,7 @@ class Piece:
     mark: int = -1                                        # an \\index{} mark: its number (no width)
 
 
+EM_SPACE = "\u2003"                                        # &emsp;, \\quad
 WORD = re.compile(r"\S+\s*|\s+")                          # a word with the spaces after it
 
 
@@ -187,8 +188,12 @@ class Words:
             for word in WORD.findall(words):
                 bare = word.rstrip()                       # (an invisible &#8203; only joins or parts words)
                 bare = safe(bare if has_khmer(bare) else bare.strip(ZERO_WIDTH_SPACE), pdf)
-                space = width_of(pdf, " ") * (len(word) - len(word.rstrip()))
+                after = word[len(word.rstrip()):]
+                wide = after.count(EM_SPACE)               # \quad (few fonts have this letter)
+                space = width_of(pdf, " ") * (len(after) - wide) + self.em * wide
                 if not bare:                               # just spaces: they go after the last piece
+                    if not found and wide:                 # (or at the very start: a \quad stays)
+                        found.append(Piece(0, 0, 0.75 * self.em, 0.25 * self.em))
                     if found:
                         found[-1].space += space
                     continue

@@ -25,6 +25,9 @@ from marklatex.markup.parser import Block, fill_length, parse, parse_inline, tas
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
 FONT = "font:"                  # a tag like "font:Moul": these words in the font Moul
 COLOR = "color:"                # a tag like "color:red": these words red ([words]{color=red})
+LISTS = "lists:"                # a tag like "lists:•/0.|00.": in a list in a list (in_list)
+BOX = "box"                     # ... a quote or a coloured box, among those lists
+MARKERS_APART = "  "            # after each marker in a marker's run: "VI.  ក.  "
 DIAGRAM_CAPTION = "Diagram: the HTML export draws it\n"
 
 
@@ -56,11 +59,9 @@ class Table:
 def inline_runs(text: str, base: str) -> list[Run]:
     """Runs for one block's words. base is the block's own tag, like "p" or "li"."""
     runs: list[Run] = []
-    hang: tuple[str, ...] = ()
     for span in parse_inline(text.replace("\n", " ")):   # one paragraph = one long line
-        if span.kind == "break":                         # ... unless a line ended with \: a new
-            runs.append(Run("\n", (base, "line_break")))  # line, which starts under the words
-            hang = ("hang",)                             # of a list item, not its number
+        if span.kind == "break":                         # ... unless a line ended with \
+            runs.append(Run("\n", (base, "line_break")))
             continue
         first = len(runs)
         if span.kind == "text":
@@ -86,7 +87,7 @@ def inline_runs(text: str, base: str) -> list[Run]:
         else:                                            # bold, italic, code, link
             runs.append(Run(span.text, (base, span.kind), span.target))
         colour = (COLOR + span.color,) if span.color else ()   # bold, a formula ... in [ ]{color=red}
-        runs[first:] = [Run(run.text, run.tags + colour + hang, run.target) for run in runs[first:]]
+        runs[first:] = [Run(run.text, run.tags + colour, run.target) for run in runs[first:]]
     return glue_punctuation(runs)
 
 
@@ -180,11 +181,10 @@ def quote_runs(block: Block) -> list[Run | Table]:
 
 
 def inside_box(run: Run | Table) -> Run | Table:
-    """In a quote a list starts further in, so a list inside it does too: "box_nest1"."""
-    if isinstance(run, Table):
+    """In a quote a list starts further in."""
+    if isinstance(run, Table) or not any(tag.startswith(LISTS) for tag in run.tags):
         return run
-    tags = tuple("box_" + tag if tag.startswith("nest") else tag for tag in run.tags)
-    return Run(run.text, tags, run.target)
+    return in_list(run, BOX)
 
 
 def retag(run: Run | Table, names: dict[str, str]) -> Run | Table:
@@ -258,18 +258,19 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
         elif block.kind == "pagebreak":                   # only the PDF has pages
             runs.append(Run("- - -   new page   - - -\n", ("rule",)))
         elif block.kind in ("list", "numbered"):
-            for number, item in enumerate(block.items, start=1):
-                marker = "•  " if block.kind == "list" else f"{list_marker(block, number)}  "
-                ticked, item = task(item)
-                if ticked is not None:                   # - [ ] / - [x]: a box, ticked or not
-                    box = "☑" if ticked else "☐"
-                    marker = f"{box}  " if block.kind == "list" else f"{marker}{box} "
-                runs.append(Run(marker, ("li", "marker")))
-                inner = block.nested.get(number - 1, [])
-                if item or not inner or inner[0].kind not in ("list", "numbered"):
-                    runs += inline_runs(item, "li")
-                    runs.append(Run("\n", ("li",)))
-                runs += [deeper(run) for run in block_runs(inner)]     # (VI. ក. ...: on its line)
+            markers = item_markers(block)
+            for number, (marker, item) in enumerate(zip(markers, block.items, strict=True)):
+                item = task(item)[1]
+                inner = block.nested.get(number, [])
+                under = [deeper(run) for run in block_runs(inner)]
+                if not item and inner and inner[0].kind in ("list", "numbered"):
+                    first = under.pop(0)                 # VI. ក. ...: both markers on one line
+                    assert isinstance(first, Run)
+                    item_runs: list[Run | Table] = [Run(marker + MARKERS_APART + first.text, first.tags)]
+                else:
+                    item_runs = [Run(marker + MARKERS_APART, ("li", "marker")), *inline_runs(item, "li"),
+                                 Run("\n", ("li",))]
+                runs += [in_list(run, level_of(markers)) for run in item_runs + under]
         elif block.kind == "definitions":                # the word in bold, its meaning under it
             for word, meaning in block.rows:
                 if word:
@@ -280,10 +281,8 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                 runs.append(Run("\n", ("dd",)))
         elif block.kind == "footnotes":                  # at the end: a short line, then them
             runs.append(Run("―――――\n", ("footnote_rule", "small")))
-            for number, words in enumerate(block.items, start=1):
-                runs.append(Run(f"{number}.  ", ("li", "small", "marker")))
-                runs += [small(run) for run in inline_runs(words, "li")]
-                runs.append(Run("\n", ("li", "small")))
+            runs += [small(run) for run in
+                     marked_runs([f"{number}." for number in range(1, len(block.items) + 1)], block.items)]
         elif block.kind == "index":                      # \\printindex: each word, and the
             runs.append(Run(f"{block.title}\n", ("h2",)))  # sections it is in
             for level, words, see, marks in block.rows:
@@ -296,10 +295,7 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                     runs.append(Run(f", {see}", ("li", "italic")))
                 runs.append(Run("\n", ("li",)))
         elif block.kind == "bibliography":               # the references: [1] its words
-            for number, words in enumerate(block.items, start=1):
-                runs.append(Run(f"[{number}]  ", ("li", "marker")))
-                runs += inline_runs(words, "li")
-                runs.append(Run("\n", ("li",)))
+            runs += marked_runs([f"[{number}]" for number in range(1, len(block.items) + 1)], block.items)
         elif block.kind == "toc":                        # [TOC]: the headings after it
             runs.append(Run(f"{CONTENTS}\n", ("h3",)))
             top = min((int(level) for level, _ in block.rows), default=1)
@@ -325,8 +321,45 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
     return runs
 
 
-BULLETS = ["•  ", "◦  ", "▪  "]                         # one for each level of a list
-DEEPEST = 4
+BULLETS = ["•", "◦", "▪"]                               # one for each level of a list
+
+
+def item_markers(block: Block) -> list[str]:
+    """What goes before each item of a list: "•", "IV.", or a box for - [ ] and - [x]."""
+    markers = []
+    for number, item in enumerate(block.items, start=1):
+        marker = BULLETS[0] if block.kind == "list" else list_marker(block, number)
+        ticked = task(item)[0]
+        if ticked is not None:                           # a box, ticked or not
+            box = "☑" if ticked else "☐"
+            marker = box if block.kind == "list" else f"{marker} {box}"
+        markers.append(marker)
+    return markers
+
+
+def marked_runs(markers: list[str], items: list[str]) -> list[Run | Table]:
+    """Items with their markers, like a list's: the footnotes, the references."""
+    runs: list[Run | Table] = []
+    for marker, words in zip(markers, items, strict=True):
+        runs += [Run(marker + MARKERS_APART, ("li", "marker")), *inline_runs(words, "li"), Run("\n", ("li",))]
+    return [in_list(run, level_of(markers)) for run in runs]
+
+
+def level_of(markers: list[str]) -> str:
+    """The markers a list has, for in_list: each kind once (all digits are as wide as 0, so
+    another item seldom changes it, and the preview needn't put the whole list in again)."""
+    return "|".join(dict.fromkeys(re.sub("[0-9]", "0", marker) for marker in markers))
+
+
+def in_list(run: Run | Table, level: str) -> Run | Table:
+    """The run inside a list with these markers (level_of), or inside a BOX. Its tag then has
+    each list it is in, the outer ones first: "lists:0.|00./a.|b.". From their markers the
+    preview works out where its line starts (list_layout.py)."""
+    if isinstance(run, Table):
+        return run
+    inner = next((tag for tag in run.tags if tag.startswith(LISTS)), "")
+    levels = "/".join(filter(None, (level, inner.removeprefix(LISTS))))
+    return Run(run.text, (*(tag for tag in run.tags if tag != inner), LISTS + levels), run.target)
 
 
 def small(run: Run | Table) -> Run | Table:
@@ -339,17 +372,12 @@ def small(run: Run | Table) -> Run | Table:
 
 
 def deeper(run: Run | Table) -> Run | Table:
-    """A run of a list inside a list: moved in one more step ("nest1", "nest2" ...),
-    with the next kind of bullet."""
-    if isinstance(run, Table):
+    """A run of a list inside a list: with the next kind of bullet."""
+    if isinstance(run, Table) or "marker" not in run.tags:
         return run
-    level = next((int(tag[4:]) for tag in run.tags if tag.startswith("nest")), 0)
-    tags = tuple(tag for tag in run.tags if not tag.startswith("nest"))
-    tags += (f"nest{min(level + 1, DEEPEST)}",)
-    text = run.text
-    if "marker" in run.tags and text in BULLETS:
-        text = BULLETS[(level + 1) % len(BULLETS)]
-    return Run(text, tags, run.target)
+    markers = [BULLETS[(BULLETS.index(marker) + 1) % len(BULLETS)] if marker in BULLETS else marker
+               for marker in run.text.split(MARKERS_APART)]
+    return Run(MARKERS_APART.join(markers), run.tags, run.target)
 
 
 def backlink_runs(names: list[str]) -> list[Run]:

@@ -15,6 +15,7 @@
     tabular (in a table, with \\caption)  a Markdown table, and "Table: words {#tab:name}"
     figure, \\includegraphics, \\caption  a picture, and "Figure: words {#fig:name}"
     \\tableofcontents                   [TOC]
+    \\quad \\qquad                      a wide space (one or two ems)
     ``quoted''  \\ldots  \\LaTeX  \\%  \\&  ~\\ref   “quoted”  …  LaTeX  %  &  (a space that doesn't break)
 
 so a teacher can paste LaTeX they already have. It is done when the note is read, before
@@ -32,7 +33,7 @@ from marklatex.markup.front_matter import today
 LATEX_WORDS = re.compile(
     r"\\(?:text(?:bf|it|tt|sl|sc|rm|sf|up|md|normal|color|superscript|subscript)|emph|underline|uline|sout"
     r"|section|subsection|subsubsection|chapter|paragraph|footnote|href|url|includegraphics|LaTeX|TeX"
-    r"|tableofcontents|maketitle|noindent|item|ldots|today|documentclass|usepackage|title|author"
+    r"|tableofcontents|maketitle|noindent|item|ldots|q?quad|today|documentclass|usepackage|title|author"
     r"|begin\{(?:itemize|enumerate|description|tabular|table|figure|center|flushleft|flushright|quote"
     r"|quotation|verbatim|lstlisting|minted|abstract|document|multicols|theorem|lemma|proposition"
     r"|corollary|definition|example|exercise|problem|question|solution|remark|note|proof|claim"
@@ -56,6 +57,7 @@ DROPPED = re.compile(r"\\(?:noindent|centering|raggedright|raggedleft|indent|par
                      r"|normalsize|footnotesize|scriptsize|tiny|huge|Huge|bfseries|itshape|normalfont"
                      r"|selectfont)(?![a-zA-Z])[ \t]*")
 SPACING = re.compile(r"\\(?:vspace|hspace|vskip|addvspace)\*?\s*\{[^{}]*\}[ \t]*")
+QUAD = re.compile(r"\\(q?)quad(?![a-zA-Z])(?:\{\})?[ \t]*")      # (&emsp;: at a line's start it stays)
 # One {argument}: the Markdown it becomes ({} is the words).
 STYLES = {
     "textbf": "**{}**", "textit": "*{}*", "emph": "*{}*", "textsl": "*{}*", "texttt": "`{}`",
@@ -164,6 +166,7 @@ class Reader:
     # ---------- commands in a sentence
     def inline(self, text: str) -> str:
         text = SPACING.sub("", DROPPED.sub("", text))
+        text = QUAD.sub(lambda found: "&emsp;" * (2 if found[1] else 1), text)
         text = SYMBOL.sub(lambda found: today() if found[1] == r"\today" else SYMBOLS[found[1]], text)
         text = self.commands(text, re.compile(r"\\footnote\s*\{"), self.footnote)
         text = self.commands(text, re.compile(r"\\href\s*\{"), self.link)
