@@ -9,6 +9,9 @@ from marklatex.exporters.pdf.style import CODE_BACKGROUND, LINE, RULE_COLOR, SIZ
 from marklatex.exporters.pdf.words import Lines, Piece, Words
 from marklatex.markup.parser import Block
 from marklatex.markup.table_layout import column_widths, grid_rows, grid_widths
+from marklatex.markup.table_spans import Cell, continuing, has_spans, merged, runs_of
+
+Placed = tuple[Cell, Lines]    # a cell, and its words wrapped to its width
 
 
 class TableWriter:
@@ -26,13 +29,16 @@ class TableWriter:
         self.words = Words(pdf, self.SIZE, gap=0.2 * self.SIZE / pdf.k)
         self.plain = False                                # a ::: grid: no header, no lines
         self.header = True                                # its first row is a header (not in a form)
+        self.cells: list[list[Cell]] = []                 # the rows' cells (measure)
 
     def pieces(self, cell: str, header: bool) -> list[Piece]:
         return self.words.pieces(cell, "B" if header else "")
 
-    def measure(self, block: Block) -> tuple[list[list[Lines]], list[float], list[float], list[str]]:
-        """The table laid out: each cell's lines, each row's height, each column's width
-        (mm) and its alignment."""
+    def measure(self, block: Block) -> tuple[list[list[Placed]], list[float], list[float], list[str]]:
+        """The table laid out: each row's cells (each with its lines), each row's height,
+        each column's width (mm) and its alignment. A cell across columns (\\multicolumn)
+        is as wide as them, with the gaps between; one down rows (\\multirow) makes the
+        last of its rows taller if they aren't tall enough for it."""
         pdf = self.pdf
         self.plain = block.plain                          # a ::: grid: no header, no lines
         self.header = not block.plain and block.style != "headless"    # | | | on top: a form
@@ -42,18 +48,37 @@ class TableWriter:
         words = self.words
         def hundredths(mm: float) -> int:                  # column_widths works in whole numbers
             return round(mm * 100)
-        rows = [[self.pieces(cell, header=number == 0 and self.header) for cell in row]
-                for number, row in enumerate(block.rows)]
         align = block.align
         if block.plain:                                    # fewer columns, if they don't all fit
-            answers = [cell for row in rows for cell in row]
-            rows = grid_rows(answers, [hundredths(words.width(cell)) for cell in answers],
+            answers = [self.pieces(cell, header=False) for row in block.rows for cell in row]
+            grid = grid_rows(answers, [hundredths(words.width(cell)) for cell in answers],
                              hundredths(pdf.epw - self.indent - 2 * self.EDGE), hundredths(self.GAP),
                              len(align), [])
-            align = [""] * len(rows[0])
-        columns = range(len(align))
-        natural = [max(hundredths(words.width(row[c])) for row in rows) for c in columns]
-        least = [max(hundredths(max((p.width for p in row[c]), default=0)) for row in rows) for c in columns]
+            align = [""] * len(grid[0])
+            rows = [[(Cell("", column), cell) for column, cell in enumerate(row)] for row in grid]
+        else:
+            written = (merged(block.rows, len(align)) if has_spans(block.rows) else
+                       [[Cell(text, column) for column, text in enumerate(row)] for row in block.rows])
+            rows = [[(cell, self.pieces(cell.text, header=number == 0 and self.header)) for cell in row]
+                    for number, row in enumerate(written)]
+        self.cells = [[cell for cell, _ in row] for row in rows]
+        gap = hundredths(self.GAP)
+        natural, least = [0] * len(align), [0] * len(align)
+        for row in rows:                                   # each column: its widest cell ...
+            for cell, pieces in row:                       # (pieces: a cell's words, not wrapped yet)
+                if cell.columns == 1:
+                    natural[cell.column] = max(natural[cell.column], hundredths(words.width(pieces)))
+                    longest = hundredths(max((p.width for p in pieces), default=0))
+                    least[cell.column] = max(least[cell.column], longest)
+        for row in rows:                                   # ... and room for those across columns
+            for cell, pieces in row:
+                if cell.columns > 1:
+                    taken = range(cell.column, cell.column + cell.columns)
+                    for sizes, need in ((natural, hundredths(words.width(pieces))),
+                                        (least, hundredths(max((p.width for p in pieces), default=0)))):
+                        short = need - sum(sizes[c] for c in taken) - gap * (cell.columns - 1)
+                        for c in taken:
+                            sizes[c] += -(-max(short, 0) // cell.columns)   # (rounded up)
         room = pdf.epw - self.indent - 2 * self.EDGE - self.GAP * (len(natural) - 1)
         widths = [width / 100 for width in column_widths(natural, least, hundredths(room))]
         if block.plain and (shares := grid_widths(natural, hundredths(room))):   # spread across the page
@@ -61,9 +86,20 @@ class TableWriter:
         if block.style == "headless" and sum(widths) < room:   # a form: as wide as the page, its
             more = (room - sum(widths)) / len(widths)        # columns each a little wider
             widths = [width + more for width in widths]
-        laid_out = [[words.wrap(cell, width) for cell, width in zip(row, widths, strict=True)]
+        laid_out = [[(cell, words.wrap(written, self.span_width(cell, widths))) for cell, written in row]
                     for row in rows]
-        return laid_out, [self.height(cells) for cells in laid_out], widths, align
+        heights = [self.height([lines for cell, lines in row if cell.rows == 1]) for row in laid_out]
+        for number, placed in enumerate(laid_out):         # a cell down rows: room for it
+            for cell, wrapped in placed:
+                if cell.rows > 1:
+                    last = number + cell.rows - 1
+                    lacking = self.height([wrapped]) - sum(heights[number:last + 1])
+                    if lacking > 0:
+                        heights[last] += lacking
+        return laid_out, heights, widths, align
+
+    def span_width(self, cell: Cell, widths: list[float]) -> float:
+        return sum(widths[cell.column:cell.column + cell.columns]) + self.GAP * (cell.columns - 1)
 
     def whole_height(self, block: Block) -> float | None:
         """How tall a small table is (mm), all of it, with the space above and below it;
@@ -86,44 +122,72 @@ class TableWriter:
             first = sum(heights)                           # a small table isn't split
         if pdf.get_y() + first > pdf.page_break_trigger and not at_page_top(pdf):
             next_area(pdf)                                 # not its header alone at a page's bottom
-        for number, (cells, height) in enumerate(zip(laid_out, heights, strict=True)):
-            if pdf.get_y() + height > pdf.page_break_trigger:   # no room left on this page:
-                next_area(pdf)                             # the rest goes on the next, under
-                left = pdf.l_margin + self.indent          # its header again
-                if self.header:
-                    self.row(laid_out[0], heights[0], widths, align, left, left + span, header=True)
+        together_until = -1                                # rows a cell down them keeps together
+        for number, cells in enumerate(laid_out):
+            if number > together_until:
+                together_until = self.group_end(number)
+                if pdf.get_y() + sum(heights[number:together_until + 1]) > pdf.page_break_trigger:
+                    next_area(pdf)                         # no room left on this page: the rest
+                    left = pdf.l_margin + self.indent      # goes on the next, under its header again
+                    if self.header:
+                        self.row(0, laid_out[0], heights, widths, align, left, left + span, header=True)
             left = pdf.l_margin + self.indent              # (this column's)
             if number == 0 and block.style == "headless":  # a form: a line above it too
                 pdf.set_draw_color(*RULE_COLOR)
                 pdf.line(left, pdf.get_y(), left + span, pdf.get_y())
-            self.row(cells, height, widths, align, left, left + span, header=number == 0 and self.header)
+            self.row(number, cells, heights, widths, align, left, left + span,
+                     header=number == 0 and self.header)
         pdf.set_font(fonts(pdf).text, size=SIZE)
         pdf.set_text_color(*TEXT_COLOR)
         if not block.plain:
             pdf.ln(LINE * 0.6)
 
-    def height(self, cells: list[list[list[Piece]]]) -> float:
+    def group_end(self, row: int) -> int:
+        """The last row that must go on the same page as this one: cells down rows that
+        start in it (or in those rows) reach that far."""
+        end, at = row, row
+        while at <= end:
+            for cell in self.cells[at]:
+                end = max(end, at + cell.rows - 1)
+            at += 1
+        return end
+
+    def height(self, cells: list[Lines]) -> float:
         """A row is as tall as its tallest cell."""
         words = self.words
+        cells = cells or [[[]]]
         above = max(words.above(lines[0]) for lines in cells)   # the first lines share a baseline
         return max(above - words.above(lines[0]) + sum(words.line_height(line) for line in lines)
                    for lines in cells) + 2 * self.PAD
 
-    def row(self, cells: list[list[list[Piece]]], height: float, widths: list[float], align: list[str],
-            left: float, right: float, header: bool) -> None:
+    def row(self, number: int, cells: list[Placed], heights: list[float], widths: list[float],
+            align: list[str], left: float, right: float, header: bool) -> None:
         pdf, words = self.pdf, self.words
-        top = pdf.get_y()
+        top, height = pdf.get_y(), heights[number]
         if header:                                         # the header row is shaded
             pdf.set_fill_color(*CODE_BACKGROUND)
             pdf.rect(left, top, right - left, height, style="F")
-        above = max(words.above(lines[0]) for lines in cells)
-        x = left + self.EDGE
-        for lines, width, side in zip(cells, widths, align, strict=True):
-            self.draw_cell(lines, x, top + self.PAD + above - words.above(lines[0]), width, side)
-            x += width + self.GAP
+        single = [lines for cell, lines in cells if cell.rows == 1]
+        above = max([words.above(lines[0]) for lines in single] or [0.0])
+        starts = [left + self.EDGE + sum(widths[:column]) + self.GAP * column
+                  for column in range(len(widths))]
+        for cell, lines in cells:
+            x, width = starts[cell.column], self.span_width(cell, widths)
+            side = cell.align or align[cell.column]
+            if cell.rows == 1:
+                self.draw_cell(lines, x, top + self.PAD + above - words.above(lines[0]), width, side)
+            else:                                          # down rows: in the middle of them
+                tall = sum(heights[number:number + cell.rows])
+                inside = sum(words.line_height(line) for line in lines)
+                self.draw_cell(lines, x, top + (tall - inside) / 2, width, side)
         if not self.plain:
-            pdf.set_draw_color(*RULE_COLOR)                # a light line under every row
-            pdf.line(left, top + height, right, top + height)
+            pdf.set_draw_color(*RULE_COLOR)                # a light line under every row, but
+            going_on = continuing(self.cells, number)      # not under a cell that goes on down
+            ruled = [column for column in range(len(widths)) if column not in going_on]
+            for first, last in runs_of(ruled):
+                start = left if first == 0 else starts[first] - self.GAP / 2
+                end = right if last == len(widths) - 1 else starts[last] + widths[last] + self.GAP / 2
+                pdf.line(start, top + height, end, top + height)
             pdf.set_draw_color(0)
         pdf.set_y(top + height)
 

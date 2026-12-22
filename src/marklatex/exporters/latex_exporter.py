@@ -39,7 +39,10 @@ from marklatex.markup.note import Note, note_fonts
 from marklatex.markup.numbering import list_marker, style_parts
 from marklatex.markup.parser import Block, is_web_address, parse_inline, task
 from marklatex.markup.references import CONTENTS_LEVELS
+from marklatex.markup.table_spans import Cell, continuing, has_spans, merged, runs_of
 from marklatex.models.note_store import write_text_file
+
+Strings = list[str]     # (LatexWriter has a list() of its own, for lists in a note)
 
 # Characters that mean something to LaTeX, and how to write them as plain letters.
 SPECIAL = {"\\": r"\textbackslash{}", "{": r"\{", "}": r"\}", "$": r"\$", "&": r"\&", "#": r"\#",
@@ -535,20 +538,70 @@ class LatexWriter:
             self.packages.add("tabularx")
             lines = "" if block.plain else "|"
             columns = lines + lines.join("X" for _ in range(count)) + lines
-            rows = [" & ".join(self.inline(cell) for cell in row) + r" \\" for row in block.rows]
-            rule = [] if block.plain else [r"\hline"]
-            body = "\n".join(rule + [line for row in rows for line in [row, *rule]])
+            if has_spans(block.rows) and not block.plain:
+                body = "\n".join([r"\hline", *self.spanned_rows(block, count, ["l"] * count, bold=False)])
+            else:
+                rows = [" & ".join(self.inline(cell) for cell in row) + r" \\" for row in block.rows]
+                rule = [] if block.plain else [r"\hline"]
+                body = "\n".join(rule + [line for row in rows for line in [row, *rule]])
             return f"\\noindent\\begin{{tabularx}}{{\\linewidth}}{{{columns}}}\n{body}\n\\end{{tabularx}}\n\n"
         align = [{"left": "l", "center": "c", "right": "r"}.get(side, "l") for side in block.align]
         align += ["l"] * (count - len(align))
         rows = []
-        for number, row in enumerate(block.rows):
+        if has_spans(block.rows):                          # \multicolumn, \multirow
+            rows = self.spanned_rows(block, count, align, bold=True)
+        for number, row in enumerate(block.rows if not rows else []):
             cells = [self.inline(cell) for cell in row]
             if number == 0:
                 cells = [rf"\textbf{{{cell}}}" if cell else "" for cell in cells]
             rows.append(" & ".join(cells) + r" \\ \hline")
         columns = "|" + "|".join(align[:count]) + "|"
         return f"\\begin{{tabular}}{{{columns}}}\n\\hline\n" + "\n".join(rows) + "\n\\end{tabular}\n\n"
+
+    def spanned_rows(self, block: Block, count: int, align: Strings, bold: bool) -> Strings:
+        """A table's rows with cells across columns (\\multicolumn) and down rows (\\multirow),
+        each with the line under it: \\cline under all but where a cell goes on down."""
+        cells = merged(block.rows, count)
+        above: dict[int, Cell] = {}                        # column -> a \multirow cell going on
+        lines = []
+        for number, row in enumerate(cells):
+            starts = {cell.column: cell for cell in row}
+            parts, column = [], 0
+            while column < count:
+                cell = starts.get(column)
+                if cell is None:                           # under a \multirow: an empty place
+                    covering = above.get(column)
+                    width = covering.columns if covering else 1
+                    parts.append(self.across(width, "", column, covering.align if covering else "", align)
+                                 if width > 1 else "")
+                    column += width
+                    continue
+                words = self.inline(cell.text)
+                if number == 0 and bold and words:
+                    words = rf"\textbf{{{words}}}"
+                if cell.rows > 1:
+                    self.packages.add("multirow")
+                    words = rf"\multirow{{{cell.rows}}}{{*}}{{{words}}}"
+                parts.append(self.across(cell.columns, words, column, cell.align, align)
+                             if cell.columns > 1 or cell.align else words)
+                column += cell.columns
+            going_on = continuing(cells, number)
+            above = {place: cell for earlier in cells[:number + 1] for cell in earlier
+                     for place in range(cell.column, cell.column + cell.columns) if place in going_on}
+            if going_on:
+                ruled = [place for place in range(count) if place not in going_on]
+                rule = " ".join(rf"\cline{{{start + 1}-{end + 1}}}" for start, end in runs_of(ruled))
+            else:
+                rule = r"\hline"
+            lines.append(" & ".join(parts) + r" \\ " + rule)
+        return lines
+
+    @staticmethod
+    def across(width: int, words: str, column: int, own: str, align: Strings) -> str:
+        """\\multicolumn{2}{c|}{words}, with the lines the table's columns have."""
+        letter = {"left": "l", "center": "c", "right": "r"}.get(own) or \
+            (align[column] if column < len(align) else "l")
+        return rf"\multicolumn{{{width}}}{{{'|' if column == 0 else ''}{letter}|}}{{{words}}}"
 
     def quote(self, block: Block) -> str:
         inside = self.blocks(block.blocks)

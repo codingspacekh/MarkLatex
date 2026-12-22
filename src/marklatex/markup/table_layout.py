@@ -18,6 +18,7 @@ from collections.abc import Callable
 from typing import TypeVar
 
 from marklatex.markup.rich_text import Run, Table
+from marklatex.markup.table_spans import Cell
 
 Measure = Callable[[str], int]
 C = TypeVar("C")                # a cell: its words, or its runs
@@ -36,19 +37,31 @@ def lay_out(table: Table, room: int | None, measure: Measure,
         rows = grid_rows(answers, [cell_width(cell, size) for cell in answers], room - 2 * PAD, GAP,
                          len(table.align), [])
         table = Table(rows, [""] * len(rows[0]), plain=True)
-    natural = [max(cell_width(row[column], size) for row in table.rows)
-               for column in range(len(table.align))]
-    least = [max(longest_word(row[column], size) for row in table.rows)
-             for column in range(len(table.align))]
+    places = table.places or [[Cell("", column) for column in range(len(row))] for row in table.rows]
+    natural, least = [0] * len(table.align), [0] * len(table.align)
+    for row, placed in zip(table.rows, places, strict=True):    # each column: its widest cell
+        for cell, place in zip(row, placed, strict=True):
+            if place.columns == 1:
+                natural[place.column] = max(natural[place.column], cell_width(cell, size))
+                least[place.column] = max(least[place.column], longest_word(cell, size))
+    for row, placed in zip(table.rows, places, strict=True):    # ... and room for one across columns
+        for cell, place in zip(row, placed, strict=True):
+            taken = range(place.column, place.column + place.columns)
+            for sizes, need in ((natural, cell_width(cell, size)), (least, longest_word(cell, size))):
+                short = need - sum(sizes[column] for column in taken) - GAP * (place.columns - 1)
+                for column in taken if place.columns > 1 else ():
+                    sizes[column] += -(-max(short, 0) // place.columns)
     space = None if room is None else room - 2 * PAD - GAP * (len(natural) - 1)
     widths = column_widths(natural, least, space)
     if table.plain and space and (shares := grid_widths(natural, space)):   # a ::: grid: spread out
         widths = shares
     runs = []
-    for number, row in enumerate(table.rows):
+    for number, (row, placed) in enumerate(zip(table.rows, places, strict=True)):
         base = "th" if number == 0 and table.header and not table.plain else "td"   # the header, or the body
-        shade = ("stripe",) if number and number % 2 == 0 and not table.plain else ()   # every 2nd row
-        cells = [wrap(cell, width, size) for cell, width in zip(row, widths, strict=True)]
+        shade: tuple[str, ...] = ("stripe",) if number and number % 2 == 0 and not table.plain else ()
+        if table.places and [place.columns for place in placed] != [1] * len(table.align):
+            shade += (STOPS + ",".join(map(str, row_stops(placed, widths, table.align))),)   # its own stops
+        cells = [wrap(cell, span_width(place, widths), size) for cell, place in zip(row, placed, strict=True)]
         height = max(1, *(len(lines) for lines in cells))
         for line in range(height):
             # Space above a row's first line and below its last, so the shading has some room.
@@ -59,7 +72,8 @@ def lay_out(table: Table, room: int | None, measure: Measure,
                 if line < len(lines):
                     runs += [Run(run.text, run.tags + shade + edge, run.target) for run in lines[line]]
             runs.append(Run("\t", tags))               # up to the right side, so the shading is even
-            runs.append(Run("\n", ("td",) + edge))     # td, not th: th is shaded, and this mustn't be
+            own = tuple(tag for tag in shade if tag.startswith(STOPS))
+            runs.append(Run("\n", ("td",) + edge + own))   # td, not th: th is shaded, and this mustn't be
     return runs, tab_stops(widths, table.align)
 
 
@@ -119,6 +133,32 @@ def fair_least(least: list[int], space: int) -> list[int]:
         return least
     rest = (space - sum(small)) // (len(least) - len(small))
     return [width if width <= share else min(width, rest) for width in least]
+
+
+# A row with cells across columns, or under one down rows, has tab stops of its own: one
+# for each of its cells. Its runs have a tag that says where: "stops:10,left,124,center,..."
+STOPS = "stops:"
+
+
+def span_width(place: Cell, widths: list[int]) -> int:
+    """How wide a cell is: its columns, with the gaps between them."""
+    return sum(widths[place.column:place.column + place.columns]) + GAP * (place.columns - 1)
+
+
+def row_stops(places: list[Cell], widths: list[int], align: list[str]) -> list[int | str]:
+    """The tab stops of a row whose cells are at these places (each across its columns)."""
+    stops: list[int | str] = []
+    for place in places:
+        x = PAD + sum(widths[:place.column]) + GAP * place.column
+        width = span_width(place, widths)
+        side = place.align or align[place.column]
+        if side == "right":
+            stops += [x + width, "right"]
+        elif side == "center":
+            stops += [x + width // 2, "center"]
+        else:
+            stops += [x, "left"]
+    return stops + [PAD + sum(widths) + GAP * (len(widths) - 1) + PAD, "left"]
 
 
 def tab_stops(widths: list[int], align: list[str]) -> list[int | str]:

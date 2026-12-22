@@ -18,6 +18,7 @@ from marklatex.markup.alerts import heading_look
 from marklatex.markup.numbering import list_marker
 from marklatex.markup.parser import Block, fill_length, parse, parse_inline, task
 from marklatex.markup.references import CONTENTS
+from marklatex.markup.table_spans import Cell, has_spans, merged
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
 FONT = "font:"                  # a tag like "font:Moul": these words in the font Moul
@@ -40,11 +41,14 @@ class Table:
     align: list[str]            # each column: "left", "center", "right" or ""
     plain: bool = False         # no header row, no shading: a ::: grid
     header: bool = True         # its first row is its header (not in a form: | | | on top)
+    # With cells across columns or down rows (\\multicolumn, \\multirow): where each of a
+    # row's cells is (rows then holds each row's cells, not one for every column). None: no such cells.
+    places: list[list[Cell]] | None = None
 
     def map_runs(self, change: Callable[[Run], Run]) -> "Table":
         """The same table with change() done to every run in it."""
         return Table([[[change(run) for run in cell] for cell in row] for row in self.rows], self.align,
-                     self.plain, self.header)
+                     self.plain, self.header, self.places)
 
 
 def inline_runs(text: str, base: str) -> list[Run]:
@@ -235,9 +239,12 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             runs.append(Run("\n", ("math_block", *left)))
         elif block.kind == "table":
             header = not block.plain and block.style != "headless"   # a ::: grid or a form has none
+            spans = has_spans(block.rows) and not block.plain            # \\multicolumn, \\multirow
+            places = merged(block.rows, len(block.align)) if spans else None
+            written = [[cell.text for cell in row] for row in places] if places else block.rows
             rows = [[inline_runs(cell.replace("\t", " "), "th" if number == 0 and header else "td")
-                     for cell in row] for number, row in enumerate(block.rows)]      # row 0 is the header
-            runs.append(Table(rows, block.align, block.plain, header))
+                     for cell in row] for number, row in enumerate(written)]      # row 0 is the header
+            runs.append(Table(rows, block.align, block.plain, header, places))
             # A short empty line after the table. (Space below its last row would be shaded too.)
             runs.append(Run("\n", ("gap",)))
         elif block.kind == "rule":

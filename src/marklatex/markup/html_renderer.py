@@ -13,6 +13,7 @@ from marklatex.markup.alerts import word_color
 from marklatex.markup.numbering import CSS_KINDS, style_parts
 from marklatex.markup.parser import Block, every_block, parse, parse_inline, task
 from marklatex.markup.references import CONTENTS, heading_id
+from marklatex.markup.table_spans import Cell, has_spans, merged
 
 INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup": "sup", "underline": "u"}
 
@@ -88,19 +89,26 @@ def css_name(family: str) -> str:
 
 def table_html(block: Block) -> str:
     """<table> with the header row in <thead>, written the way the markdown library does."""
-    def row(cells: list[str], tag: str) -> str:
+    def row(cells: list[Cell], tag: str) -> str:
         parts = []
-        for cell, align in zip(cells, block.align, strict=True):
+        for cell in cells:
+            align = cell.align or block.align[cell.column]
             style = f' style="text-align: {align};"' if align else ""
-            parts.append(f"<{tag}{style}>{inline_html(cell)}</{tag}>")
+            span = (f' colspan="{cell.columns}"' if cell.columns > 1 else "") + \
+                   (f' rowspan="{cell.rows}"' if cell.rows > 1 else "")
+            parts.append(f"<{tag}{span}{style}>{inline_html(cell.text)}</{tag}>")
         return "<tr>\n" + "\n".join(parts) + "\n</tr>"
     if block.plain:
         return grid_html(block)
+    if has_spans(block.rows):                             # \multicolumn, \multirow
+        cells = merged(block.rows, len(block.align))
+    else:
+        cells = [[Cell(text, column) for column, text in enumerate(row)] for row in block.rows]
     if block.style == "headless":                         # a form: no header row, page-wide
-        rows = "".join(row(cells, "td") + "\n" for cells in block.rows)
+        rows = "".join(row(written, "td") + "\n" for written in cells)
         return f'<table class="headless">\n<tbody>\n{rows}</tbody>\n</table>'
-    header, *body = block.rows
-    rows = "".join(row(cells, "td") + "\n" for cells in body)
+    header, *body = cells
+    rows = "".join(row(written, "td") + "\n" for written in body)
     return f"<table>\n<thead>\n{row(header, 'th')}\n</thead>\n<tbody>\n{rows}</tbody>\n</table>"
 
 

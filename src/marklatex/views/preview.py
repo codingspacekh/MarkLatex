@@ -24,7 +24,7 @@ from marklatex.markup.alerts import (
 )
 from marklatex.markup.khmer import KHMER_RUN, has_khmer, word_breaks
 from marklatex.markup.rich_text import COLOR, FONT, ROW, Run, Table
-from marklatex.markup.table_layout import lay_out
+from marklatex.markup.table_layout import STOPS, lay_out
 from marklatex.views.fonts import add_app_fonts, tk_family
 from marklatex.views.repaint import quiet_scrollbar
 from marklatex.views.theme import FONTS, PREVIEW, code_family, is_dark, mode, slim
@@ -509,6 +509,9 @@ class Preview(ctk.CTkFrame):
         # tab, so a table with formulas uses wrap word (its lines fit anyway).
         has_formulas = any("math" in run.tags for run in runs)
         self.text.tag_configure(tag, tabs=stops, tabstyle="tabular", wrap="word" if has_formulas else "none")
+        for own in {name for run in runs for name in run.tags if name.startswith(STOPS)}:
+            self.text.tag_configure(own, tabs=own[len(STOPS):].split(","), tabstyle="tabular")
+            self.text.tag_raise(own)             # a row with cells across columns: its own stops
         for number, run in enumerate(runs):
             self.insert_run(run, (tag,), f"{tag}-{number}")
 
