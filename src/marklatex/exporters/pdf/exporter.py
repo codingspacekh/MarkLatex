@@ -17,8 +17,11 @@ from marklatex.markup.front_matter import (
     has_header,
     margin_values,
     page_number,
+    paper,
 )
 from marklatex.markup.note import Note
+
+FOOTER_ROOM = 20.0      # mm under the text, at least, when there is a footer (fpdf2's own: 20)
 
 
 class PdfExporter(Exporter):
@@ -31,13 +34,19 @@ class PdfExporter(Exporter):
         written here instead (drawn_here): word by word (BlockWriter), or cell by cell
         (TableWriter)."""
         settings, title = note.settings, note.title
-        pdf = NotesPDF(*layout(settings))
+        sheet = paper(settings)                            # paper: a5 landscape, margin: 2cm
+        pdf = NotesPDF(*layout(settings), size=(sheet.width, sheet.height))
+        if sheet.margins:
+            pdf.set_page_margins(sheet.margins)
         pdf.numbering = lambda page: page_number(settings, page)   # (the contents' page numbers)
         pdf.notes_folder = notes_folder                    # (its fonts folder: note_font)
         pdf.typefaces = load_fonts(pdf, note.khmer, settings)   # (a Khmer header or page numbers too)
         pdf.set_title(title)
         if has_header(settings):                            # room for it above the text
-            pdf.set_top_margin(TOP_WITH_HEADER)
+            pdf.set_top_margin(max(TOP_WITH_HEADER, pdf.t_margin if sheet.margins.get("top") else 0))
+        footer = any(settings.get(name) for name in ("footer", "first-footer", "last-footer"))
+        if footer and pdf.b_margin < FOOTER_ROOM:          # and for the footer below it
+            pdf.set_auto_page_break(True, FOOTER_ROOM)
         pdf.add_page()
         pdf.set_font(pdf.typefaces.text, size=SIZE)
         pdf.set_text_color(*TEXT_COLOR)

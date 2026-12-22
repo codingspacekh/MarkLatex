@@ -32,6 +32,7 @@ from marklatex.markup.front_matter import (
     margin_look,
     margin_values,
     page_start,
+    paper,
     three_parts,
 )
 from marklatex.markup.khmer import KHMER_PHRASE, has_khmer
@@ -219,11 +220,22 @@ class LatexWriter:
                     lines.append(rf"\XeTeXinterchartoks {name} {other}={{{between}}}")
         return "\n".join(lines) + "\n\n"
 
+    def geometry(self) -> str:
+        """paper: a5 landscape and margin: 1cm 2cm, for the geometry package (2cm all
+        round on A4 if the note says nothing)."""
+        sheet = paper(self.settings)
+        if not sheet.chosen:
+            return r"\usepackage[margin=2cm]{geometry}"
+        options = [f"{sheet.name}paper"] + (["landscape"] if sheet.landscape else [])
+        sides = {side: sheet.margins.get(side, 20.0) for side in ("top", "right", "bottom", "left")}
+        options += [f"{side}={size:g}mm" for side, size in sides.items()]
+        return rf"\usepackage[{','.join(options)}]{{geometry}}"
+
     def preamble(self, title: str, khmer: bool) -> str:
         left = formulas_left(self.settings)
         lines = ["% Made by MarkLatex. Compile it with XeLaTeX:  xelatex " + self.path.name,
                  f"\\documentclass[11pt,a4paper{',fleqn' if left else ''}]{{article}}",
-                 r"\usepackage[margin=2cm]{geometry}",
+                 self.geometry(),
                  r"\usepackage{amsmath}",
                  *([r"\usepackage{mathtools}"] if self.mathtools else []),   # (before unicode-math)
                  r"\usepackage{fontspec}",

@@ -39,11 +39,12 @@ class NotesPDF(FPDF):
     went, for the boxes of quotes that go on over a break (BlockWriter.boxed).
 
     A compact PDF (scale below 1) is laid out on a bigger page, then each page is
-    shrunk to A4 at the end (shrink): smaller text, without changing every size."""
+    shrunk to its paper's size at the end (shrink): smaller text, without changing every size."""
     GAP = 8.0                                   # mm between two columns
 
-    def __init__(self, columns: int = 1, scale: float = 1.0) -> None:
-        super().__init__(format=(A4[0] / scale, A4[1] / scale))
+    def __init__(self, columns: int = 1, scale: float = 1.0, size: tuple[float, float] | None = None) -> None:
+        width, height = size or A4                  # paper: a5 landscape ... (mm)
+        super().__init__(format=(width / scale, height / scale))
         self.columns, self.column, self.scale = columns, 0, scale
         self.page_left, self.page_right = self.l_margin, self.r_margin
         self.numbering: Callable[[int], str] = str   # how page 1, 2 ... is written (page-start: ...)
@@ -67,6 +68,16 @@ class NotesPDF(FPDF):
         emphasis = _initial_emphasis or ("B" in self.font_style, "I" in self.font_style,
                                          self.strikethrough, self.underline)
         return tuple(styles(text, markdown, _initial_emphasis=emphasis))
+
+    def set_page_margins(self, margins: dict[str, float]) -> None:
+        """margin: 2cm in a note's settings (mm, on paper: a compact PDF's page is bigger
+        till it is shrunk). The sides not set keep fpdf2's own."""
+        top, right, bottom, left = (margins.get(side, own * self.scale) / self.scale for side, own in
+                                    (("top", self.t_margin), ("right", self.r_margin),
+                                     ("bottom", self.b_margin), ("left", self.l_margin)))
+        self.set_margins(left, top, right)
+        self.set_auto_page_break(True, bottom)
+        self.page_left, self.page_right = self.l_margin, self.r_margin
 
     def make_room(self, side: str, width: float, bottom: float) -> None:
         """Words go beside a drawing, width wide, until they get below bottom."""
@@ -141,7 +152,7 @@ class NotesPDF(FPDF):
                 if first <= (page, column) <= last]
 
     def shrink(self) -> None:
-        """Make every page A4, shrinking what is on it to fit (a compact PDF)."""
+        """Make every page its paper's size, shrinking what is on it to fit (a compact PDF)."""
         if self.scale == 1:
             return
         for number in range(1, self.pages_count + 1):

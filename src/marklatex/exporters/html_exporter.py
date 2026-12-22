@@ -23,6 +23,7 @@ from marklatex.markup.front_matter import (
     is_khmer_digits,
     margin_look,
     margin_values,
+    paper,
     three_parts,
 )
 from marklatex.markup.html_renderer import blocks_html, css_name
@@ -320,6 +321,14 @@ def print_layout(settings: dict[str, str]) -> str:
     screen the page stays one easy-to-read column."""
     rules = []
     count, size = columns(settings), font_size(settings)
+    sheet = paper(settings)
+    if sheet.chosen:                                       # paper: a5 landscape, margin: 2cm
+        size_words = {"executive": "7.25in 10.5in"}.get(sheet.name, sheet.name.upper()
+                                                      if sheet.name[0] in "ab" else sheet.name)
+        margin = " ".join(f"{sheet.margins.get(side, 22.0 if side in ('top', 'bottom') else 18.0):g}mm"
+                          for side in ("top", "right", "bottom", "left"))
+        rules.append(f"    @page {{ size: {size_words}{' landscape' if sheet.landscape else ''}; "
+                     f"margin: {margin}; }}")
     if count > 1:
         rules.append(f"    body {{ max-width: none; column-count: {count}; column-gap: 8mm; }}\n"
                      "    h1, h2, h3, h4 { break-after: avoid-column; }\n"

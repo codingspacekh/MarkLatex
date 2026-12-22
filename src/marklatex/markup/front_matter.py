@@ -183,6 +183,60 @@ def page_start(settings: dict[str, str]) -> int | None:
         return None
 
 
+# paper: a5, paper: letter landscape ... (mm, upright)
+PAPERS = {"a3": (297.0, 420.0), "a4": (210.0, 297.0), "a5": (148.0, 210.0), "a6": (105.0, 148.0),
+          "b5": (176.0, 250.0), "letter": (215.9, 279.4), "legal": (215.9, 355.6),
+          "executive": (184.15, 266.7)}
+UNITS = {"mm": 1.0, "cm": 10.0, "in": 25.4, "pt": 25.4 / 72.27, "bp": 25.4 / 72, "pc": 25.4 / 6}
+LENGTH = re.compile(r"^\s*(\d+(?:\.\d+)?|\.\d+)\s*(mm|cm|in|pt|bp|pc)?\s*$", re.IGNORECASE)
+SIDES = ("top", "right", "bottom", "left")
+
+
+@dataclass(frozen=True)
+class Paper:
+    """The page a note is printed on: paper:, and margin: (or margin-top: ...)."""
+    name: str                                       # "a4", "letter" ...
+    width: float                                    # mm, as it lies (landscape: the long side)
+    height: float
+    landscape: bool
+    margins: dict[str, float]                       # top, right, bottom, left (mm): the ones set
+    chosen: bool                                    # paper: or a margin is set (else the app's own)
+
+
+def length(text: str) -> float | None:
+    """ "2cm" -> 20.0 (mm); "1in" -> 25.4; "15mm"; a number alone is in cm (as 2 means 2cm)."""
+    found = LENGTH.match(text)
+    if not found:
+        return None
+    return float(found[1]) * UNITS[(found[2] or "cm").lower()]
+
+
+def paper(settings: dict[str, str]) -> Paper:
+    """paper: a5 landscape; margin: 2cm (every side), 2cm 3cm (top and bottom, left and
+    right), 1cm 2cm 3cm (top, the sides, bottom) or 1cm 2cm 3cm 4cm (top, right, bottom,
+    left: as CSS has them); margin-left: 3cm for one side."""
+    words = f"{settings.get('paper', '')} {settings.get('orientation', '')}".lower().replace(",", " ").split()
+    name = next((word for word in words if word in PAPERS), "a4")
+    landscape = "landscape" in words
+    width, height = PAPERS[name]
+    if landscape:
+        width, height = height, width
+    margins: dict[str, float] = {}
+    found = [length(part) for part in settings.get("margin", settings.get("margins", "")).split()]
+    sizes = [size for size in found if size is not None]
+    if sizes and len(sizes) == len(found) <= 4:
+        if len(sizes) < 3:
+            sizes = (sizes * 4)[:4] if len(sizes) == 1 else sizes * 2      # 2cm; 2cm 3cm
+        elif len(sizes) == 3:
+            sizes.append(sizes[1])                                          # top, sides, bottom
+        margins = dict(zip(SIDES, sizes, strict=True))
+    for side in SIDES:
+        one = length(settings.get(f"margin-{side}", ""))
+        if one is not None:
+            margins[side] = one
+    return Paper(name, width, height, landscape, margins, bool(margins) or name != "a4" or landscape)
+
+
 def formulas_left(settings: dict[str, str]) -> bool:
     return settings.get("formulas", "").strip().lower() == "left"
 
