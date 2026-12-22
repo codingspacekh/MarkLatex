@@ -32,7 +32,7 @@ from marklatex.assets import KHMER as KHMER_FONT
 from marklatex.assets import font_file
 from marklatex.markup import formula_grid
 from marklatex.markup.chemistry import chemistry_latex
-from marklatex.markup.formula_base import Formula, group_end, sidesets
+from marklatex.markup.formula_base import FAST, Formula, group_end, sidesets
 from marklatex.markup.formula_forms import plain_forms
 from marklatex.markup.khmer import KHMER, KHMER_PHRASE
 
@@ -495,7 +495,7 @@ def row_of(drawn: Formula, row: int) -> Formula | None:
     with Image.open(io.BytesIO(drawn.png)) as picture:
         piece = picture.crop((0, above, drawn.width, below))
     png = io.BytesIO()
-    piece.save(png, format="PNG")
+    piece.save(png, format="PNG", compress_level=FAST)
     return Formula(png.getvalue(), piece.width, piece.height, below - baseline)
 
 
@@ -558,7 +558,7 @@ def draw(latex: str, size: float, color: str, dpi: int = 72, display: bool = Fal
     picture = Image.new("RGBA", mask.size, color)   # the colour everywhere ...
     picture.putalpha(mask)                          # ... seen only where there is ink
     png = io.BytesIO()
-    picture.save(png, format="PNG")
+    picture.save(png, format="PNG", compress_level=FAST)
     return Formula(png.getvalue(), picture.width, picture.height, found.depth)
 
 
@@ -1039,6 +1039,21 @@ def arc_picture(width: int, height: int, thickness: float):  # type: ignore[no-u
     ImageDraw.Draw(big).arc((pen // 2, pen // 2, width * 4 - pen // 2 - 1, height * 8 - pen), 180, 360,
                             fill=255, width=pen)
     return numpy.asarray(big.resize((width, height), Image.Resampling.BOX))
+
+
+def is_cached(latex: str, size: float, dpi: int, display: bool = False) -> bool:
+    """True if draw() would find this formula's ink in the cache folder (a matrix or
+    a box is made of parts: never, here)."""
+    latex = plain_forms(latex, display)
+    if CACHE["folder"] is None or r"\begin{" in latex or r"\boxed" in latex or r"\fbox" in latex:
+        return False
+    try:
+        import matplotlib
+    except ImportError:
+        return False
+    plain = mathtext_latex(latex, display)
+    file = cache_file(f"{INK_VERSION}|{matplotlib.__version__}|{plain}|{size}|{dpi}|{display}")
+    return file is not None and file.exists()
 
 
 def cache_file(key: str) -> Path | None:

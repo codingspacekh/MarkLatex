@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageDraw
 
-from marklatex.markup.formula_base import Formula, group_end, png_size
+from marklatex.markup.formula_base import FAST, Formula, group_end, png_size
 
 BEGIN = re.compile(r"\\begin\{([a-zA-Z*]+)\}")
 TOKEN = re.compile(r"\\begin\{[a-zA-Z*]+\}|\\end\{[a-zA-Z*]+\}|\\\\(?:\[[^\]]*\])?|\\[a-zA-Z]+|\\.|[{}&]")
@@ -94,7 +94,7 @@ def draw(latex: str, size: float, color: str, dpi: int, display: bool,
     if piece is None:
         return None
     picture = io.BytesIO()
-    piece.image.save(picture, format="PNG", dpi=(dpi, dpi))
+    piece.image.save(picture, format="PNG", dpi=(dpi, dpi), compress_level=FAST)
     png = picture.getvalue()
     width, height = png_size(png)
     return Formula(png, width, height, piece.descent, piece.rows)

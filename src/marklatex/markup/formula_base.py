@@ -4,6 +4,10 @@ LaTeX's {groups}. formula.py draws a formula, and hands one with a grid in it
 import re
 from dataclasses import dataclass
 
+# A formula's picture is only passed on (the PDF reads its pixels and packs them its own
+# way; the preview shows it): packed quickly, not small. 1 of PNG's levels 0 to 9.
+FAST = 1
+
 
 @dataclass(frozen=True)
 class Formula:

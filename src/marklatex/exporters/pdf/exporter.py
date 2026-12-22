@@ -9,10 +9,12 @@ from marklatex.exporters.pdf.blocks import (
     drawn_here,
     flows_beside,
 )
-from marklatex.exporters.pdf.fonts import load_fonts
+from marklatex.exporters.pdf.fonts import fonts, load_fonts
 from marklatex.exporters.pdf.margins import TOP_WITH_HEADER, headers_and_footers
 from marklatex.exporters.pdf.page import NotesPDF, layout
-from marklatex.exporters.pdf.style import SIZE, TEXT_COLOR
+from marklatex.exporters.pdf.style import DPI, SIZE, TEXT_COLOR
+from marklatex.exporters.pdf.tables import TableWriter
+from marklatex.markup.formula_batch import Request, draw_ahead
 from marklatex.markup.front_matter import (
     has_header,
     hyphenates,
@@ -22,6 +24,32 @@ from marklatex.markup.front_matter import (
     paper,
 )
 from marklatex.markup.note import Note
+from marklatex.markup.parser import Block, every_block, parse_inline
+
+
+def formula_requests(blocks: list[Block], math_scale: float) -> list[Request]:
+    """The formulas the PDF will draw, as it draws them: in the words (Words.cut), in
+    tables (TableWriter) and on lines of their own (display_formula). Ones in headings
+    and small words are left out: they are few, and drawn when they come."""
+    words, table, display = SIZE * math_scale, TableWriter.SIZE * math_scale, SIZE * math_scale * 1.12
+    found: list[Request] = []
+    for block in every_block(blocks):
+        if block.kind == "math":
+            found.append((block.text, display, DPI, True))
+            continue
+        if block.kind == "table":
+            texts = [cell for row in block.rows for cell in row]
+            size = SIZE * math_scale if block.plain else table     # (a ::: grid: as big as the words)
+        elif block.kind == "definitions":
+            texts, size = [part for row in block.rows for part in row], words
+        elif block.kind in ("paragraph", "list", "numbered"):
+            texts, size = [block.text, *block.items], words
+        else:
+            continue
+        found += [(span.text, size, DPI, False) for text in texts for span in parse_inline(text)
+                  if span.kind == "math"]
+    return found
+
 
 FOOTER_ROOM = 20.0      # mm under the text, at least, when there is a footer (fpdf2's own: 20)
 
@@ -44,6 +72,7 @@ class PdfExporter(Exporter):
         pdf.numbering = lambda page: page_number(settings, page)   # (the contents' page numbers)
         pdf.notes_folder = notes_folder                    # (its fonts folder: note_font)
         pdf.typefaces = load_fonts(pdf, note.khmer, settings)   # (a Khmer header or page numbers too)
+        draw_ahead(formula_requests(note.blocks, fonts(pdf).math_scale))   # many formulas: helpers
         pdf.set_title(title)
         if has_header(settings):                            # room for it above the text
             pdf.set_top_margin(max(TOP_WITH_HEADER, pdf.t_margin if sheet.margins.get("top") else 0))

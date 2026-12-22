@@ -6,6 +6,9 @@ import sys
 
 
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--draw-formulas":   # a helper (markup/formula_batch.py)
+        from marklatex.markup.formula_batch import work
+        sys.exit(work(sys.argv[2]))
     if sys.argv[1:] == ["--self-check"]:
         from marklatex.self_check import main as self_check
         sys.exit(self_check())

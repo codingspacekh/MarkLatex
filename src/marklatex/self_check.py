@@ -41,6 +41,7 @@ def check() -> int:
             if path.stat().st_size < 200:
                 raise RuntimeError(f"the {kind} export is empty")
             done.append(kind)
+        helper_draws(Path(folder) / "cache")
     guides, samples = list(GUIDES.glob("*.md")), list(SAMPLES.glob("*.md"))
     if not guides or not samples:
         raise RuntimeError("the cheat sheets or the samples are missing")
@@ -54,8 +55,24 @@ def check() -> int:
     import tkinter
     tkinter.Tcl().eval("info patchlevel")                # Tcl's library files are there
     say(f"MarkLatex {__version__} self-check passed: exports {', '.join(done)}; "
-        f"{len(guides)} cheat sheets, {len(samples)} samples; licences; what's new; certificates; Tcl/Tk")
+        f"{len(guides)} cheat sheets, {len(samples)} samples; formula helper; licences; what's new; "
+        "certificates; Tcl/Tk")
     return 0
+
+
+def helper_draws(cache: Path) -> None:
+    """The app started again as a formula helper (--draw-formulas, formula_batch.py)
+    draws a formula into the cache folder."""
+    import json
+    import subprocess
+
+    from marklatex.markup import formula, formula_batch
+    request = ("\\int_0^1 x^3 \\, dx = \\tfrac{1}{4}", 12.0, 300, False)
+    args, environment = formula_batch.command(cache)
+    subprocess.run(args, input=(json.dumps(request) + "\n").encode(), env=environment, timeout=180,
+                   check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if not formula.is_cached(*request):
+        raise RuntimeError("a formula helper (--draw-formulas) drew nothing")
 
 
 def say(line: str) -> None:
