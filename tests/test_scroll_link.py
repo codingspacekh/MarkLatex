@@ -137,7 +137,7 @@ class StepTest(unittest.TestCase):
     def places(self):
         return self.editor.inner.yview()[0], self.preview.text.yview()[0]
 
-    def wheel(self, text, delta=-5):
+    def wheel(self, text, delta=-400):                     # (Tk: 100 pixels down)
         text.event_generate("<MouseWheel>", delta=delta, x=5, y=5)
 
     def test_a_wheel_moves_both_at_once(self):
@@ -151,7 +151,8 @@ class StepTest(unittest.TestCase):
             self.assertIsNone(self.link.waiting)
             self.window.update()                           # drawn: that isn't a scroll of its own
             self.assertIsNone(self.link.waiting)
-            self.assertEqual(self.places(), after)
+            self.assertAlmostEqual(self.places()[0], after[0], delta=0.002)
+            self.assertAlmostEqual(self.places()[1], after[1], delta=0.002)
             self.settle()
 
     def test_the_line_numbers_are_drawn_once(self):

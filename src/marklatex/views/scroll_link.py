@@ -196,6 +196,13 @@ class ScrollLink:
     def text_of(self, pane):
         return self.editor.inner if pane is self.editor else self.preview.text
 
+    def place(self, pane):
+        """What is at the pane's top, and how much of it is above (pixels). Not its yview():
+        that is a share of the whole height, which changes by itself as Tk measures more lines."""
+        text = self.text_of(pane)
+        shown = text.dlineinfo("@0,0")
+        return text.index("@0,0"), shown and shown[1]
+
     def follow(self, pane, text, bar):
         """Call step() after each scroll of the pane by its wheel or its scrollbar."""
         name = f"ScrollLink{text}"             # a bind tag after Text's own: it has scrolled by then
@@ -215,8 +222,7 @@ class ScrollLink:
     def step(self, pane):
         """The pane was just scrolled by hand, and isn't drawn yet: move the other too, so
         both are drawn at once."""
-        place = self.text_of(pane).yview()
-        if self.on and place == self.placed.get(pane):
+        if self.on and self.place(pane) == self.placed.get(pane):
             return                             # already at its end: nothing moved
         if self.on:
             if self.waiting is not None:
@@ -235,12 +241,12 @@ class ScrollLink:
             self.sync()
         finally:
             self.moving = False
-        self.placed = {pane: self.text_of(pane).yview() for pane in (self.editor, self.preview)}
+        self.placed = {pane: self.place(pane) for pane in (self.editor, self.preview)}
 
     def scrolled(self, pane):
         """The pane shows another place: by keys, typing, a search ... (or by step(), which
         has done everything then)."""
-        if not self.on or self.moving or self.text_of(pane).yview() == self.placed.get(pane):
+        if not self.on or self.moving or self.place(pane) == self.placed.get(pane):
             return                             # move() did it
         if self.lead() is not pane:
             return                             # the other moved it: nothing to do
