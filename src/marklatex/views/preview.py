@@ -76,8 +76,9 @@ class Preview(ctk.CTkFrame):
         self.job = None                      # a waiting lay_out_again()
         self.text = tk.Text(self, wrap="word", borderwidth=0, highlightthickness=0,
                             padx=PADDING, pady=16, cursor="arrow")
-        scrollbar = slim(quiet_scrollbar(ctk.CTkScrollbar(self, command=self.text.yview)))
-        self.text.configure(yscrollcommand=scrollbar.set)
+        self.scrollbar = scrollbar = slim(quiet_scrollbar(ctk.CTkScrollbar(self, command=self.text.yview)))
+        self.on_scroll = []                  # told when it scrolls: the editor, to follow
+        self.text.configure(yscrollcommand=self.scrolled)
         scrollbar.pack(side="right", fill="y")
         self.text.pack(side="left", fill="both", expand=True)
         self.make_tags()
@@ -88,6 +89,11 @@ class Preview(ctk.CTkFrame):
         self.text.bind("<Configure>", self.on_resize)
         self.text.bind("<<Copy>>", self.copy_words)
         self.clear()
+
+    def scrolled(self, first, last):
+        self.scrollbar.set(first, last)
+        for told in self.on_scroll:
+            told()
 
     def set_font(self, size=None, family=None):
         """Change the text size (pixels), the font family ("" = the system's), or both."""

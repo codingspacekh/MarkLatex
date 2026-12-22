@@ -6,7 +6,6 @@ mouse, a ✓ beside the chosen one (or an icon beside each), shortcuts at the ri
 a scrollbar when there are many. It closes when one is chosen, on Escape, or on a click
 anywhere else.
 """
-import sys
 import tkinter as tk
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
@@ -19,7 +18,6 @@ from marklatex.views.theme import ACCENT_TEXT, HOVER, LINE, MUTED, SELECTED, SUR
 
 ROW = 30                       # each choice's height
 MOST = 10                      # more than this many: the list scrolls
-CORNER = "#010203"             # Windows: the colour that is see-through (round corners)
 
 
 @dataclass
@@ -61,26 +59,13 @@ class Popup:
             self.open(rows, width)
 
     def open(self, rows, width=0):
+        """The list floats over the window, drawn in it: a window of its own would be
+        rounded by macOS 26 (much more than the rest of the app), whatever it asks."""
         owner = self.owner
-        window = self.window = tk.Toplevel(owner)
-        # Under the owner from the start, so it never shows at the screen's corner first.
-        # (Not hidden till then: withdraw() or -alpha makes a Mac's round corners black.)
-        window.wm_geometry(f"+{owner.winfo_rootx()}+{owner.winfo_rooty() + owner.winfo_height() + 4}")
-        window.wm_overrideredirect(True)        # no title bar
-        if sys.platform == "darwin":            # see-through round corners (a Mac "help"
-            window.configure(background="systemTransparent")      # window draws them black)
-            window.wm_attributes("-transparent", True)
-            back = "systemTransparent"
-        elif sys.platform == "win32":
-            window.configure(background=CORNER)
-            window.wm_attributes("-transparentcolor", CORNER)
-            back = CORNER
-        else:
-            back = "transparent"
-        window.wm_attributes("-topmost", True)
-        frame = ctk.CTkFrame(window, corner_radius=10, fg_color=SURFACE, border_width=1, border_color=LINE,
-                             bg_color=back)
-        frame.pack(fill="both", expand=True)
+        top = owner.winfo_toplevel()
+        under = owner.master.cget("fg_color") if hasattr(owner.master, "cget") else "transparent"
+        frame = self.window = ctk.CTkFrame(top, corner_radius=6, fg_color=SURFACE, border_width=1,
+                                           border_color=LINE, bg_color=under)   # (its corners' colour)
         width = max(width, owner.winfo_width(), 160)
         if len(rows) > MOST:
             inside = ctk.CTkScrollableFrame(frame, fg_color="transparent", height=MOST * ROW,
@@ -96,17 +81,16 @@ class Popup:
             else:
                 self.add_row(inside, row)
 
-        window.update_idletasks()
-        height = window.winfo_reqheight()
-        x, y = owner.winfo_rootx(), owner.winfo_rooty() + owner.winfo_height() + 4
-        top = owner.winfo_toplevel()
-        right = top.winfo_rootx() + top.winfo_width() - 8      # inside the window, at the right
-        x = max(0, min(x, right - width, owner.winfo_screenwidth() - width))
-        bottom = min(top.winfo_rooty() + top.winfo_height(), owner.winfo_screenheight() - 40)
-        if y + height > bottom:                  # no room below, in the window: above
-            y = max(0, owner.winfo_rooty() - height - 4)
-        window.wm_geometry(f"{width}x{height}+{x}+{y}")
-        window.bind("<Escape>", lambda event: self.close())
+        frame.update_idletasks()
+        height = frame.winfo_reqheight()
+        x = owner.winfo_rootx() - top.winfo_rootx()               # in the window
+        y = owner.winfo_rooty() - top.winfo_rooty() + owner.winfo_height() + 4
+        x = max(0, min(x, top.winfo_width() - width - 8))          # inside it, at the right
+        if y + height > top.winfo_height():                        # no room below: above
+            y = max(0, owner.winfo_rooty() - top.winfo_rooty() - height - 4)
+        # Tk's own place(): these are pixels already, and CustomTkinter's would scale them again
+        tk.Place.place_configure(frame, x=x, y=y, width=width, height=height)
+        frame.lift()
         if not self.watching:
             # Bound once and kept: before Python 3.13, unbind() takes away every binding of
             # the event, CustomTkinter's own too. While the list is closed they do nothing.
@@ -122,7 +106,7 @@ class Popup:
         else:
             picture = icon(row.icon, 16) if row.icon else None
         back = SELECTED if chosen else SURFACE
-        button = ctk.CTkButton(inside, text=row.words, height=ROW, anchor="w", corner_radius=6,
+        button = ctk.CTkButton(inside, text=row.words, height=ROW, anchor="w", corner_radius=4,
                                fg_color=back, hover_color=HOVER, image=picture, compound="left",
                                text_color=ACCENT_TEXT if chosen else TEXT,
                                font=ui_font(14, "bold" if chosen else "normal"),
@@ -143,6 +127,8 @@ class Popup:
         while widget is not None:
             if widget is self.owner:
                 return                          # the owner: its toggle() does it
+            if widget is self.window:
+                return                          # the list itself: a row was clicked
             widget = getattr(widget, "master", None)
         self.close()
 

@@ -64,7 +64,9 @@ with the app and open read-only, never copied into a project: **Copy into this p
 in the bar above one, makes a copy of your own to change. A `[[Cheat sheet - Math]]` link
 in a note opens the cheat sheet when the project has no note of that name.
 
-The **Samples** tab in the sidebar lists whole documents made with the app: cheat sheets
+The **Samples** tab in the sidebar lists whole documents made with the app: the
+**MarkLatex user guide**, a book about the app (a title page, contents, chapters, figures
+and an index) to learn from and copy; cheat sheets
 for Cambridge 9702 Physics and 9709 Mathematics and the IMO, a geometry lesson (in one
 and two columns), a chemistry worksheet and a Khmer physics cheat sheet. Click one to read it or export it; like a cheat sheet, it opens
 read-only, and Copy into this project makes it a note of your own (a note of the same

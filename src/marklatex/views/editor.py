@@ -27,6 +27,7 @@ class Editor(ctk.CTkFrame):
     def __init__(self, parent):
         super().__init__(parent, corner_radius=0, fg_color="transparent")
         self.presenter = None
+        self.on_scroll = []                  # told when the text scrolls
         self.show_numbers, self.suggesting = True, True
         self.numbers = tk.Canvas(self, width=40, highlightthickness=0, borderwidth=0)
         self.numbers.pack(side="left", fill="y")
@@ -86,6 +87,8 @@ class Editor(ctk.CTkFrame):
     def scrolled(self, first, last):
         self.textbox._y_scrollbar.set(first, last)      # what the scrollbar did before
         self.draw_numbers_soon()
+        for told in self.on_scroll:                     # the preview, to follow (scroll_link.py)
+            told()
 
     def draw_numbers_soon(self):
         """Draw the numbers once things are quiet: typing fast draws them once, not each key."""

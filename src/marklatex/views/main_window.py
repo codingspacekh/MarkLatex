@@ -15,6 +15,7 @@ from marklatex.views.icon import set_app_icon
 from marklatex.views.menu_bar import add_menu_bar
 from marklatex.views.preview import Preview
 from marklatex.views.repaint import one_repaint
+from marklatex.views.scroll_link import ScrollLink
 from marklatex.views.settings_panel import SettingsPanel
 from marklatex.views.sidebar import Sidebar
 from marklatex.views.status_bar import StatusBar
@@ -87,6 +88,7 @@ class MainWindow(ctk.CTk):
             self.divider.grid(row=1, column=1, sticky="ns")
             self.preview = Preview(self.panes)
             self.preview.grid(row=1, column=2, sticky="nsew")
+            self.scroll_link = ScrollLink(self.editor, self.preview)   # they scroll together
             self.welcome = Welcome(self)              # in the panes' place, while no note is open
             self.welcome.grid(row=2, column=1, sticky="nsew")
             self.welcome.grid_remove()
