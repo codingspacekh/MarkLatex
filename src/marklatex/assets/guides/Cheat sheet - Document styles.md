@@ -194,6 +194,7 @@ bullets: • red, –
 | Kantumruy Pro | the app's own: every Khmer letter, unless you choose another |
 | Georgia, Times New Roman | on every Mac and Windows computer |
 | Moul, Bokor, Battambang, Siemreap and 17 more | the app's own Khmer fonts: see them all in [[Cheat sheet - Khmer fonts]] |
+| Lora, Poppins, Anton, Pacifico and 34 more | the app's own English fonts, from textbook to fancy: [[Cheat sheet - English fonts]] |
 | any other | put its .ttf file in a `fonts` folder next to your notes |
 
 A PDF needs the font's own file: .ttf, .otf, or .ttc (one file holding several fonts, like the Mac's Palatino, Baskerville and Khmer MN). If a note asks for a font the app can't find, the export tells you, and the note is written in the app's fonts instead. A web page can't take a .ttc file: it shows the font only on a computer that has it.

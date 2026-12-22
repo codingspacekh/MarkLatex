@@ -167,7 +167,7 @@ class ExportTest(FolderTest):
         self.assertIn(r"\setmainfont{SourceSans3-Regular.ttf}[Path=./note-files/fonts/", tex)
         self.assertIn(r"\newfontfamily\khmerfont{KantumruyPro}", tex)
         self.assertIn(r"\section*{{\khmerfont ផ្នែក} Part}", tex)
-        self.assertIn(r"\notefontA{សាលា}", tex)                     # its own font, not \khmerfont
+        self.assertIn(r"{\notefontAface {\khmerfont សាលា}}", tex)    # (Sora has no Khmer letters)
         self.assertTrue((self.folder / "note-files" / "fonts" / "Sora-Bold.ttf").is_file())
 
     def test_latex_one_font(self):

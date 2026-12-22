@@ -346,10 +346,10 @@ class BlockWriter:
             if following is not None and following.kind == "heading":   # ### then ####: the
                 size, gap = self.heading_size(following)                 # second one keeps with
                 under = gap + size / pdf.k * 1.25 + self.least(then)     # its block, so both do
-            if following is not None and following.kind == "paragraph" and self.drawing_after(then):
-                together = sum(self.line_heights(following.text)) + self.least(then)
-                if together < pdf.page_break_trigger - pdf.t_margin - heading:   # a question, then
-                    under = together                       # its drawing: all three stay together
+            if following is not None and self.leads_in(following, then):
+                together = sum(self.line_heights(following.text)) + LINE * 0.8 + self.least(then)
+                if together < pdf.page_break_trigger - pdf.t_margin - heading:   # a question, its
+                    under = together                       # drawing and this: all three stay together
             if pdf.get_y() + heading + under > pdf.page_break_trigger:
                 next_area(pdf)                             # alone at the bottom of a page: no
             if not at_page_top(pdf):                       # no space above it at a page's top
@@ -667,6 +667,15 @@ class BlockWriter:
         return (block is not None and block.kind == "code" and block.language == "plot"
                 and not beside_side(block, self.pdf))
 
+    def leads_in(self, block: Block, following: Block | None) -> bool:
+        """True for a paragraph that belongs to what is under it: a question to its drawing, a
+        line or two to a table."""
+        if block.kind != "paragraph" or following is None:
+            return False
+        return self.drawing_after(following) or (
+            following.kind in ("math", "quote", "table", "code", "styled")
+            and len(self.line_heights(block.text)) <= 2)
+
     def keeps_with_next(self, block: Block, following: Block | None) -> bool:
         """True if a paragraph must go on to the next column or page, to stay with what
         is under it ("keep with next"): a question and its drawing, or a line or two
@@ -675,11 +684,9 @@ class BlockWriter:
         pdf = self.pdf
         if at_page_top(pdf) or following is None:
             return False
-        lines = self.line_heights(block.text)
-        if not self.drawing_after(following) and (
-                following.kind not in ("math", "quote", "table", "code", "styled") or len(lines) > 2):
+        if not self.leads_in(block, following):
             return False
-        need = sum(lines) + LINE * 0.8 + self.least(following)     # (and the gap between them)
+        need = sum(self.line_heights(block.text)) + LINE * 0.8 + self.least(following)
         return pdf.get_y() + need > pdf.page_break_trigger and need < pdf.page_break_trigger - pdf.t_margin
 
     def quote(self, block: Block) -> None:

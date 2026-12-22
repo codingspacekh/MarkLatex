@@ -5,7 +5,7 @@ It all comes from the tables styles.py reads a style with, so what is suggested 
 """
 import re
 
-from marklatex.assets import KHMER, KHMER_TEXT, KHMER_TITLES
+from marklatex.assets import ENGLISH, KHMER, KHMER_TEXT, KHMER_TITLES
 from marklatex.markup import list_looks
 from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.front_matter import PAPERS
@@ -16,11 +16,24 @@ Choice = tuple[str, str, str]                              # what the list shows
 COLOURS = [name for name in BADGE_COLORS if name != "grey"]
 FONT_USES = {**{name: "Khmer, for text" for name in (KHMER, *KHMER_TEXT)},
              **{name: "Khmer, for titles" for name in KHMER_TITLES}}
+ENGLISH_USES = {name: use for use, names in ENGLISH.items() for name in names}
 STARTS = {"share": ["50%", "70%", "90%"], "angle": ["0", "30", "45", "90"],
           "opacity": ["5%", "10%", "15%", "20%", "30%"]}
 HELP = {"font": "a font's name",
         "khmer-font": "for its Khmer letters: Moul", "words": '"left | centre | right"',
         "title": '"Theorem {number}"'}
+
+
+def font_use(name: str) -> str:
+    """What one of the app's fonts is good for: "punchy", "Khmer, for titles"."""
+    return ENGLISH_USES.get(name) or FONT_USES.get(name, "")
+
+
+def app_first(fonts: tuple[str, ...], khmer: bool) -> list[str]:
+    """The fonts, the app's own before the computer's: the English ones by what they are good
+    for, then the Khmer ones; or, for khmer-font:, the Khmer ones only."""
+    ours = [name for name in (*(() if khmer else ENGLISH_USES), *FONT_USES) if name in fonts]
+    return ours + [name for name in fonts if name not in ours]
 
 
 def in_sheet(before: str, fonts: tuple[str, ...]) -> tuple[str, list[Choice]]:
@@ -45,7 +58,7 @@ def in_look(before: str, selector: str, fonts: tuple[str, ...]) -> tuple[str, li
     if colon:
         name = name.strip().lower()
         kind = allowed.get(name) or ("border" if name == "border" else "")
-        return value.lstrip(), [(word, word, FONT_USES.get(word, "")) for word in values(kind, name, fonts)]
+        return value.lstrip(), [(word, word, font_use(word)) for word in values(kind, name, fonts)]
     names = dict(allowed)
     for group, kind in (("border", "border"), ("padding", "length")):
         if f"{group}-top" in allowed:                      # (border: before border-top:)
@@ -72,6 +85,5 @@ def values(kind: str, name: str, fonts: tuple[str, ...]) -> list[str]:
     if kind == "yes":
         return ["yes", "no"]
     if kind == "font":
-        khmer = [font for font in FONT_USES if font in fonts and name == "khmer-font"]
-        return khmer + [font for font in fonts if font not in khmer]
+        return app_first(fonts, name == "khmer-font")
     return [] if kind in EXAMPLES or kind == "words" else kind.split()

@@ -22,11 +22,12 @@ from marklatex.markup.format import Change
 from marklatex.markup.front_matter import ALERT_KINDS, FONT_SETTINGS, NOTE_SETTINGS
 from marklatex.markup.parser import MATH_FENCES, TABLE_LINES, ends_fence, is_fence
 from marklatex.markup.shapes import BOX, SHAPES
-from marklatex.markup.style_suggestions import FONT_USES, Choice, in_look, in_sheet
+from marklatex.markup.style_suggestions import Choice, app_first, font_use, in_look, in_sheet
 from marklatex.markup.styles import Known
 
 CURSOR = "‸"
 MOST = 12                                                  # at most this many in the list
+MOST_FONTS = 90                                            # ... of fonts: all the app's own
 
 
 @dataclass(frozen=True)
@@ -254,12 +255,7 @@ def style_found(asked: tuple[str, list[Choice]], offset: int, forced: bool) -> F
     """What style_suggestions.py found, for the list."""
     typed, choices = asked
     return found(offset - len(typed), offset, typed, [Suggestion(*choice) for choice in choices],
-                 forced or bool(typed), 40)
-
-
-def khmer_first(fonts: tuple[str, ...]) -> list[str]:
-    """The fonts, the app's Khmer ones before the others."""
-    return [name for name in FONT_USES if name in fonts] + [name for name in fonts if name not in FONT_USES]
+                 forced or bool(typed), MOST_FONTS)
 
 
 def found(start: int, end: int, typed: str, choices: list[Suggestion], show: bool,
@@ -286,12 +282,12 @@ def setting_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, 
     setting = NOTE_SETTINGS.get(name.strip().lower())
     values = setting.values.split() if setting else []
     if name.strip().lower() in FONT_SETTINGS:
-        values = khmer_first(fonts) if name.strip().lower() == "khmer-font" else list(fonts)
+        values = app_first(fonts, name.strip().lower() == "khmer-font")
     typed = value.lstrip()
     if name.strip().lower() == "style":                    # style: school, ex
         values, typed = list(known().files), value.rpartition(",")[2].lstrip()
-    choices = [Suggestion(word, word, FONT_USES.get(word, "")) for word in values]
-    return found(offset - len(typed), offset, typed, choices, forced or bool(typed), 40)
+    choices = [Suggestion(word, word, font_use(word)) for word in values]
+    return found(offset - len(typed), offset, typed, choices, forced or bool(typed), MOST_FONTS)
 
 
 def plot_suggestions(line: str, offset: int, forced: bool) -> Found | None:
@@ -323,8 +319,8 @@ def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str,
                          known: Callable[[], Known] = Known) -> Found | None:
     """```plot, ::: frame, > [!NOTE], ## Title {.band}, [words]{font="Moul"}, {fill}."""
     if family := re.search(r'\]\{\s*font\s*=\s*"([^"}]*)$', line):    # [words]{font="Mo
-        choices = [Suggestion(name, f'{name}"}}') for name in fonts]
-        return found(offset - len(family[1]), offset, family[1], choices, True)
+        choices = [Suggestion(name, f'{name}"}}', font_use(name)) for name in app_first(fonts, False)]
+        return found(offset - len(family[1]), offset, family[1], choices, True, MOST_FONTS)
     if look := re.search(r'\]\{\s*style\s*=\s*"([^"}]*)$', line):     # [words]{style="col
         return style_found(in_look(look[1], "words", fonts), offset, True)
     if brace := re.search(r"\]\{([fs][a-z]*)$", line):          # [words]{f

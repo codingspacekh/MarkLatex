@@ -573,8 +573,9 @@ written inside the file (markup/font_finder.py), in this order:
    there that isn't installed (.ttf, .otf, or a .ttc collection of several); free Khmer fonts like Battambang, Siemreap and
    Koulen come from Google Fonts;
 2. the fonts that come with the app (Source Sans 3, Sora, Source Code Pro, Kantumruy Pro, and
-   21 more for Khmer: Battambang, Siemreap, Hanuman, Moul, Bokor, Koulen ..., all in the
-   guide "Khmer fonts");
+   21 more for Khmer: Battambang, Siemreap, Hanuman, Moul, Bokor, Koulen ..., and 38 for
+   English: textbook, clean, punchy, stylish, fancy and handwriting ones; the guides "Khmer
+   fonts" and "English fonts" show them all);
 3. the computer's installed fonts.
 
 Each part of a note can have its own, in a style: `h2 { khmer-font: Moul }`,

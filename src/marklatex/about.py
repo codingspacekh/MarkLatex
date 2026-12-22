@@ -11,7 +11,7 @@ from importlib import metadata
 from pathlib import Path
 
 from marklatex import __version__
-from marklatex.assets import ASSETS, KHMER_TEXT, KHMER_TITLES
+from marklatex.assets import ASSETS, MORE_FONTS
 
 APP_NAME = "MarkLatex"
 VERSION = __version__
@@ -30,7 +30,7 @@ GPL_FILE = ASSETS / "LICENSE.txt"                       # a copy of LICENSE, mad
 # Shipped with the app, not as Python packages: (what, its licence file in assets).
 OWN_FILES = [
     ("Kantumruy Pro font", "fonts/KantumruyPro-OFL.txt"),
-    *[(f"{name} font", f"fonts/{name.replace(' ', '')}-OFL.txt") for name in (*KHMER_TEXT, *KHMER_TITLES)],
+    *[(f"{name} font", f"fonts/{name.replace(' ', '')}-OFL.txt") for name in MORE_FONTS],
     ("Sora font", "fonts/Sora-OFL.txt"),
     ("Source Code Pro font", "fonts/SourceCodePro-LICENSE.md"),
     ("Source Sans 3 font", "fonts/SourceSans-LICENSE.md"),

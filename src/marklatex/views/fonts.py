@@ -12,7 +12,7 @@ If it doesn't work, the preview just uses the system's own fonts.
 import ctypes
 import ctypes.util
 import sys
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 from tkinter import font as tkfont
 
@@ -70,9 +70,14 @@ def add_font(path: Path) -> bool:
     return add_with_fontconfig(path)
 
 
+@cache
+def library(name: str) -> ctypes.CDLL:
+    """A system library. Looked for once: that takes longer than adding a font."""
+    return ctypes.cdll.LoadLibrary(ctypes.util.find_library(name) or "")
+
+
 def add_on_macos(path: Path) -> bool:
-    core = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreFoundation") or "")
-    text = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreText") or "")
+    core, text = library("CoreFoundation"), library("CoreText")
     core.CFURLCreateFromFileSystemRepresentation.restype = ctypes.c_void_p
     core.CFURLCreateFromFileSystemRepresentation.argtypes = [ctypes.c_void_p, ctypes.c_char_p,
                                                              ctypes.c_long, ctypes.c_bool]

@@ -224,7 +224,9 @@ class Preview(ctk.CTkFrame):
         if own and has_khmer(text):              # a style's font for them (styles.py)
             khmer, now = own, None
         elif self.heading_family and tags and tags[0] in HEADING_TAGS:
-            khmer = None                         # heading-font: is for all of a heading's letters
+            now = None                           # heading-font: is for all the letters it has
+            if writes_khmer(self.heading_family, self.notes_folder):
+                khmer = self.heading_family
         if not khmer or khmer == now or not has_khmer(text) or any(tag.startswith("family_") for tag in tags):
             self.text.insert(FILL, text, tags)
             return

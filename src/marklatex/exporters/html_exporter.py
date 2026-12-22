@@ -4,6 +4,7 @@ import re
 from html import escape
 from pathlib import Path
 
+from marklatex.assets import FONT_FILES
 from marklatex.exporters.base import Exporter
 from marklatex.exporters.html_renderer import (
     KHMER_WORDS,
@@ -336,7 +337,7 @@ def font_css(note: Note, notes_folder: str | Path) -> tuple[str, str]:
     for name in names:
         slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
         links += [f'<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/{slug}@5/{weight}.css">'
-                  for weight in ("400", "700")]
+                  for weight in web_weights(name)]
         font = find_font(name, notes_folder)
         own = font is not None and Path(notes_folder) / "fonts" in font.file("").parents   # the notes' own
         if font is not None and own:
@@ -350,6 +351,14 @@ def font_css(note: Note, notes_folder: str | Path) -> tuple[str, str]:
         css.append(f"  body, :lang(km) body {{ --fonts: {listed}, system-ui, sans-serif; "
                    f"--heading-fonts: {heading}, var(--fonts); }}")
     return "\n" + "\n".join(links), "\n" + "\n".join(css)
+
+
+def web_weights(name: str) -> list[str]:
+    """The files of a font to ask Google's free fonts for: "400", "700", "400-italic" ... Only the
+    ones there are, if it is one of the app's."""
+    files = FONT_FILES.get(name, {"": "", "B": ""})
+    named = {"": "400", "B": "700", "I": "400-italic", "BI": "700-italic"}
+    return [weight for style, weight in named.items() if style in files]
 
 
 def khmer_faces(name: str, slug: str, font: FontFiles | None) -> list[str]:
@@ -441,6 +450,10 @@ def page_css(settings: dict[str, str], values: dict[str, str]) -> str:
     if not boxes and not first:
         return ""
     css = "  @page {\n    margin: 22mm 18mm;\n" + "\n".join(boxes) + "\n  }"
+    for which, place in (("header", "before"), ("footer", "after")):
+        if own := settings.get(f"{which}-font", "").strip():       # (a browser only fetches a font that
+            css += (f"\n  body::{place} {{ content: 'Aក'; font-family: {css_name(own)}; "    # the page uses)
+                    "position: absolute; visibility: hidden; }")
     return css + ("\n  @page :first {\n" + "\n".join(first) + "\n  }" if first else "")
 
 

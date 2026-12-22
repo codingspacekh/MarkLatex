@@ -13,7 +13,7 @@ from fpdf import FPDF, FPDFException
 
 from marklatex import assets
 from marklatex.assets import font_file
-from marklatex.markup.font_finder import find_font, key
+from marklatex.markup.font_finder import find_font, key, writes_khmer
 from marklatex.markup.note import note_fonts
 
 
@@ -69,7 +69,10 @@ def with_note_fonts(pdf: FPDF, chosen: Fonts, khmer: bool, settings: dict[str, s
         without = {name: value for name, value in settings.items() if name != "heading-font"}
         _, own = note_font(pdf, fonts.heading) or ("", chosen.heading)
         words = with_note_fonts(pdf, chosen, khmer, without)
-        return dataclasses.replace(words, heading=own, khmer_heading="")
+        letters = ""                                     # (it has no Khmer: theirs, in bold)
+        if khmer and not writes_khmer(fonts.heading, getattr(pdf, "notes_folder", None)):
+            letters = words.khmer_heading or words.heading
+        return dataclasses.replace(words, heading=own, khmer_heading=letters)
     if not khmer and not fonts.chosen:
         return chosen                                    # the app's own: Source Sans 3 and Sora
 

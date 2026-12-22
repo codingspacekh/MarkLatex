@@ -372,6 +372,25 @@ class LatexWriter:
             self.font_commands[name] = command
         return self.font_commands[name]
 
+    def font_face(self, name: str, khmer: bool) -> str:
+        """\\notefontAface: from here on in this font ("" if there is none called name); its
+        Khmer letters too, if it has some."""
+        command = self.font_command(name, khmer) if name else None
+        if command is None:
+            return ""
+        both = self.split_khmer and writes_khmer(name, self.notes_folder)
+        return f"{command}face " + (rf"\let\khmerfont{command}face " if both else "")
+
+    def in_font(self, name: str, words: str, khmer: bool) -> str:
+        """Words in the font called name: \\notefontA{...}. Khmer ones in a font that has only
+        English letters keep the note's Khmer font."""
+        command = self.font_command(name, khmer) if name else None
+        if command is None:
+            return words
+        if khmer and self.split_khmer and not writes_khmer(name, self.notes_folder):
+            return f"{{{command}face {words}}}"            # (khmer_letters looks inside this one)
+        return f"{command}{{{words}}}"
+
     @staticmethod
     def khmer_letters(latex: str) -> str:
         r"""Each piece of Khmer in {\khmerfont ...}, but not inside \notefontA{...},
@@ -625,10 +644,7 @@ class LatexWriter:
         if times := look.times(11):                        # (\\documentclass[11pt])
             size = 11 * times
             commands += rf"\fontsize{{{size:.4g}pt}}{{{size * 1.25:.4g}pt}}\selectfont "
-        if look.get(font) and (command := self.font_command(look.get(font), khmer)):
-            commands += f"{command}face "
-            if self.split_khmer and writes_khmer(look.get(font), self.notes_folder):
-                commands += rf"\let\khmerfont{command}face "     # its Khmer letters too
+        commands += self.font_face(look.get(font), khmer)
         if font == "font" and self.khmer and (command := self.font_command(look.get("khmer-font"), True)):
             self.split_khmer = True                        # only the Khmer letters (khmer_letters)
             commands += rf"\let\khmerfont{command}face "
@@ -718,8 +734,8 @@ class LatexWriter:
         commands = {"center": r"\centering ", "right": r"\raggedleft "}.get(look.get("align"), "") + \
             self.letters(look, has_khmer(block.text))
         own = self.settings.get("heading-font", "").strip()
-        if own and not look.get("font") and (command := self.font_command(own, has_khmer(block.text))):
-            commands = f"{command}face {commands}"         # headings { font: Moul }, or heading-font:
+        if own and not look.get("font"):                   # headings { font: Moul }, or heading-font:
+            commands = self.font_face(own, has_khmer(block.text)) + commands
         if look.is_box():
             size = "" if look.get("size") else {1: r"\LARGE", 2: r"\Large", 3: r"\large"}.get(block.level, "")
             bold = "" if look.yes("bold") is False else r"\bfseries "
@@ -734,8 +750,7 @@ class LatexWriter:
         look = heading_look(block.style)
         words = self.inline(block.text)
         own = self.settings.get("heading-font", "").strip()
-        if own and (command := self.font_command(own, has_khmer(block.text))):    # heading-font: Moul
-            words = f"{command}{{{words}}}"
+        words = self.in_font(own, words, has_khmer(block.text))    # heading-font: Moul
         if look.underline:
             words = rf"\underline{{{words}}}"
         back, colour = look.colors()
@@ -1012,8 +1027,7 @@ class LatexWriter:
             elif span.kind == "styled":                    # [words]{.key}, as its style says
                 parts.append(self.styled_words(span.text, look_of(span.target)))
             elif span.kind == "font":                      # [សាលា]{font="Moul"}
-                command = self.font_command(span.target, has_khmer(span.text))
-                parts.append(f"{command}{{{words}}}" if command else words)
+                parts.append(self.in_font(span.target, words, has_khmer(span.text)))
             elif span.kind == "strike":                    # ~~gone~~
                 self.packages.add("ulem")
                 parts.append(rf"\sout{{{words}}}")

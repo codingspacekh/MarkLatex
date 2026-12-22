@@ -56,14 +56,16 @@ STYLES = ("{name}.style", "styles/{name}.style")          # where in the notes f
 def note_sheet(settings: dict[str, str], body: str, read: Callable[[str], str | None] | None
                ) -> tuple[Sheet, str]:
     """The styles a note asks for: "style: school" (or several: "style: school, exam"), and the
-    ```style blocks in it, which are taken out of it. Each goes over the ones before it."""
+    ```style blocks in it, which are taken out of it. Each goes over the ones before it. The note's
+    heading-font: is over a style file's h1 { font: }, but not over one in the note itself."""
     sheet = Sheet()
     for name in filter(None, (part.strip() for part in settings.get("style", "").split(","))):
         sheet = style_called(name.removesuffix(".style"), read).over(sheet)
+    sheet = sheet.without_what(settings)
     blocks, body = style_blocks(body)
     for block in blocks:
         sheet = read_sheet(block, "```style").over(sheet)
-    return sheet.without_what(settings), body
+    return sheet.without_what({"list-indent": settings.get("list-indent", "")}), body
 
 
 def style_blocks(body: str) -> tuple[list[str], str]:
