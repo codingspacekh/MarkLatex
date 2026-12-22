@@ -33,6 +33,7 @@ from marklatex.assets import font_file
 from marklatex.markup import formula_grid
 from marklatex.markup.chemistry import chemistry_latex
 from marklatex.markup.formula_base import Formula, group_end, sidesets
+from marklatex.markup.formula_forms import plain_forms
 from marklatex.markup.khmer import KHMER, KHMER_PHRASE
 
 # LaTeX that mathtext doesn't know, and what it does know that means the same.
@@ -48,7 +49,18 @@ ALIASES = {
     r"\bigm": "", r"\Bigm": "", r"\biggm": "", r"\Biggm": "",
     r"\limits": "", r"\nolimits": "",            # (see SIDE_LIMITS)
     r"\stackrel": r"\overset", r"\hphantom": r"\phantom",
-    r"\cfrac": r"\dfrac", r"\bm": r"\boldsymbol",
+    r"\cfrac": r"\dfrac", r"\bm": r"\boldsymbol", r"\pmb": r"\boldsymbol",
+    r"\gets": r"\leftarrow", r"\impliedby": r"\Longleftarrow", r"\lnot": r"\neg", r"\j": r"\jmath",
+    r"\square": "□", r"\Box": "□", r"\Diamond": "◇", r"\lozenge": "◊", r"\&": "&",
+    # £: Computer Modern has a Θ where £ would be, so it comes from mathtext's other font
+    # (STIX), which only its \mathfrak uses for it. (€ comes from there by itself.)
+    r"\pounds": r"\mathfrak{£}", r"\textsterling": r"\mathfrak{£}", r"\euro": "€", r"\middle": "",
+    r"\dotsc": r"\ldots", r"\dotso": r"\ldots", r"\dotsb": r"\cdots", r"\dotsm": r"\cdots",
+    r"\dotsi": r"\cdots", r"\uline": r"\underline",
+    # Sizes: a formula is drawn at one size (\displaystyle: display_fractions).
+    r"\scriptstyle": "", r"\scriptscriptstyle": "", r"\tiny": "", r"\scriptsize": "",
+    r"\footnotesize": "", r"\small": "", r"\normalsize": "", r"\large": "", r"\Large": "",
+    r"\LARGE": "", r"\huge": "", r"\Huge": "",
 }
 # How many {arguments} a command takes. LaTeX lets one letter or one command go without
 # braces, \frac12 or \sqrt\pi; mathtext doesn't, so they are put in (with_braces).
@@ -61,7 +73,7 @@ ARGUMENTS = {
     "operatorname": 1, "boxed": 1, "fbox": 1,
     "stackrel": 2, "overset": 2, "underset": 2, "overbrace": 1, "underbrace": 1, "cancel": 1,
     "bcancel": 1, "xcancel": 1, "smash": 1, "hphantom": 1, "vphantom": 1, "phantom": 1,
-    "check": 1, "bm": 1,
+    "check": 1, "bm": 1, "pmb": 1, "uline": 1, "sout": 1,
 }
 # \not before a sign: mathtext strikes the letter before it instead, so the sign that is
 # already struck through is used. (Others keep \not.)
@@ -116,7 +128,17 @@ COMMAND = re.compile(r"\\[a-zA-Z]+")
 # \overrightarrow{AB}: mathtext's arrow floats high over the letters, so it is drawn like
 # an arc: three bars keep the room, and draw_arcs draws an arrow there.
 ARC = re.compile(r"\\(?:overset\s*\{\\frown\}|overarc|arc|wideparen|overparen"
-                 r"|(?P<arrow>overrightarrow))\s*\{")
+                 r"|(?P<arrow>(?:over|under)(?:right|left|leftright)arrow))\s*\{")
+# The other arrows over and under letters are drawn the same way, as more bars stacked
+# over them, or under (each one wider going down): how many bars each is.
+ARROW_BARS = {"overrightarrow": ("over", 3), "overleftarrow": ("over", 5), "overleftrightarrow": ("over", 6),
+              "underrightarrow": ("under", 3), "underleftarrow": ("under", 5),
+              "underleftrightarrow": ("under", 6)}
+# Not wide (when mathtext changed, see arc_ink): as near as mathtext's own arrows get.
+SMALL_ARROWS = {"overrightarrow": r"\overrightarrow{", "overleftarrow": r"\overleftarrow{",
+                "overleftrightarrow": r"\overset{\leftrightarrow}{",
+                "underrightarrow": r"\underset{\rightarrow}{", "underleftarrow": r"\underset{\leftarrow}{",
+                "underleftrightarrow": r"\underset{\leftrightarrow}{"}
 # Words in a formula: \textbf{To boldly go}. mathtext has the \math... kind instead, which
 # skips spaces, so they become "\ " (a space that stays).  No small caps: plain.
 TEXT_STYLES = {"textbf": "mathbf", "textit": "mathit", "emph": "mathit", "textrm": "mathrm",
@@ -129,13 +151,15 @@ TEXT_COMMAND = re.compile(r"\\(" + "|".join(TEXT_STYLES) + r")\{([^{}]*)\}")
 
 # \overbrace{a+b}^{n}, \underbrace{..}_{n} and \cancel{x}, which mathtext doesn't have: laid
 # out as bars that keep their room, which draw_arcs then draws as a brace or a slash.
-SHAPE = re.compile(r"\\(overbrace|underbrace|cancel|bcancel|xcancel|smash|vphantom)(?![a-zA-Z])\s*")
+SHAPE = re.compile(r"\\(overbrace|underbrace|cancel|bcancel|xcancel|sout|smash|vphantom)(?![a-zA-Z])\s*")
 # The marks are bars stacked over (or under) the letters, each one STEP em wider than the
 # one nearer the letters: so no fraction's line, nor an \overline of the note's own, is ever
 # taken for one. \cancel's bar under the letters is CANCEL em wider than the one over them.
 # (CANCEL / STEP is half way between two script sizes, 0.7 ** -0.5: a script's step never
 # looks like the other.)
 STEP, CANCEL = 0.0211, 0.0252
+ARROW_HEADS = {3: "right", 5: "left", 6: "both"}      # arrows: how many bars, over or under
+STRIKE = 0.0277                         # the same for \sout's line through the letters
 
 
 def stack_mark(kind: str, bars: int) -> tuple[str, str]:
@@ -145,7 +169,7 @@ def stack_mark(kind: str, bars: int) -> tuple[str, str]:
 
 def has_marks(latex: str) -> bool:
     """Bars in the formula that draw_arcs turns into arcs, arrows, braces or slashes."""
-    return f"{{{STEP}}}" in latex or f"{{{CANCEL}}}" in latex
+    return f"{{{STEP}}}" in latex or f"{{{CANCEL}}}" in latex or f"{{{STRIKE}}}" in latex
 
 
 def with_shapes(latex: str, wide: bool) -> str:
@@ -178,8 +202,9 @@ def with_shapes(latex: str, wide: bool) -> str:
             opening, closing = stack_mark(kind, 4) if wide else ("\\" + kind + "line{", "}")
             mark = opening + inside + closing
             drawn = "\\" + kind + "set{" + script + "}{" + mark + "}" if script else "{" + mark + "}"
-        elif name.endswith("cancel"):
-            drawn = ("{" + r"\underline{\overline{" + inside + r"}\hspace{" + f"{CANCEL}" + "}}}"
+        elif name.endswith("cancel") or name == "sout":
+            wider = CANCEL if name != "sout" else STRIKE
+            drawn = ("{" + r"\underline{\overline{" + inside + r"}\hspace{" + f"{wider}" + "}}}"
                      if wide else "{" + inside + "}")
         elif name == "smash":
             drawn = "{" + inside + "}"
@@ -201,7 +226,8 @@ def with_arcs(latex: str, wide: bool) -> str:
             end += 1
         inside = latex[found.end():end - 1]
         if found["arrow"]:
-            mark, closing = stack_mark("over", 3) if wide else (r"\overrightarrow{", "}")
+            arrow = found["arrow"]
+            mark, closing = stack_mark(*ARROW_BARS[arrow]) if wide else (SMALL_ARROWS[arrow], "}")
         else:
             mark, closing = stack_mark("over", 2) if wide else (r"\overset{\frown}{", "}")
         drawn = mark + inside + closing
@@ -399,12 +425,12 @@ def big_brackets(latex: str) -> str:
 def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     """Our LaTeX in words mathtext knows. A formula on its own line (display) gets
     full-size fractions, like LaTeX's \\displaystyle, which mathtext doesn't have."""
-    latex = chemistry_latex(latex)                    # \ce{2H2 + O2 -> 2H2O}: plain LaTeX first
+    latex = plain_forms(chemistry_latex(latex), display)   # \ce{2H2 + O2 -> 2H2O}: plain LaTeX first
     latex = CFRAC_SIDE.sub(r"\\cfrac", COLOUR.sub("", latex))
     latex = NOT_SIGN.sub(lambda found: NOT.get(found[1], found[0]), latex)
     latex = with_arcs(big_brackets(spaced(with_braces(hidden_khmer(latex)))), wide=wide_arcs)
     latex = LEFT_BRACKET.sub(r"\1\\rlap{\\phantom{(}}", binomials(latex, display))
-    latex = re.sub(r"\\check(?![a-zA-Z])\s*\{", r"\\overset{\\vee}{", latex)
+    latex = re.sub(r"\\(?:wide)?check(?![a-zA-Z])\s*\{", r"\\overset{\\vee}{", latex)
     latex = with_shapes(latex, wide=wide_arcs)
     display = display or r"\displaystyle" in latex
     if display:
@@ -427,6 +453,9 @@ def mathtext_latex(latex: str, display: bool, wide_arcs: bool = True) -> str:
     def words(match: re.Match[str]) -> str:
         return "\\" + TEXT_STYLES[match[1]] + "{" + match[2].replace(" ", "\\ ") + "}"
     latex = re.sub(r"\s*\n\s*", " ", latex)     # a new line is a space, like in LaTeX; mathtext fails on it
+    latex = re.sub(r"(?<!\\)\\&", "&", latex)          # \& (a grid's cells are cut at & before this)
+    # := as one sign, ≔: mathtext puts a space after a colon, LaTeX doesn't between two relations
+    latex = latex.replace(":=", r"\;≔\;").replace("=:", r"\;≕\;").replace("£", r"\mathfrak{£}")
     latex = DEGREE.sub(r"\\degree ", LONE_PLUS.sub("^{+}", LONE_MINUS.sub(r"^{\\minus}", latex)))
     latex = PMOD.sub(r"\\quad(\\mathrm{mod}\\ \1)", TEXT_COMMAND.sub(words, latex))
     return long_arrows(COMMAND.sub(swap, latex).strip())
@@ -519,6 +548,7 @@ def script_width(latex: str) -> float:
 def draw(latex: str, size: float, color: str, dpi: int = 72, display: bool = False) -> Formula | None:
     """The formula as a PNG picture. size is in points; at dpi=72 a point is a pixel,
     so size 15 matches a 15 pixel font. None if it can't be drawn."""
+    latex = plain_forms(latex, display)
     if r"\begin{" in latex or r"\boxed" in latex or r"\fbox" in latex:   # a matrix, a system, a box ...
         return formula_grid.draw(latex, size, color, dpi, display, draw)
     found = ink(latex, size, dpi, display)
@@ -543,7 +573,7 @@ CACHE: dict[str, Path | None] = {"folder": None}
 
 
 CACHE_LIMIT = 5000                          # pictures; a few hundred bytes each
-INK_VERSION = 8                             # one more when formulas are drawn differently
+INK_VERSION = 9                             # one more when formulas are drawn differently
 
 
 def use_cache_folder(folder: Path | None) -> None:
@@ -836,8 +866,9 @@ def arc_ink(latex: str, prop, dpi: int) -> Ink | None:  # type: ignore[no-untype
 
 def draw_arcs(layout: Layout, em: float) -> None:
     """The marks (see STEP) drawn: bars stacked over the letters, each STEP narrower going
-    down, are an arc (2), an arrow (3) or a brace (4, \\overbrace); 4 under them, each STEP
-    wider going down, a brace under them (\\underbrace). A bar over the letters and one under
+    down, are an arc (2), an arrow (3; 5 to the left, 6 both ways) or a brace (4,
+    \\overbrace); under them, each STEP wider going down, an arrow (3, 5, 6) or a brace (4,
+    \\underbrace). A bar over the letters and one under
     them CANCEL wider: a slash (\\cancel). em: mathtext's em in pixels (quad)."""
     import numpy
     output, image, left, top = layout.output, layout.image, layout.left, layout.top
@@ -873,6 +904,9 @@ def draw_arcs(layout: Layout, em: float) -> None:
         image[max(y0 - 1, 0):y1 + 1, max(x0 - 1, 0):x1 + 1] = 0
 
     def paint(picture, x0: int, y0: int) -> None:  # type: ignore[no-untyped-def]
+        if y0 < 0 or x0 < 0:                                     # (off the picture's edge: cut)
+            picture, y0, x0 = picture[max(-y0, 0):, max(-x0, 0):], max(y0, 0), max(x0, 0)
+        picture = picture[:image.shape[0] - y0, :image.shape[1] - x0]
         height, width = picture.shape
         image[y0:y0 + height, x0:x0 + width] = numpy.maximum(image[y0:y0 + height, x0:x0 + width], picture)
 
@@ -881,23 +915,37 @@ def draw_arcs(layout: Layout, em: float) -> None:
             continue
         for down_wider in (False, True):
             stack = [upper]
-            while len(stack) < 4 and (following := next_in_stack(stack[-1], down_wider)) is not None:
+            while len(stack) < 6 and (following := next_in_stack(stack[-1], down_wider)) is not None:
                 stack.append(following)
-            shape = ({2: arc_picture, 3: arrow_picture, 4: brace_picture} if not down_wider
+            heads = ARROW_HEADS.get(len(stack))
+            shape = ({2: arc_picture, 4: brace_picture} if not down_wider
                      else {4: under_brace_picture}).get(len(stack))
-            if shape is None:
+            if shape is None and heads is None:
                 continue
             used += stack
             for bar in stack:
                 rub_out(bar)
-            x0, x1, y0, y1 = box(stack[0], stack[-1])
-            paint(shape(x1 - x0, y1 - y0, upper[3]), x0, y0)
+            if shape is not None:
+                x0, x1, y0, y1 = box(stack[0], stack[-1])
+                paint(shape(x1 - x0, y1 - y0, upper[3]), x0, y0)
+                continue
+            # An arrow: its line where the bar by the letters was, its head as tall as 3 bars
+            # and reaching a third of that past the line, into the gap by the letters.
+            x0, x1, y0, y1 = box(stack[-3], stack[-1]) if not down_wider else box(stack[0], stack[2])
+            height = y1 - y0
+            extra = max(height // 3, 2)
+            picture = arrow_picture(x1 - x0, height + extra, upper[3], heads or "right")
+            if down_wider:                                       # under the letters: upside down
+                paint(picture[::-1], x0, y0 - extra)
+            else:
+                paint(picture, x0, y0)
             break
     glyphs = output.glyphs
     for upper in bars:                                           # \\cancel
         if any(upper is bar for bar in used):
             continue
-        lower = next((bar for bar in bars if bar[1] > upper[1] and wider_by(upper, bar, CANCEL)
+        lower = next((bar for bar in bars if bar[1] > upper[1]
+                      and (wider_by(upper, bar, CANCEL) or wider_by(upper, bar, STRIKE))
                       and not any(bar is done for done in used)), None)          # (the nearest)
         if lower is None or not any(upper[0] <= x + info.metrics.xmin < upper[0] + upper[2]
                                     and upper[1] < y < lower[1] + lower[3] for x, y, info in glyphs):
@@ -906,23 +954,40 @@ def draw_arcs(layout: Layout, em: float) -> None:
         rub_out(upper)
         rub_out(lower)
         x0, x1, y0, y1 = box(upper, lower)
-        paint(slash_picture(x1 - x0, y1 - y0, upper[3]), x0, y0)
+        line = slash_picture if wider_by(upper, lower, CANCEL) else strike_picture
+        paint(line(x1 - x0, y1 - y0, upper[3]), x0, y0)
 
 
-def arrow_picture(width: int, height: int, thickness: float):  # type: ignore[no-untyped-def]
-    """An arrow to the right along the bottom of width x height pixels, its head reaching
-    up to the top; drawn 4 times bigger and shrunk, so its edges are smooth."""
+def arrow_picture(width: int, height: int, thickness: float, heads: str = "right"):  # type: ignore[no-untyped-def]
+    """An arrow width x height pixels, its line three quarters of the way down, its head
+    opening up and down a quarter of the height; drawn 4 times bigger and shrunk, so
+    its edges are smooth. heads: "right", "left" or "both"."""
     import numpy
     from PIL import ImageDraw
     big = Image.new("L", (width * 4, height * 4), 0)
     pen = max(round(thickness * 4), 3)
     pen_draw = ImageDraw.Draw(big)
-    shaft = height * 4 - pen // 2 - 4                           # along the bottom
-    reach = min(height * 4 - pen, width * 2)                    # how far back the head goes
-    tip = width * 4 - pen // 2 - 1
-    pen_draw.line((pen // 2, shaft, tip, shaft), fill=255, width=pen)
+    shaft = height * 3                                          # three quarters down
+    rise = max(height - pen, pen)                               # how far the head opens up and down
+    reach = min(rise / 0.45, width * (1 if heads == "both" else 2))   # how far back it goes
+    start, tip = pen // 2, width * 4 - pen // 2 - 1
+    pen_draw.line((start, shaft, tip, shaft), fill=255, width=pen)
     for side in (-1, 1):
-        pen_draw.line((tip, shaft, tip - reach, shaft + side * reach * 0.45), fill=255, width=pen)
+        if heads in ("right", "both"):
+            pen_draw.line((tip, shaft, tip - reach, shaft + side * reach * 0.45), fill=255, width=pen)
+        if heads in ("left", "both"):
+            pen_draw.line((start, shaft, start + reach, shaft + side * reach * 0.45), fill=255, width=pen)
+    return numpy.asarray(big.resize((width, height), Image.Resampling.BOX))
+
+
+def strike_picture(width: int, height: int, thickness: float):  # type: ignore[no-untyped-def]
+    """A line across the middle (\\sout)."""
+    import numpy
+    from PIL import ImageDraw
+    big = Image.new("L", (width * 4, height * 4), 0)
+    pen = max(round(thickness * 4), 3)
+    middle = height * 2 + pen
+    ImageDraw.Draw(big).line((0, middle, width * 4, middle), fill=255, width=pen)
     return numpy.asarray(big.resize((width, height), Image.Resampling.BOX))
 
 

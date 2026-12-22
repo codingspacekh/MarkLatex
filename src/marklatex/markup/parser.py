@@ -16,6 +16,7 @@ from marklatex.markup.formula_base import sidesets
 from marklatex.markup.front_matter import formulas_left, split_front_matter
 from marklatex.markup.macros import with_macros
 from marklatex.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
+from marklatex.markup.packages import with_packages
 from marklatex.markup.references import CONTENTS_LEVELS, TOC_LINE, has_references, with_references
 from marklatex.markup.units import with_units
 
@@ -442,7 +443,7 @@ def parse(text: str) -> list[Block]:
 
 def parse_body(settings: dict[str, str], body: str) -> list[Block]:
     """The blocks of a note whose settings are split off already (note.read_note)."""
-    body, notes = footnotes(with_units(with_macros(body)))
+    body, notes = footnotes(with_packages(with_units(with_macros(body))))
     blocks = parse_blocks(body)
     names = captions.numbered(every_block(blocks), settings)   # sections, figures, tables
     if has_references(body) or any(has_references(note) for note in notes):

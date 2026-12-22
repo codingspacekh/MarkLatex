@@ -139,6 +139,7 @@ class LatexWriter:
         self.files_name = f"{safe}-files"                  # a folder name LaTeX reads well
         self.files = path.parent / self.files_name
         self.packages: set[str] = set()
+        self.mathtools = False                             # dcases, rcases: loaded before unicode-math
         self.colours: dict[str, str] = {}                  # "#d1242f" -> "colour1"
         self.drawings = 0
         self.depth = 0                                     # > 0 inside a list
@@ -154,8 +155,13 @@ class LatexWriter:
         self.settings, title = note.settings, note.title
         self.footnotes = next((block.items for block in note.blocks if block.kind == "footnotes"), [])
         body = self.blocks(note.blocks)
-        if re.search(r"\\[bx]?cancel\b", body):
+        if re.search(r"\\(?:[bx]?cancel|cancelto)\b", body):
             self.packages.add("cancel")                    # \cancel{x}: a slash through x
+        if re.search(r"\\(?:uline|sout|xout|uwave)\b", body):
+            self.packages.add("ulem")                      # (in a formula: \uline{x}, \sout{x})
+        self.mathtools = re.search(r"\\begin\{(?:dcases|rcases|drcases|multlined)\*?\}", body) is not None
+        if "\\begin{CD}" in body:
+            self.packages.add("amscd")                     # commutative diagrams
         margins = self.margins(title)                      # (before the preamble: it adds packages)
         preamble = self.preamble(title, note.khmer)        # (it decides split_khmer)
         if self.split_khmer:
@@ -213,6 +219,7 @@ class LatexWriter:
                  f"\\documentclass[11pt,a4paper{',fleqn' if left else ''}]{{article}}",
                  r"\usepackage[margin=2cm]{geometry}",
                  r"\usepackage{amsmath}",
+                 *([r"\usepackage{mathtools}"] if self.mathtools else []),   # (before unicode-math)
                  r"\usepackage{fontspec}",
                  r"\usepackage[mathrm=sym, mathbf=sym, mathit=sym]{unicode-math}",   # maths that can
                  # hold any letter: \mathrm{k\Omega}, \mathbf{\Delta} in its own letters, not the text font's

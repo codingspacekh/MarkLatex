@@ -37,7 +37,14 @@ SHAPES = {"(": "(", ")": ")", "[": "[", "]": "]", r"\{": "{", r"\}": "}", "|": "
 BRACKETS = {"matrix": ("", ""), "pmatrix": ("(", ")"), "bmatrix": ("[", "]"),
             "Bmatrix": ("{", "}"), "vmatrix": ("|", "|"), "Vmatrix": ("||", "||"),
             "cases": ("{", ""), "aligned": ("", ""), "array": ("", ""),
-            "split": ("", ""), "gathered": ("", ""), "multlined": ("", "")}
+            "split": ("", ""), "gathered": ("", ""), "multlined": ("", ""),
+            "smallmatrix": ("", ""), "dcases": ("{", ""), "rcases": ("", "}"), "drcases": ("", "}"),
+            "alignedat": ("", "")}
+# Each of these is drawn as the kind it is like (dcases: cases with full-size cells).
+LIKE = {"split": "aligned", "dcases": "cases", "rcases": "cases", "drcases": "cases",
+        "alignedat": "aligned", "smallmatrix": "matrix"}
+FULL_SIZE = ("dcases", "drcases")       # cases whose cells are full size, like $$
+SMALL = 0.7                              # smallmatrix: as big as a script
 # Lines of equations, each row of which can have its own number (parser.py: align, gather,
 # multline): full size, like $$, with more room between the rows. split is aligned's twin.
 LINES = ("aligned", "gathered", "multlined")
@@ -199,6 +206,9 @@ def grid_parts(grid: str) -> tuple[str, str, str] | None:
         return None
     kind, body = match[1], grid[match.end():-len(rf"\end{{{match[1]}}}")]
     columns = ""
+    if kind == "alignedat":                                 # \begin{alignedat}{2}: how many pairs
+        found = re.match(r"\s*\{\s*\d+\s*\}", body)
+        body = body[found.end():] if found else body
     if kind == "array":                                     # \begin{array}{rcl}: one letter a column
         found = re.match(r"\s*\{([lcr|\s]*)\}", body)
         if not found:
@@ -345,13 +355,16 @@ def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None)
     found = grid_parts(grid)
     if found is None:
         return None
-    kind, columns, body = found
-    kind = "aligned" if kind == "split" else kind
+    written, columns, body = found
+    kind = LIKE.get(written, written)
+    if written == "smallmatrix":
+        style = Style(style.size * SMALL, style.color, style.dpi, style.display, style.em * SMALL,
+                      style.draw_plain)
     rows, across = row_rules(split_cells(body))
     count = max(len(row) for row in rows)
     align = column_align(kind, columns, count)
     down = column_rules(columns)
-    display = kind in LINES                     # lines of equations are full size, like $$; the rest smaller
+    display = kind in LINES or written in FULL_SIZE   # lines of equations full size, like $$; others smaller
     cells = []
     for row in rows:
         drawn_row = []
@@ -373,7 +386,7 @@ def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None)
     ascents = [max([strut_up] + [cell.ascent for cell in row]) for row in cells]
     descents = [max([strut_down] + [cell.descent for cell in row]) for row in cells]
     row_gap = style.px(RULED_ROW_GAP if across else ROW_GAP.get(kind, 0.1))
-    gaps = [0] + [column_gap(kind, i, style) for i in range(1, count)]
+    gaps = [0] + [0 if written == "alignedat" else column_gap(kind, i, style) for i in range(1, count)]
     # A line at an edge has as much room inside it as a line between two columns (rows).
     side, end = style.px(COLUMN_GAP) // 2, row_gap // 2
     left_pad = side if 0 in down else 0
@@ -408,7 +421,7 @@ def grid_piece(grid: str, style: Style, brackets: tuple[str, str] | None = None)
     for i in down:
         pen.line((lines_x[i], 0, lines_x[i], height), fill=style.color, width=thick)
 
-    piece = with_brackets(table, brackets or BRACKETS[kind], style)
+    piece = with_brackets(table, brackets or BRACKETS[written], style)
     if kind in LINES and not (brackets and any(brackets)):
         piece.rows = moved(tuple(places), (piece.image.height - table.height) // 2)
     return piece
