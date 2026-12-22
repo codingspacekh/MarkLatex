@@ -35,7 +35,7 @@ from marklatex.exporters.pdf.style import (
     rgb,
 )
 from marklatex.exporters.pdf.tables import TableWriter
-from marklatex.exporters.pdf.words import CODE_SCALE, Piece, Words
+from marklatex.exporters.pdf.words import CODE_SCALE, Piece, Words, spread
 from marklatex.markup import formula, plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look
 from marklatex.markup.captions import TABLE_WORDS
@@ -169,6 +169,7 @@ class BlockWriter:
         self.lead: tuple[str, float] | None = None        # VI. ក.: the "VI. " (and its width) before ក.
         self.italic = False                               # True inside a quote
         self.color: tuple[int, int, int] = TEXT_COLOR     # the words' colour
+        self.justify = getattr(pdf, "justify", False) is True   # align: justify
 
     def write(self, block: Block, following: Block | None = None, then: Block | None = None) -> None:
         """Write the block. following is the block after it, and then the one after
@@ -301,7 +302,7 @@ class BlockWriter:
         elif block.kind == "paragraph":
             if self.keeps_with_next(block, following):      # a question stays with its figure,
                 next_area(pdf)                              # "So:" with its answer
-            self.lines([block.text], indent=self.indent, italic=self.italic)
+            self.lines([block.text], indent=self.indent, italic=self.italic, justify=self.justify)
         else:
             numbered = block.kind == "numbered"
             ticks = {n: ticked for n, (ticked, _) in enumerate(map(task, block.items), start=1)}
@@ -319,12 +320,12 @@ class BlockWriter:
                     lead, back = self.lead                 # of the item it is in, after its number
                     self.lead = None
                     self.lines([item], indent=self.indent + 6 - back, italic=self.italic, start=number,
-                               marker=lambda n, lead=lead: lead + marker(n))
+                               marker=lambda n, lead=lead: lead + marker(n), justify=self.justify)
                 elif not item and inner_blocks and inner_blocks[0].kind in ("list", "numbered"):
                     self.lead = (marker(number), room)    # its first line is its list's first item
                 else:
                     self.lines([item], indent=self.indent + 6, italic=self.italic, start=number,
-                               marker=marker)
+                               marker=marker, justify=self.justify)
                 for at, inner in enumerate(inner_blocks):  # under the item: a list's markers,
                     step = room if inner.kind in ("list", "numbered") else 6 + room   # and words,
                     self.indent += step                    # go under the item's words, not
@@ -463,7 +464,7 @@ class BlockWriter:
         """How tall each line of these words will be (mm), wrapped to the column."""
         words = Words(self.pdf, SIZE, gap=LINE - SIZE / self.pdf.k)
         return [words.line_height(line)
-                for line in words.wrap(words.pieces(text), self.pdf.epw - self.indent - 12)]
+                for line in words.wrap(words.pieces(text), self.pdf.epw - self.indent - 12, words.cutter())]
 
     def drawing_after(self, block: Block | None) -> bool:
         """True for a drawing that goes under the words before it (not beside them)."""
@@ -592,10 +593,11 @@ class BlockWriter:
 
     def lines(self, texts: list[str], indent: float = 0, italic: bool = False, marker=None,
               start: int = 1, color: tuple[int, int, int] | None = None, family: str = "",
-              center: bool = False, underline: bool = False) -> None:
+              center: bool = False, underline: bool = False, justify: bool = False) -> None:
         """Each text as lines of words and formulas, wrapped to the page. marker(n)
         gives a list item's bullet or number, which goes before its first line. center
-        puts each line in the middle; underline draws a line under its words."""
+        puts each line in the middle; underline draws a line under its words; justify
+        makes each line but the last as wide as the column (align: justify)."""
         pdf = self.pdf
         words = Words(pdf, self.size, gap=self.line - self.size / pdf.k, family=family)
         color = color or self.color
@@ -607,7 +609,8 @@ class BlockWriter:
             room = words.width(mark) + (width_of(pdf, " ") if mark else 0)
             rest = words.pieces(text, "I" if italic else "", color)
             while rest:                                   # (the marker goes before the first line)
-                left_over = self.wrapped_lines(words, rest, indent, room, mark, center, underline, color)
+                left_over = self.wrapped_lines(words, rest, indent, room, mark, center, underline, color,
+                                               justify)
                 if len(left_over) < len(rest):            # some lines are written: the marker too
                     mark = []
                 rest = left_over
@@ -615,12 +618,12 @@ class BlockWriter:
 
     def wrapped_lines(self, words: Words, pieces: list[Piece], indent: float, room: float,
                       mark: list[Piece], center: bool, underline: bool,
-                      color: tuple[int, int, int]) -> list[Piece]:
+                      color: tuple[int, int, int], justify: bool = False) -> list[Piece]:
         """Write the pieces as lines as wide as the column. Beside a drawing, a line
         too wide for the room there (a long formula) goes under the drawing instead:
         the pieces still to write then come back, to be wrapped to the full width."""
         pdf = self.pdf
-        wrapped = words.wrap(pieces, pdf.epw - indent - room)
+        wrapped = words.wrap(pieces, pdf.epw - indent - room, words.cutter())
         heights = [words.line_height(line) for line in wrapped]
         breaks = page_breaks(pdf, heights)
         for row, (line, height) in enumerate(zip(wrapped, heights, strict=True)):
@@ -636,6 +639,8 @@ class BlockWriter:
             x = left + room
             if center:
                 x += max(0.0, (pdf.epw - indent - room - words.width(line)) / 2)
+            elif justify and row < len(wrapped) - 1 and not line[-1].breaks:   # not its last line
+                line = spread(line, pdf.epw - indent - room)
             words.draw_line(line, x, top)
             if underline:
                 under = top + words.gap / 2 + words.above(line) + 0.12 * words.em

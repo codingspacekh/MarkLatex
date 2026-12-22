@@ -1,0 +1,9 @@
+hyph-en-us.tex: Hyphenation patterns for American English
+(part of the hyph-utf8 package, https://www.hyphenation.org/tex; ushyphmax.tex, with
+the patterns of Knuth's hyphen.tex)
+
+Copyright (C) 1990, 2004, 2005 Gerard D.C. Kuiken
+
+Copying and distribution of this file, with or without modification,
+are permitted in any medium without royalty provided the copyright
+notice and this notice are preserved.

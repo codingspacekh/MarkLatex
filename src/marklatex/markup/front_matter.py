@@ -237,6 +237,21 @@ def paper(settings: dict[str, str]) -> Paper:
     return Paper(name, width, height, landscape, margins, bool(margins) or name != "a4" or landscape)
 
 
+YES, NO = ("yes", "true", "on", "auto", "1"), ("no", "false", "off", "none", "manual", "0")
+
+
+def justified(settings: dict[str, str]) -> bool:
+    """align: justify: each line of a paragraph as wide as the column, like LaTeX."""
+    return settings.get("align", settings.get("text-align", "")).strip().lower() == "justify"
+
+
+def hyphenates(settings: dict[str, str]) -> bool:
+    """hyphenate: yes: long words broken between lines (also with align: justify,
+    unless hyphenate: no)."""
+    said = settings.get("hyphenate", settings.get("hyphens", "")).strip().lower()
+    return said in YES or (justified(settings) and said not in NO)
+
+
 def formulas_left(settings: dict[str, str]) -> bool:
     return settings.get("formulas", "").strip().lower() == "left"
 

@@ -20,7 +20,9 @@ from marklatex.markup.front_matter import (
     columns,
     fill_in,
     font_size,
+    hyphenates,
     is_khmer_digits,
+    justified,
     margin_look,
     margin_values,
     paper,
@@ -213,7 +215,7 @@ class HtmlExporter(Exporter):
             scripts += KATEX
         values = margin_values(settings, title)
         margins = page_css(settings, values)
-        margins += print_layout(settings)
+        margins += print_layout(settings) + text_css(settings)
         links, fonts_css = font_css(note, notes_folder)
         margins += fonts_css
         lang = "km" if note.khmer else "en"                       # Khmer: its own font
@@ -314,6 +316,16 @@ def plain_words(text: str) -> str:
     """ "**Bac II** 2026" -> "Bac II 2026": a page's margin can't mix bold and plain."""
     text = re.sub("\ue003[^\ue003]*\ue003", "", text)      # (\index{} marks)
     return re.sub(r"(\*\*|__|\*|_)(.+?)\1", r"\2", text).replace("$", "")
+
+
+def text_css(settings: dict[str, str]) -> str:
+    """align: justify and hyphenate: yes, for the browser (which breaks words itself)."""
+    rules = []
+    if justified(settings):
+        rules.append("text-align: justify;")
+    if hyphenates(settings):
+        rules.append("hyphens: auto; -webkit-hyphens: auto;")
+    return f"\n  p, li, dd {{ {' '.join(rules)} }}" if rules else ""
 
 
 def print_layout(settings: dict[str, str]) -> str:

@@ -7,7 +7,7 @@ from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 FONTS = ASSETS / "fonts"                  # free fonts: see the README in that folder
-WORDS = ASSETS / "words"                  # the Khmer word list
+WORDS = ASSETS / "words"                  # the Khmer word list, and English hyphenation patterns
 GUIDES = ASSETS / "guides"                # the cheat sheets and example notes
 SAMPLES = ASSETS / "samples"              # whole documents made with the app (the Samples tab)
 

@@ -34,6 +34,7 @@ OWN_FILES = [
     ("Source Code Pro font", "fonts/SourceCodePro-LICENSE.md"),
     ("Source Sans 3 font", "fonts/SourceSans-LICENSE.md"),
     ("Khmer word list (from ICU)", "words/ICU-LICENSE.txt"),
+    ("English hyphenation patterns (hyph-utf8)", "words/hyph-en-us-LICENSE.txt"),
 ]
 LICENCE_FILE = re.compile(r"(^|/)(licen[cs]e|copying|notice)[^/]*$", re.IGNORECASE)
 RULE = "=" * 78

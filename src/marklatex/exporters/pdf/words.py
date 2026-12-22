@@ -4,7 +4,7 @@ import dataclasses
 import io
 import re
 import weakref
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 
 from fpdf import FPDF
@@ -15,6 +15,7 @@ from marklatex.exporters.pdf.searchable import hidden_latex
 from marklatex.exporters.pdf.style import CODE_BACKGROUND, DPI, LINK_BLUE, MM, TEXT_COLOR, rgb
 from marklatex.markup import formula
 from marklatex.markup.alerts import badge_colors, word_color
+from marklatex.markup.hyphenation import places as hyphen_places
 from marklatex.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_breaks
 from marklatex.markup.parser import Span, fill_length, parse_inline
 
@@ -86,6 +87,22 @@ def stretched(line: list[Piece], width: float) -> list[Piece]:
     more = left / len(fills)
     return [dataclasses.replace(piece, width=piece.width + more) if piece.stretch else piece
             for piece in line]
+
+
+Cut = Callable[[list[Piece], float], "tuple[Piece, Piece] | None"]   # a word, the room -> its parts
+
+
+def spread(line: list[Piece], width: float) -> list[Piece]:
+    """The line as wide as width (align: justify): what is left over goes into its
+    spaces, shared out. A line with no spaces, or much too short (more than a third of
+    it left over), stays as it is."""
+    gaps = [number for number, piece in enumerate(line[:-1]) if piece.space > 0]
+    left = width - Words.width(line)
+    if not gaps or left <= 0.01 or left > width / 3 or any(piece.stretch for piece in line):
+        return line
+    more = left / len(gaps)
+    return [dataclasses.replace(piece, space=piece.space + more) if number in gaps else piece
+            for number, piece in enumerate(line)]
 
 
 # A PDF's texts cut into pieces, and the font each leaves set (None: no font set)
@@ -249,11 +266,12 @@ class Words:
         return sum(p.width + p.space for p in pieces) - (pieces[-1].space if pieces else 0)
 
     @staticmethod
-    def wrap(pieces: list[Piece], width: float) -> list[list[Piece]]:
+    def wrap(pieces: list[Piece], width: float, cut: "Cut | None" = None) -> list[list[Piece]]:
         """The pieces as lines no wider than width. A line only breaks at a space:
         pieces with none between them, like "m" and the formula in m$^2$, stay
         together (unless together they are wider than a whole line). A formula is
-        never cut."""
+        never cut. With cut (hyphenate: yes: Words.cutter), an English word that doesn't
+        fit at a line's end is broken where TeX would (hy-phen-ation), if a part of it fits."""
         words: list[list[Piece]] = [[]]                   # pieces with no space between them
         for piece in pieces:
             words[-1].append(piece)
@@ -261,11 +279,19 @@ class Words:
                 words.append([])
         lines: list[list[Piece]] = [[]]
         used = 0.0
-        for word in (word for word in words if word):
+        waiting = [word for word in words if word]
+        while waiting:
+            word = waiting.pop(0)
             size = sum(piece.width + piece.space for piece in word) - word[-1].space
             if lines[-1] and used + size > width + 0.01:
+                parts = cut(word, width - used) if cut else None
+                if parts is not None:                      # hy- here, phenation on the next line
+                    lines[-1].append(parts[0])
+                    waiting.insert(0, [parts[1]])
                 lines.append([])
                 used = 0
+                if parts is not None:
+                    continue
             if size > width:                               # too wide for a line: cut between its pieces
                 for piece in word:
                     if lines[-1] and used + piece.width > width + 0.01:
@@ -350,6 +376,36 @@ class Words:
         pdf.set_xy(x, baseline - 0.3 * pdf.font_size)     # cell() puts the baseline 0.3 em down
         pdf.cell(text=text, h=0)
         pdf.c_margin = margin
+
+    def cutter(self) -> "Cut | None":
+        """How wrap() may break a word: hyphen_cut with hyphenate: yes, else not at all."""
+        return self.hyphen_cut if getattr(self.pdf, "hyphenate", False) is True else None
+
+    def hyphen_cut(self, word: list[Piece], room: float) -> tuple[Piece, Piece] | None:
+        """The word (one piece of English letters, maybe with punctuation around it) as
+        its first part with a hyphen, as wide as room at most, and the rest; None if it
+        can't be broken so."""
+        if len(word) != 1 or word[0].png or word[0].dots or word[0].mark >= 0 or word[0].fill:
+            return None
+        piece = word[0]
+        found = re.fullmatch(r"([^A-Za-z]*)([A-Za-z]+)([^A-Za-z]*)", piece.text)
+        if not found or "-" in found[3]:
+            return None
+        pdf = self.pdf
+        saved = (pdf.font_family, pdf.font_style + "U" * pdf.underline, pdf.font_size_pt)
+        self.font(piece.style, piece.family, piece.scale)
+        try:
+            for at in reversed(hyphen_places(found[2])):
+                head = found[1] + found[2][:at] + "-"
+                wide = width_of(pdf, head)
+                if wide <= room + 0.01:
+                    tail = piece.text[len(head) - 1:]
+                    return (dataclasses.replace(piece, text=head, width=wide, space=0.0),
+                            dataclasses.replace(piece, text=tail, width=width_of(pdf, tail)))
+            return None
+        finally:
+            if saved[0]:                                   # (the font it had before)
+                pdf.set_font(*saved)
 
     def badge(self, line: list[Piece], x: float, baseline: float) -> None:
         """A pale rounded box behind `code` or a badge, as far as it goes on this line."""

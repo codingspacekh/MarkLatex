@@ -15,6 +15,8 @@ from marklatex.exporters.pdf.page import NotesPDF, layout
 from marklatex.exporters.pdf.style import SIZE, TEXT_COLOR
 from marklatex.markup.front_matter import (
     has_header,
+    hyphenates,
+    justified,
     margin_values,
     page_number,
     paper,
@@ -38,6 +40,7 @@ class PdfExporter(Exporter):
         pdf = NotesPDF(*layout(settings), size=(sheet.width, sheet.height))
         if sheet.margins:
             pdf.set_page_margins(sheet.margins)
+        pdf.justify, pdf.hyphenate = justified(settings), hyphenates(settings)
         pdf.numbering = lambda page: page_number(settings, page)   # (the contents' page numbers)
         pdf.notes_folder = notes_folder                    # (its fonts folder: note_font)
         pdf.typefaces = load_fonts(pdf, note.khmer, settings)   # (a Khmer header or page numbers too)

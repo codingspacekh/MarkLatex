@@ -24,6 +24,7 @@ from marklatex.markup import equations, plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look, word_color
 from marklatex.markup.font_finder import APP_FONTS, find_font
 from marklatex.markup.front_matter import (
+    NO,
     fill_in,
     formulas_left,
     has_margins,
@@ -255,6 +256,12 @@ class LatexWriter:
             lines.append(r"\setlength{\mathindent}{1.5em}")
         lines += [rf"\definecolor{{{name}}}{{HTML}}{{{colour.lstrip('#').upper()}}}"
                   for colour, name in self.colours.items()]
+        said = self.settings.get("align", self.settings.get("text-align", "")).strip().lower()
+        if said in ("left", "ragged"):                     # align: left (LaTeX justifies by itself)
+            lines.append(r"\AtBeginDocument{\raggedright}")
+        hyphens = self.settings.get("hyphenate", self.settings.get("hyphens", "")).strip().lower()
+        if hyphens in NO:                                  # hyphenate: no
+            lines.append(r"\hyphenpenalty=10000 \exhyphenpenalty=10000")
         lines += [r"\setlength{\parindent}{0pt}", r"\setlength{\parskip}{0.5em}",
                   rf"\hypersetup{{pdftitle={{{escape(title)}}}}}"]
         return "\n".join(lines) + "\n\n"
