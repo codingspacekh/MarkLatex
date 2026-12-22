@@ -157,10 +157,11 @@ def drawn_here(block: Block) -> bool:
 
 
 def bold_words(text: str) -> str:
-    """The text in **bold**, but not its $formulas$ or [badges]{.red}: "**Result:** $a^2$"
+    """The text in **bold**, but not its $formulas$, [badges]{.red} or a style's
+    coloured icon: "**Result:** $a^2$"
     (bold around a formula would leave it as its LaTeX)."""
     parts = []
-    for part in re.split(r"(\$[^$]+\$|\[[^\]\n]+\]\{\.[\w-]+\})", text):
+    for part in re.split(r"(\$[^$]+\$|\[[^\]\n]+\]\{(?:\.[\w-]+|style=\"[^\"\n]*\")\})", text):
         found = re.fullmatch(r"(\s*)(.*?)(\s*)", part, re.DOTALL)
         if part.startswith(("$", "[")) or found is None or not found[2]:
             parts.append(part)

@@ -153,6 +153,14 @@ class ExportTest(Folder):
         self.assertTrue(any(max(picture.pixel(x, y)) - min(picture.pixel(x, y)) > 100
                             for x in range(0, picture.width, 2) for y in range(0, picture.height, 2)))
 
+    @needs_pdf
+    def test_a_title_with_a_coloured_icon_is_bold(self):
+        style = '.task { icon: pencil; icon-color: red; title: "Task {number}" }'
+        found = letters(self.exported("pdf", noted(style, "::: task\nSolve.\n:::"))[0])
+        fonts = {text.strip(): (colour, font) for text, colour, _, font, *_ in found}
+        self.assertIn("Bold", fonts["Task 1"][1])
+        self.assertEqual(fonts[PENCIL][0], "#d1242f")
+
     def test_web(self):
         page = self.exported("html", self.TEXT)
         self.assertIn(f'<span class="icon" role="img" aria-label="star">{LETTERS["star"]}</span>', page)
