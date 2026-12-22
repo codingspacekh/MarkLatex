@@ -25,6 +25,7 @@ from marklatex.markup.front_matter import (
 )
 from marklatex.markup.note import Note
 from marklatex.markup.parser import Block, every_block, parse_inline
+from marklatex.markup.spacing import spacing
 
 
 def formula_requests(blocks: list[Block], math_scale: float) -> list[Request]:
@@ -69,6 +70,7 @@ class PdfExporter(Exporter):
         if sheet.margins:
             pdf.set_page_margins(sheet.margins)
         pdf.justify, pdf.hyphenate = justified(settings), hyphenates(settings)
+        pdf.spacing = spacing(settings)                    # indent:, paragraph-gap:, line-spacing: ...
         pdf.numbering = lambda page: page_number(settings, page)   # (the contents' page numbers)
         pdf.notes_folder = notes_folder                    # (its fonts folder: note_font)
         pdf.typefaces = load_fonts(pdf, note.khmer, settings)   # (a Khmer header or page numbers too)

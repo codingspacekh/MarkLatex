@@ -18,6 +18,7 @@ from marklatex.markup.parser import (
     MATH,
     PAGE_BREAK,
     PAREN_MATH,
+    SPACE,
     STRIKE,
     TAG,
     WIKILINK,
@@ -35,6 +36,8 @@ RULES = [
     ("link", re.compile(BADGE)),                                    # [EASY]{.green}
     ("link", re.compile(FONT_SPAN)),                                # [words]{font="Moul"}
     ("link", re.compile(FILL)),                                     # {fill}
+    ("link", re.compile(SPACE)),                                    # {space}, {space 2cm}
+    ("link", re.compile(r"\{(?:space|fill|vspace)[ \t][^{}\n]*\}|\{(?:no)?indent\}")),   # {space 2*answer}
     ("link", re.compile(FOOTNOTE_REF)),                             # [^1]
     ("italic", re.compile(STRIKE)),                                 # ~~gone~~
     ("bold", re.compile(MARK)),                                     # ==marked==

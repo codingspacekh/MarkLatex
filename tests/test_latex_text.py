@@ -65,6 +65,8 @@ class LatexTextTest(unittest.TestCase):
                 "\\begin{figure}\n\\includegraphics[width=3cm]{cart.png}\n\\caption{A cart}\\label{fig:c}\n"
                 "\\end{figure}\n\nSee Table~\\ref{tab:r}.")
         blocks = parse(note)
+        self.assertEqual((blocks[0].kind, blocks[0].style), ("placed", "center"))    # \\centering
+        blocks[:1] = blocks[0].blocks
         self.assertEqual([block.kind for block in blocks],
                          ["caption", "table", "paragraph", "caption", "paragraph"])
         self.assertEqual(blocks[1].rows, [["A", "B", "$C$"], ["1", "2", "3"]])

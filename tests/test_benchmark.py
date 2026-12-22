@@ -39,7 +39,7 @@ class BenchmarkTest(unittest.TestCase):
     def test_commands_left_showing_in_the_words(self):
         shown = self.benchmark.shown_commands
         self.assertEqual(shown(r"\textbf{bold} and $\alpha$ and `\code`"), [])
-        self.assertEqual(shown(r"\vspace{1cm} words"), [r"\vspace"])
+        self.assertEqual(shown(r"\rotatebox{90} words"), [r"\rotatebox"])
 
     def test_what_stopped_working_is_found(self):
         now = {"words": {"a": r"\x", "b": ""}}

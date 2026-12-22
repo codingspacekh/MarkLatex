@@ -602,6 +602,20 @@ and breaks long words with hyphens at a line's end, using TeX's own English patt
 `hyphenate: no` keeps them whole. Lines are broken one at a time, not the whole
 paragraph at once as TeX does, so the spacing is a little less even than LaTeX's.
 
+Spaces are set by numbers and names, not by typing spaces (`markup/spacing.py`):
+
+    indent: 1cm            each paragraph's first line moved in
+    paragraph-gap: 1em     the space after a paragraph
+    line-spacing: 1.5      lines further apart
+    list-indent: 2em       how far a list's words are moved in
+    answer: 3cm            a length of your own; any name works
+
+`{space answer}` is a space in the line, `{space}` takes what is left of it, `{vspace 2*answer}`
+goes down the page, and `::: indent answer`, `::: center` and `::: right` place all that is
+between them and `:::`. A length may be a sum (`answer/2 + 5mm`) and use em or % (of the line).
+LaTeX's `\hspace`, `\vspace`, `\hfill`, `\bigskip`, `\setlength` ... become the same ones. The
+preview, the PDF, the web page and the LaTeX export all use them.
+
 Two more settings make a short, compact PDF, like a printed cheat sheet:
 
     columns: 2          the page in two columns (or 3)

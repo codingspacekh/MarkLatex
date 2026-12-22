@@ -16,11 +16,15 @@
     figure, \\includegraphics, \\caption  a picture, and "Figure: words {#fig:name}"
     \\tableofcontents                   [TOC]
     \\quad \\qquad                      a wide space (one or two ems)
+    \\hspace{2cm} \\hfill \\enspace \\,     {space 2cm} {space} ...  (spacing.py: names too)
+    \\vspace{1cm} \\bigskip \\medskip      {vspace 1cm} ...
+    \\indent \\noindent \\newline           {indent} {noindent} <br>
+    center, flushright                  ::: center, ::: right
     ``quoted''  \\ldots  \\LaTeX  \\%  \\&  ~\\ref   “quoted”  …  LaTeX  %  &  (a space that doesn't break)
 
 so a teacher can paste LaTeX they already have. It is done when the note is read, before
 anything else, so every output shows the same. Formulas and code are left as they are.
-Spacing commands (\\vspace, \\noindent, \\centering ...) and a whole LaTeX file's preamble
+Commands for the look of all that follows (\\centering, \\small ...) and a whole LaTeX file's preamble
 (\\documentclass, \\usepackage, \\begin{document}) are left out.
 """
 import re
@@ -28,16 +32,19 @@ import re
 from marklatex.markup.formulas.base import group_end
 from marklatex.markup.formulas.macros import FENCE, formula_pieces
 from marklatex.markup.front_matter import today
+from marklatex.markup.spacing import latex_length
 
 # A note with any of these, outside formulas and code, has LaTeX in its words.
 LATEX_WORDS = re.compile(
     r"\\(?:text(?:bf|it|tt|sl|sc|rm|sf|up|md|normal|color|superscript|subscript)|emph|underline|uline|sout"
     r"|section|subsection|subsubsection|chapter|paragraph|footnote|href|url|includegraphics|LaTeX|TeX"
-    r"|tableofcontents|maketitle|noindent|item|ldots|q?quad|today|documentclass|usepackage|title|author"
+    r"|tableofcontents|maketitle|noindent|indent|item|ldots|q?quad|today|documentclass|usepackage|title|author"
+    r"|hspace|vspace|hskip|vskip|addvspace|hfill|vfill|smallskip|medskip|bigskip|enspace|thinspace|newline"
+    r"|linebreak|setlength|newlength|linespread|onehalfspacing|doublespacing"
     r"|begin\{(?:itemize|enumerate|description|tabular|table|figure|center|flushleft|flushright|quote"
     r"|quotation|verbatim|lstlisting|minted|abstract|document|multicols|theorem|lemma|proposition"
     r"|corollary|definition|example|exercise|problem|question|solution|remark|note|proof|claim"
-    r"|conjecture|hint|answer))(?![a-zA-Z])")
+    r"|conjecture|hint|answer)\})(?![a-zA-Z])|\\[,;:](?![^\s]*\\)")
 PRIVATE = "\ue000"                     # marks where a formula or code was taken out
 PLACE = re.compile(PRIVATE + r"(\d+)" + PRIVATE)
 
@@ -47,16 +54,25 @@ CODE_ENV = re.compile(r"^[ \t]*\\begin\{(verbatim|lstlisting|minted)\}"
                       r"(.*?)^[ \t]*\\end\{\1\}[ \t]*$", re.MULTILINE | re.DOTALL)
 QUOTES = re.compile(r"``([^`\n]*?)''")
 PREAMBLE = re.compile(r"^[ \t]*\\(?:documentclass|usepackage|geometry|pagestyle|thispagestyle|setlength"
-                      r"|setcounter|newtheorem|theoremstyle|graphicspath|begin\{document\}|end\{document\}"
+                      r"|setcounter|newlength|addtolength|linespread|onehalfspacing|doublespacing|singlespacing"
+                      r"|renewcommand[ \t]*\{?[ \t]*\\baselinestretch|newtheorem|theoremstyle|graphicspath"
+                      r"|begin\{document\}|end\{document\}"
                       r"|maketitle)(?![a-zA-Z]).*$\n?", re.MULTILINE)
 COMMENT_LINE = re.compile(r"^[ \t]*%.*$\n?", re.MULTILINE)
-# Commands that only space things out or move them: left out, with what they hold (if
-# anything) kept.
-DROPPED = re.compile(r"\\(?:noindent|centering|raggedright|raggedleft|indent|par|medskip|bigskip|smallskip"
-                     r"|vfill|hfill|newline|linebreak|clearpage|cleardoublepage|small|large|Large|LARGE"
+# Commands for the look of all that follows them: left out.
+DROPPED = re.compile(r"\\(?:centering|raggedright|raggedleft|par|vfill|clearpage|cleardoublepage"
+                     r"|small|large|Large|LARGE"
                      r"|normalsize|footnotesize|scriptsize|tiny|huge|Huge|bfseries|itshape|normalfont"
                      r"|selectfont)(?![a-zA-Z])[ \t]*")
-SPACING = re.compile(r"\\(?:vspace|hspace|vskip|addvspace)\*?\s*\{[^{}]*\}[ \t]*")
+SPACING = re.compile(r"\\(vspace|hspace|addvspace)\*?\s*\{([^{}]*)\}[ \t]*"
+                     r"|\\([vh])skip\s*(-?[\d.]+\s*[a-z]{2})[ \t]*")
+SPACES = {"smallskip": "{vspace 3pt}", "medskip": "{vspace 6pt}", "bigskip": "{vspace 12pt}",
+          "hfill": "{space}", "enspace": "{space 0.5em}", "thinspace": "{space 0.17em}",
+          ",": "{space 0.17em}",
+          ":": "{space 0.22em}", ";": "{space 0.28em}", "indent": "{indent}", "noindent": "{noindent}",
+          "newline": "<br>", "linebreak": "<br>"}
+SPACE = re.compile(r"\\(?:(" + "|".join(name for name in SPACES if name.isalpha())
+                   + r")(?![a-zA-Z])(?:\{\})?[ \t]*|([,:;]))")
 QUAD = re.compile(r"\\(q?)quad(?![a-zA-Z])(?:\{\})?[ \t]*")      # (&emsp;: at a line's start it stays)
 # One {argument}: the Markdown it becomes ({} is the words).
 STYLES = {
@@ -84,6 +100,7 @@ THEOREMS = {"theorem": "IMPORTANT", "lemma": "IMPORTANT", "proposition": "IMPORT
             "definition": "NOTE", "example": "EXAMPLE", "exercise": "NOTE", "problem": "NOTE",
             "question": "NOTE", "remark": "TIP", "note": "TIP", "hint": "TIP", "solution": "TIP",
             "answer": "TIP", "proof": "QUOTE", "abstract": "QUOTE"}
+PLACED = {"center": "center", "flushright": "right"}
 UNNUMBERED = ("proof", "abstract", "solution", "answer", "hint", "note")
 ENVIRONMENT = re.compile(r"\\begin\{(" + "|".join([*THEOREMS, "itemize", "enumerate", "description", "quote",
                                                     "quotation", "center", "flushleft", "flushright",
@@ -165,7 +182,8 @@ class Reader:
 
     # ---------- commands in a sentence
     def inline(self, text: str) -> str:
-        text = SPACING.sub("", DROPPED.sub("", text))
+        text = SPACING.sub(self.space, DROPPED.sub("", text))
+        text = SPACE.sub(lambda found: SPACES[found[1] or found[2]], text)
         text = QUAD.sub(lambda found: "&emsp;" * (2 if found[1] else 1), text)
         text = SYMBOL.sub(lambda found: today() if found[1] == r"\today" else SYMBOLS[found[1]], text)
         text = self.commands(text, re.compile(r"\\footnote\s*\{"), self.footnote)
@@ -204,6 +222,16 @@ class Reader:
             text = text[:found.start()] + written + rest
             at = found.start() + len(written)
         return text
+
+    @staticmethod
+    def space(found: re.Match[str]) -> str:
+        """\\hspace{2\\answer}: {space 2*answer}; \\vspace: {vspace ...}. One of the whole line's
+        \\fill is \\hfill; down the page that has no meaning here."""
+        across = "h" in (found[1] or found[3])[:1]
+        length = latex_length(found[2] or found[4])
+        if length in ("fill", "stretch"):
+            return "{space}" if across else ""
+        return f"{{{'space' if across else 'vspace'} {length}}}"
 
     def footnote(self, inside: str, rest: str) -> tuple[str, str]:
         self.footnotes.append(" ".join(self.inline(inside).split()))
@@ -256,8 +284,13 @@ class Reader:
                 return text
             start, inside_start, inside_end, end, name, star = found
             option, inside = leading_option(text[inside_start:inside_end])
-            written = self.environment(name, star, option, inside)
             before, after = text[:start], text[end:]
+            pad = before[before.rfind("\n") + 1:]                      # (what is before it on its line)
+            if name in PLACED and inside.strip() and not pad.strip():  # ::: center, in its list item
+                text = f"{before}::: {PLACED[name]}\n{pad}{inside.strip()}\n{pad}:::\n" + \
+                    after.lstrip(" \t").removeprefix("\n")
+                continue
+            written = self.environment(name, star, option, inside)
             if "\n" in written.strip("\n") or name not in ("center", "flushleft", "flushright"):
                 before = before.rstrip(" \t")
                 written = "\n" + written.strip("\n") + "\n\n"
@@ -278,7 +311,7 @@ class Reader:
             return self.float_with_caption(name, inside)
         if name == "multicols":
             return re.sub(r"^\s*\{[^{}]*\}", "", inside)          # \begin{multicols}{2}: its words
-        return inside                                              # center, flushleft ...
+        return inside                                              # flushleft, or center among words
 
     def theorem(self, name: str, star: str, option: str, inside: str) -> str:
         title = name.capitalize()
@@ -327,14 +360,15 @@ class Reader:
             inside = inside[:found.start()] + inside[end:]
             inside = re.sub(r"\\label\{[^{}]*\}", "", inside)
         inside = re.sub(r"^\s*\[[^\]\n]*\]", "", inside)         # \begin{figure}[h]
+        inside, placed = re.subn(r"^[ \t]*:::.*$|\\centering(?![a-zA-Z])", "", inside, flags=re.MULTILINE)
         body = "\n".join(line for line in inside.strip().split("\n") if line.strip())
         if name == "figure":
             body = re.sub(r"\\includegraphics\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}",
                           lambda image: f"![{words_of(caption)}]({image[1].strip()})",
                           body)
-        if not caption:
-            return body
-        return f"{body}\n{caption}" if name == "figure" else f"{caption}\n{body}"
+        if caption:
+            body = f"{body}\n{caption}" if name == "figure" else f"{caption}\n{body}"
+        return f"::: center\n{body}\n:::" if placed else body       # \centering, or a center in it
 
 
 def words_of(caption: str) -> str:

@@ -44,6 +44,7 @@ from marklatex.markup.latex.table_spans import Cell, continuing, has_spans, merg
 from marklatex.markup.note import Note, note_fonts
 from marklatex.markup.numbering import list_marker, style_parts
 from marklatex.markup.parser import Block, is_web_address, parse_inline, task
+from marklatex.markup.spacing import Length, is_thin, latex_width, spacing
 from marklatex.models.note_store import write_text_file
 
 Strings = list[str]     # (LatexWriter has a list() of its own, for lists in a note)
@@ -268,7 +269,16 @@ class LatexWriter:
         hyphens = self.settings.get("hyphenate", self.settings.get("hyphens", "")).strip().lower()
         if hyphens in NO:                                  # hyphenate: no
             lines.append(r"\hyphenpenalty=10000 \exhyphenpenalty=10000")
-        lines += [r"\setlength{\parindent}{0pt}", r"\setlength{\parskip}{0.5em}",
+        spaces = spacing(self.settings)                    # indent:, paragraph-gap:, line-spacing: ...
+        gap = "0.5em" if spaces.paragraph_gap is None else spaces.paragraph_gap.latex()
+        if spaces.line != 1:
+            lines.append(rf"\linespread{{{spaces.line:g}}}")
+        if spaces.list_indent is not None:
+            lines.append(rf"\setlist{{leftmargin={{{spaces.list_indent.latex()}}}}}")
+        if spaces.indent is not None:                        # (not \parindent: it would move tables too)
+            lines += [r"\newlength{\firstlineindent}",
+                      rf"\AtBeginDocument{{\setlength{{\firstlineindent}}{{{spaces.indent.latex()}}}}}"]
+        lines += [r"\setlength{\parindent}{0pt}", rf"\setlength{{\parskip}}{{{gap}}}",
                   rf"\hypersetup{{pdftitle={{{escape(title)}}}}}"]
         return "\n".join(lines) + "\n\n"
 
@@ -474,7 +484,16 @@ class LatexWriter:
             self.contents = True
             return "\\tableofcontents\n\n"
         if block.kind == "paragraph":
-            return self.inline(block.text) + "\n\n"
+            return (r"\hspace*{\firstlineindent}" if block.first else "") + self.inline(block.text) + "\n\n"
+        if block.kind == "space":                          # {vspace 1cm}
+            return f"\\vspace*{{{Length.read(block.style).latex()}}}\n\n"
+        if block.kind == "placed":                         # ::: center, ::: right
+            name = "flushright" if block.style == "right" else "center"
+            return f"\\begin{{{name}}}\n{self.blocks(block.blocks).rstrip()}\n\\end{{{name}}}\n\n"
+        if block.kind == "indented":                       # ::: indent 1cm
+            self.packages.add("changepage")
+            return (f"\\begin{{adjustwidth}}{{{Length.read(block.style).latex()}}}{{0pt}}\n"
+                    f"{self.blocks(block.blocks).rstrip()}\n\\end{{adjustwidth}}\n\n")
         if block.kind == "caption":                        # Figure 1: words (numbered already)
             return f"\\begin{{center}}\\small {self.inline(block.text)}\n\\end{{center}}\n\n"
         if block.kind in ("list", "numbered"):
@@ -709,7 +728,12 @@ class LatexWriter:
             elif span.kind == "break":
                 parts.append("\\newline\n")
             elif span.kind == "fill":                      # {fill}, {fill 4cm}
-                parts.append(rf"\makebox[{span.target}]{{\dotfill}}" if span.target else r"\dotfill{}")
+                parts.append(rf"\makebox[{latex_width(span.target)}]{{\dotfill}}" if span.target
+                             else r"\dotfill{}")
+            elif span.kind == "space":                     # {space 2cm}, {space} (\hfill)
+                star = "" if is_thin(span.target) else "*"   # (*: at a line's start too)
+                width = latex_width(span.target) if span.target else r"\fill"
+                parts.append(rf"\hspace{star}{{{width}}}")
             elif span.kind == "link":
                 parts.append(rf"\href{{{escape_address(span.target)}}}{{{words}}}")
             elif span.kind == "image":

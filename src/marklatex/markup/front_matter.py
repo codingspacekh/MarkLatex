@@ -149,6 +149,10 @@ NOTE_SETTINGS = {
     "orientation": NoteSetting("portrait landscape", "the paper upright or turned"),
     "margin": NoteSetting(help="2cm, or 2cm 3cm: top and bottom, sides"),
     "align": NoteSetting("justify left", "justify: lines as wide as the column"),
+    "indent": NoteSetting(help="1cm: each paragraph's first line moved in"),
+    "paragraph-gap": NoteSetting(help="0.8em: the space after a paragraph"),
+    "line-spacing": NoteSetting("1.15 1.5 2", "how far apart lines are (1: as usual)"),
+    "list-indent": NoteSetting(help="2em: how far a list's words are moved in"),
     "hyphenate": NoteSetting("yes no", "long words broken by hyphens"),
     "bibliography": NoteSetting(help="refs.bib: the sources \\cite points at"),
 }

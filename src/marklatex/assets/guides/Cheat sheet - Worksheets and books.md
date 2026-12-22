@@ -45,6 +45,11 @@ footer: {author} | | Page {page} of {pages}
 | `margin: 2cm` | the margins (`2cm 3cm`: top and bottom, then the sides; `margin-left:` one side) |
 | `align: justify` | each line as wide as the column, with words broken by hyphens as in LaTeX |
 | `hyphenate: yes` | long words broken by hyphens at a line's end, without justifying |
+| `indent: 1cm` | each paragraph's first line moved in |
+| `paragraph-gap: 1em` | the space after a paragraph |
+| `line-spacing: 1.5` | lines further apart |
+| `list-indent: 2em` | how far a list's words are moved in |
+| `answer: 3cm` | a length of your own: see Spaces below |
 | `font: Georgia` | the words' font |
 | `khmer-font: Battambang` | the Khmer letters' font |
 
@@ -67,6 +72,35 @@ They can hold **bold**, *italic* and formulas, like `header: **Physics** | | $F 
 - `\newpage` on a line of its own starts a new page.
 - The PDF keeps things together like a word processor: a heading stays with the text under it, a paragraph never leaves one line alone at the top or bottom of a page, a question stays with its drawing, and a small table is never split. A long table repeats its header row on each page.
 - `columns: 2` with `font-size: 9` makes a compact cheat sheet, like this one.
+
+## Spaces
+
+Don't type spaces to make room: say how much, once. Give a length a name in the settings, use the name everywhere, and one number changes every place.
+
+```markdown
+---
+answer: 3cm
+---
+
+Name: {space 2*answer} Class:
+
+Question 1 {space} [2 marks]
+{vspace answer}
+Question 2 {space} [3 marks]
+{vspace answer + 1cm}
+```
+
+| Write | Becomes |
+|:------|:--------|
+| `{space 2cm}` | an empty space in the line |
+| `{space}` | all that is left of the line: what follows goes to its right side |
+| `{vspace 1cm}` | an empty space down the page |
+| `{fill 4cm}` | dots to write on |
+| `::: indent 1cm` to `:::` | everything between, moved in |
+| `::: center`, `::: right` to `:::` | everything between, in the middle or at the right |
+| `{noindent}` | with `indent:`, this paragraph's first line isn't moved in |
+
+A length is a number with `cm`, `mm`, `in`, `pt`, `em` (as wide as the letters are tall) or `%` (of the line), or a name, or a sum: `2*answer`, `answer/2`, `answer + 5mm`. A name may use another: `big: 2*answer`. A name that isn't set stays as you wrote it, so you see it.
 
 ## An exam or a worksheet
 

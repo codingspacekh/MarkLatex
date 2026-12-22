@@ -184,6 +184,12 @@ A code block whose language is **plot**, **variation** or **mermaid** is drawn i
 |:----------|:--------|
 | `---` on its own line | a line across the page |
 | `\newpage` on its own line | a new page in the PDF |
+| `\` or `<br>` at a line's end | a new line in the same paragraph |
+| `{space 2cm}` `{space}` | an empty space; one to the end of the line |
+| `{vspace 1cm}` | an empty space down the page |
+| `::: center` ... `:::` | what is between, in the middle (or `right`, or `indent 1cm`) |
+
+Lengths can have names, set once at the top of the note: see Spaces in [[Cheat sheet - Worksheets and books]].
 
 ## Fonts
 

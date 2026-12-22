@@ -106,10 +106,17 @@ FENCES = [Suggestion("plot", "plot\n‸\n```", "a graph or drawing"),
           Suggestion("python", "python\n‸\n```", "Python code")]
 DIVS = [Suggestion("frame", "frame ‸", "a frame with coloured corners"),
         Suggestion("small", "small\n‸\n:::", "small grey words"),
+        Suggestion("center", "center\n‸\n:::", "in the middle"),
+        Suggestion("right", "right\n‸\n:::", "at the right side"),
+        Suggestion("indent", "indent ‸1cm\n\n:::", "moved in, by a length or a name"),
         Suggestion("grid", "grid\n‸\n:::", "the list inside in columns")]
 ALERTS = [Suggestion(kind.upper(), f"{kind.upper()}]\n> ‸", "a box") for kind in ALERT_KINDS]
 FILLS = [Suggestion("fill", "fill}‸", "dots to write on, to the end of the line"),
-         Suggestion("fill 4cm", "fill ‸4cm}", "dots to write on, 4 cm long")]
+         Suggestion("fill 4cm", "fill ‸4cm}", "dots to write on, 4 cm long"),
+         Suggestion("space", "space}‸", "an empty space, to the end of the line"),
+         Suggestion("space 2cm", "space ‸2cm}", "an empty space: a length, or a name set at the top"),
+         Suggestion("vspace 1cm", "vspace ‸1cm}", "an empty space down the page"),
+         Suggestion("noindent", "noindent}‸", "this paragraph's first line isn't moved in")]
 COLOURS = list(BADGE_COLORS)                               # for badges, frames and headings
 LOOKS = [Suggestion(look, look) for look in ("band", "pale", "center", "underline", *COLOURS)]
 
@@ -298,6 +305,6 @@ def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str,
         return found(offset - len(alert[1]), offset, alert[1], ALERTS, True)
     if look := re.search(r"^#{1,6}\s.*\{[^}]*\.([\w-]*)$", line):
         return found(offset - len(look[1]), offset, look[1], LOOKS, True)
-    if fill := re.search(r"(?<!\])\{(fi?l?l?)$", line):            # Name: {fi
+    if fill := re.search(r"(?<!\])\{([fsvn][a-z]*)$", line):       # Name: {fi, {sp
         return found(offset - len(fill[1]), offset, fill[1], FILLS, True)
     return None

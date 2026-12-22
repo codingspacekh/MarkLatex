@@ -31,6 +31,7 @@ from marklatex.markup.front_matter import (
 )
 from marklatex.markup.note import Note, note_fonts
 from marklatex.markup.numbering import CSS_KINDS, KHMER_LETTERS
+from marklatex.markup.spacing import spacing
 
 # Mermaid turns the text of each <pre class="mermaid"> into a drawing when the page opens.
 # It comes from the internet, so without a connection the diagram's text is shown instead.
@@ -111,6 +112,11 @@ BADGE_CSS = "\n".join(
      "  .fill-line { display: flex; align-items: baseline; gap: 0 0.3em; white-space: pre-wrap; }",
      "  .fill { flex: 1 1 3em; min-width: 3em; border-bottom: 1.5px dotted currentColor; }",
      "  .fill.fixed { flex: none; display: inline-block; vertical-align: baseline; margin: 0 0.2em; }",
+     # {space 2cm}, {space} (what is left of its line), ::: center and ::: right
+     "  .space { display: inline-block; } .stretch { flex: 1 1 0; } .fill-line { text-indent: 0; }",
+     "  div.center { text-align: center; } div.right { text-align: right; }",
+     "  div.center table { margin-left: auto; margin-right: auto; } div.right table { margin-left: auto; }",
+     "  :is(div.center, div.right) :is(ul, ol, pre, table) { text-align: left; }",
      FRAME_CSS]
     + [f"  .frame-{name} {{ --c: {badge_colors(name)[0]}; }}" for name in BADGE_COLORS]
     + [f"  .badge-{name} {{ color: {words}; background: {back}; }}"
@@ -320,13 +326,22 @@ def plain_words(text: str) -> str:
 
 
 def text_css(settings: dict[str, str]) -> str:
-    """align: justify and hyphenate: yes, for the browser (which breaks words itself)."""
+    """align: justify and hyphenate: yes, for the browser (which breaks words itself), and the
+    note's spaces: line-spacing:, paragraph-gap:, list-indent:."""
     rules = []
     if justified(settings):
         rules.append("text-align: justify;")
     if hyphenates(settings):
         rules.append("hyphens: auto; -webkit-hyphens: auto;")
-    return f"\n  p, li, dd {{ {' '.join(rules)} }}" if rules else ""
+    said = spacing(settings)
+    if said.line != 1:
+        rules.append(f"line-height: {1.6 * said.line:.3g};")
+    css = f"\n  p, li, dd {{ {' '.join(rules)} }}" if rules else ""
+    if said.paragraph_gap is not None:
+        css += f"\n  p {{ margin: 0 0 {said.paragraph_gap.css()}; }}"
+    if said.list_indent is not None:
+        css += f"\n  ul, ol {{ padding-left: {said.list_indent.css()}; }}"
+    return css
 
 
 def print_layout(settings: dict[str, str]) -> str:

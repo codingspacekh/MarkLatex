@@ -25,7 +25,22 @@ from marklatex.markup.alerts import (
 from marklatex.markup.formulas import formula
 from marklatex.markup.khmer import KHMER_RUN, has_khmer, word_breaks
 from marklatex.markup.list_layout import EDGE, GAP, column
-from marklatex.markup.rich_text import BOX, COLOR, FONT, LISTS, MARKERS_APART, ROW, Run, Table
+from marklatex.markup.rich_text import (
+    BOX,
+    COLOR,
+    DOWN,
+    FIRST,
+    FONT,
+    INSIDE,
+    LISTS,
+    MARKERS_APART,
+    ROW,
+    SPACE,
+    SPREAD,
+    Run,
+    Table,
+)
+from marklatex.markup.spacing import TEXT_SIZE, Length, Spacing, is_thin
 from marklatex.markup.table_layout import STOPS, lay_out
 from marklatex.views.fonts import add_app_fonts, tk_family
 from marklatex.views.repaint import quiet_scrollbar
@@ -36,6 +51,7 @@ MAX_PICTURE = (480, 360)
 EM_SPACE = "\u2003"
 BOX_EDGE = 16                   # pixels from the side of a quote or a box to its words
 SMALL = 0.85                    # ::: small
+MARGINS = (LISTS, FIRST, INSIDE, SPREAD)    # tags that say where a line starts, or its tab stops
 PADDING = 24                    # pixels between the preview's edge and its text
 RESIZE_DELAY = 120              # ms to wait after a resize before laying tables out again
 FILL = "fill"                   # a mark: where the next piece goes in (it moves along after it)
@@ -65,6 +81,7 @@ class Preview(ctk.CTkFrame):
                                              # is Kantumruy Pro, which has Khmer letters
         self.note_fonts = ("", "")           # the note's own font: and khmer-font:, if any
         self.notes_folder = None             # where its fonts folder may be
+        self.spacing = Spacing()             # the note's indent:, paragraph-gap:, line-spacing: ...
         self.font_tags = {}                  # (family, font) -> a tag with that font
         self.marker_widths = {}              # (marker, size) -> pixels
         self.places_kept = {}                # (lists, size) -> where the words of each list start
@@ -119,6 +136,19 @@ class Preview(ctk.CTkFrame):
             self.make_tags()
             self.stop_filling()
             self.runs = None                 # all of it goes in again: lists and tables were measured
+
+    def set_spacing(self, spacing):
+        """The spaces a note sets at its top (paragraph-gap: 1em, line-spacing: 1.5 ...)."""
+        if spacing != self.spacing:
+            self.spacing = spacing
+            self.make_tags()
+            self.stop_filling()
+            self.runs = None                 # all of it goes in again
+
+    def pixels(self, length, width=0.0, scale=1.0):
+        """A length ("10mm+2em") in pixels: 1 cm is as many letters wide as it is in print."""
+        length = length if isinstance(length, Length) else Length.read(length)
+        return round(length.size(self.size * scale, width, self.size / TEXT_SIZE))
 
     def usable(self, name):
         """Tk's name for the font called name, or None if it can't be found (fonts.py)."""
@@ -185,9 +215,11 @@ class Preview(ctk.CTkFrame):
         self.table_font = tkfont.Font(family=family, size=-size, weight="bold")
         def font(scale=1.0, **style):
             return (family, -round(size * scale), *[k for k, v in style.items() if v])
+        apart = round((self.spacing.line - 1) * size * 1.5)     # line-spacing: more under each line
+        gap = 10 if self.spacing.paragraph_gap is None else self.pixels(self.spacing.paragraph_gap)
         slanted = not self.khmer             # Khmer isn't written slanted: a quote stays upright
         tags = {
-            "p": dict(font=font(), spacing3=10),
+            "p": dict(font=font(), spacing3=gap),
             "h1": dict(font=font(1.7, bold=True), spacing1=6, spacing3=10),
             "h2": dict(font=font(1.35, bold=True), spacing1=6, spacing3=8),
             "h3": dict(font=font(1.15, bold=True), spacing1=4, spacing3=6),
@@ -258,6 +290,7 @@ class Preview(ctk.CTkFrame):
             **{f"band_pale_{name}": dict() for name in BAND_COLORS},
             **{f"heading_{name}": dict() for name in BADGE_COLORS},       # ## Title {.blue}
             "centered": dict(justify="center"),                            # ## Title {.center}
+            "at_right": dict(justify="right"),                             # ::: right
             "underlined": dict(underline=True),                            # ## Title {.underline}
             "badge": dict(font=font(0.8, bold=True)),
             **{f"badge_{name}": dict() for name in BADGE_COLORS},
@@ -265,6 +298,8 @@ class Preview(ctk.CTkFrame):
         }
         tags["word_break"] = dict(font=(family, -1))     # made last: its tiny font wins
         tags["line_break"] = dict(spacing3=2)            # a line ending in \: the next one close under
+        for name in ("p", "li", "quote", "quote_li", "alert", "alert_li", "dt", "dd", "line_break"):
+            tags[name].update(spacing2=max(0, apart), spacing3=max(0, tags[name].get("spacing3", 0) + apart))
         for name, options in tags.items():
             self.text.tag_configure(name, **options)
         self.text.tag_raise("link")               # links win over the block's colour
@@ -418,8 +453,13 @@ class Preview(ctk.CTkFrame):
         return counted or 0
 
     def with_wide_spaces(self, run):
-        """\\quad is an em space, which few fonts have (Tk then takes a narrow one from
-        another font): as many ordinary spaces as are that wide instead."""
+        """{space 2cm}: as many spaces as are that wide. \\quad is an em space, which few fonts
+        have (Tk then takes a narrow one from another font), so it is made of spaces too."""
+        length = next((tag[len(SPACE):] for tag in run.tags if tag.startswith(SPACE)), None)
+        if length is not None:
+            space = "\u00a0" if is_thin(length) else " "      # (a line doesn't break at \\,)
+            count = max(1, round(self.pixels(length, self.line_width) / max(1, self.marker_width(" ", 1.0))))
+            return Run(space * count, tuple(tag for tag in run.tags if not tag.startswith(SPACE)))
         if EM_SPACE not in run.text or "code" in run.tags or "codeblock" in run.tags:
             return run
         spaces = max(1, round(self.size / max(1, self.marker_width("\u00a0", 1.0))))
@@ -440,6 +480,9 @@ class Preview(ctk.CTkFrame):
     def insert_run(self, run, extra_tags, name):
         """name: a tag of its own, if the run is a link (to find where it goes)."""
         run = self.with_margins(run)
+        if down := next((tag for tag in run.tags if tag.startswith(DOWN)), None):   # {vspace 1cm}
+            self.text.tag_configure(down, font=(self.font_family(), -1),
+                                    spacing1=max(0, self.pixels(down[len(DOWN):], self.line_width) - 1))
         if "image" in run.tags:
             self.insert_picture(run)
             return
@@ -479,37 +522,58 @@ class Preview(ctk.CTkFrame):
 
     # ---------- lists ----------
     def with_margins(self, run):
-        """A run in a list, its lists: tag swapped for one with the margins of its line: its
-        words, and their other lines, start where all of the list's words do. A marker ends
-        a gap before that, and a tab goes on from it to the words."""
-        lists = next((tag for tag in run.tags if tag.startswith(LISTS)), None)
-        if lists is None:
+        """A run whose tags say where its line starts (MARGINS), with one tag for that instead.
+        In a list, its words and their other lines start where all of the list's words do. A
+        marker ends a gap before that, and a tab goes on from it to the words."""
+        said = {kind: tag[len(kind):] for tag in run.tags for kind in MARGINS if tag.startswith(kind)}
+        if not said:
             return run
         scale = SMALL if "small" in run.tags else 1.0
-        places = self.words_places(lists, scale)
+        moved = self.pixels(said.get(INSIDE, ""), self.line_width, scale)
+        first = self.pixels(said.get(FIRST, ""), self.line_width, scale)
+        ends = self.spread_stops(run, int(said.get(SPREAD, 0)))
+        rest = tuple(tag for tag in run.tags if not tag.startswith(MARGINS))
+        base = run.tags[0]
+        own = 0 if base.endswith("li") else round(float(self.text.tag_cget(base, "lmargin1") or 0))
+        if LISTS not in said:
+            own = max((round(float(self.text.tag_cget(tag, "lmargin1") or 0)) for tag in ("band", "math_left")
+                       if tag in run.tags), default=own) + moved
+            return Run(run.text, (*rest, self.margin_tag(own + first, own, ends)), run.target)
+        places = [moved + place for place in self.words_places(LISTS + said[LISTS], scale)]
         words, text = places[-1], run.text
         if "marker" in run.tags:
             markers = text.removesuffix(MARKERS_APART).split(MARKERS_APART)    # VI. ក.: two lists'
             text = "\t".join(markers) + "\t"
             starts = [place - round(GAP * self.size * scale) - self.marker_width(marker, scale)
                       for marker, place in zip(markers, places[-len(markers):], strict=True)]
-            margins = self.margin_tag(starts[0], words, (*starts[1:], words))
+            margins = self.margin_tag(starts[0], words, (*starts[1:], words, *ends))
         else:                                    # (code or a quote in the item: its own margin too)
-            base = run.tags[0]
-            own = 0 if base.endswith("li") else round(float(self.text.tag_cget(base, "lmargin1") or 0))
-            margins = self.margin_tag(words + own, words + own)
-        return Run(text, tuple(margins if tag == lists else tag for tag in run.tags), run.target)
+            margins = self.margin_tag(words + own + first, words + own, ends)
+        return Run(text, (*rest, margins), run.target)
+
+    def spread_stops(self, run, count):
+        """The tab stops of a line with this many {space}s that take what is left of it: the
+        words after the last end at its right side, and others are in the middle between."""
+        if not count:
+            return ()
+        right = self.line_width - round(float(self.text.tag_cget(run.tags[0], "rmargin") or 0))
+        stops = []
+        for number in range(1, count):
+            stops += [right * number // count, "center"]
+        return (*stops, right, "right")
 
     def words_places(self, lists, scale):
         """Where the words of each list start (pixels), the outer list first (list_layout.py)."""
         if (lists, scale) not in self.places_kept:
             em, at, places = self.size * scale, 0.0, []
+            step = self.spacing.list_indent
+            step = None if step is None else self.pixels(step, self.line_width, scale)
             for level in lists.removeprefix(LISTS).split("/"):
                 if level == BOX:
                     at += BOX_EDGE
                     continue
-                at += 0 if places else EDGE * em
-                at += column([self.marker_width(marker, scale) for marker in level.split("|")], em)
+                at += 0 if places or step is not None else EDGE * em
+                at += column([self.marker_width(marker, scale) for marker in level.split("|")], em, step)
                 places.append(round(at))
             self.places_kept[lists, scale] = places
         return self.places_kept[lists, scale]
@@ -563,17 +627,28 @@ class Preview(ctk.CTkFrame):
         room = self.text.winfo_width() - 2 * PADDING - 4
         runs, stops = lay_out(table, room if room > 0 else None, self.table_font.measure,
                               self.formula_width)
+        start = self.table_start(table, room, stops)
+        stops = shifted(stops, start)
         # tabular: the 3rd tab always goes to the 3rd stop.  wrap none: tkinter mustn't
         # break a row's line itself; lay_out already made the lines short enough.
         # But with wrap none, Tk starts a new line before a picture that comes after a
         # tab, so a table with formulas uses wrap word (its lines fit anyway).
         has_formulas = any("math" in run.tags for run in runs)
-        self.text.tag_configure(tag, tabs=stops, tabstyle="tabular", wrap="word" if has_formulas else "none")
+        self.text.tag_configure(tag, tabs=stops, tabstyle="tabular", wrap="word" if has_formulas else "none",
+                                lmargin1=start, lmargin2=start,
+                                lmargincolor=PREVIEW[mode()]["background"] if start else "")
         for own in {name for run in runs for name in run.tags if name.startswith(STOPS)}:
-            self.text.tag_configure(own, tabs=own[len(STOPS):].split(","), tabstyle="tabular")
+            places = [int(stop) if stop.isdigit() else stop for stop in own[len(STOPS):].split(",")]
+            self.text.tag_configure(own, tabs=shifted(places, start), tabstyle="tabular")
             self.text.tag_raise(own)             # a row with cells across columns: its own stops
         for number, run in enumerate(runs):
             self.insert_run(run, (tag,), f"{tag}-{number}")
+
+    def table_start(self, table, room, stops):
+        """Where the table's left side is: moved in (::: indent), or in the middle (::: center)."""
+        moved = self.pixels(table.inside, self.line_width)
+        spare = max(0, room - moved - stops[-2]) if table.align_all and room > 0 else 0
+        return moved + (spare // 2 if table.align_all == "center" else spare)
 
     def on_resize(self, event):
         """The preview got wider or narrower: lay its tables out again, once the
@@ -587,8 +662,9 @@ class Preview(ctk.CTkFrame):
 
     def lay_out_again(self):
         self.job = None
-        # Tables, numbered equations and drawings depend on how wide the preview is.
+        # Tables, numbered equations, drawings and {space} depend on how wide the preview is.
         if self.wanted and any(isinstance(run, Table) or "equation" in run.tags or "plot" in run.tags
+                               or any(tag.startswith(SPREAD) or tag.endswith("%") for tag in run.tags)
                                for run in self.wanted):
             self.put_in(self.wanted, everything=True)
 
@@ -735,7 +811,7 @@ class Preview(ctk.CTkFrame):
             start = self.text.index(FILL)
             self.text.image_create(FILL, image=picture, padx=4, pady=4)
             for tag in run.tags:
-                if tag.startswith("margin_"):                  # in a list item: under its words
+                if tag.startswith(("margin_", "centered", "at_right")):   # in a list item: under its words
                     self.text.tag_add(tag, start)
 
     def load_picture(self, path):
@@ -792,6 +868,11 @@ def all_runs(runs):
 
 
 BADGE_FONT = font_file(TEXT, "B")
+
+
+def shifted(stops, start):
+    """Tab stops, each this much further in (a stop is a number, or how words line up at it)."""
+    return [stop + start if isinstance(stop, int) else stop for stop in stops]
 
 
 def badge_image(words: str, size: int, colour: str, back: str) -> Image.Image:

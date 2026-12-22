@@ -3,6 +3,7 @@ from dataclasses import replace
 from marklatex.markup.note import read_note
 from marklatex.markup.parser import is_web_address
 from marklatex.markup.rich_text import NOTE_LINK, Table, backlink_runs, block_runs
+from marklatex.markup.spacing import spacing
 from marklatex.models.note_index import NoteIndex, current_texts
 from marklatex.models.settings import clamp_split
 from marklatex.presenters.later import Later
@@ -64,6 +65,7 @@ class PreviewPresenter:
         note = read_note(document.text, document.name, folder)      # (read once)
         self.preview.set_note_fonts(note.settings.get("font", "").strip(),
                                     note.settings.get("khmer-font", "").strip(), folder)
+        self.preview.set_spacing(spacing(note.settings))
         runs = [self.with_full_path(run, folder) for run in block_runs(note.blocks)]
         self.preview.show_runs(runs + backlink_runs(self.backlinks))
 

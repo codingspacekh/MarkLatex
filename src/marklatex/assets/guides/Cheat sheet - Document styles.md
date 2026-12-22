@@ -142,6 +142,9 @@ The **Logo** button chooses the picture and writes `logo:` for you. It goes at t
 | `paper:` | `a4`, `a5`, `b5`, `letter` ... and `landscape` | a booklet, a wide table, an American school |
 | `margin:` | `2cm`, `1.5cm 2cm` | more on a page, or room to write notes |
 | `align:` `hyphenate:` | `justify`; `yes`, `no` | books and reports |
+| `indent:` `paragraph-gap:` | a length: `1cm`, `0` | novels and essays: first lines moved in, no gaps |
+| `line-spacing:` | `1.15`, `1.5`, `2` | drafts to write corrections on |
+| `list-indent:` | a length: `2em`, `1cm` | lists further in, or closer to the side |
 
 The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey`.
 

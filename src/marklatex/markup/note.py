@@ -12,7 +12,7 @@ from marklatex import assets
 from marklatex.markup.front_matter import is_khmer_digits, note_title, split_front_matter
 from marklatex.markup.khmer import has_khmer
 from marklatex.markup.latex.includes import Find, has_includes, with_includes
-from marklatex.markup.parser import Block, parse_body
+from marklatex.markup.parser import Block, parse_body, with_own_lengths
 
 
 @dataclass(frozen=True)
@@ -31,6 +31,7 @@ def read_note(text: str, title: str, folder: Path | None = None) -> Note:
     settings, body = split_front_matter(text)
     if folder is not None and has_includes(body):
         body = with_includes(body, notes_in(folder), (title.casefold(),))
+    settings = with_own_lengths(settings, body)            # (\\setlength in the note)
     khmer = has_khmer(body) or has_khmer(" ".join(settings.values())) or is_khmer_digits(settings)
     read = None if folder is None else files_in(folder)
     return Note(text, note_title(settings, title), settings, body, parse_body(settings, body, read), khmer)

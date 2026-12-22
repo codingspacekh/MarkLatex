@@ -49,7 +49,11 @@ class Piece:
 
 
 EM_SPACE = "\u2003"                                        # &emsp;, \\quad
-WORD = re.compile(r"\S+\s*|\s+")                          # a word with the spaces after it
+THIN = 0.35                                                # em: a {space} no wider (\\,) holds its words
+                                                           # together: a line doesn't break there
+# A word, and the spaces after it. &nbsp; is a letter of its word: a line doesn't break at it,
+# and at a line's start it stays.
+WORD = re.compile("((?:\\S|\u00a0)*)([^\\S\u00a0]*)")
 
 
 CODE_PAD = 0.8                                            # mm of badge on each side of `code`
@@ -80,7 +84,7 @@ def joins(piece: Piece, after: Piece) -> bool:
 
 
 def stretched(line: list[Piece], width: float) -> list[Piece]:
-    """The line with its {fill}s sharing out what is left of it, like LaTeX's \\dotfill."""
+    """The line with its {fill}s and {space}s sharing out what is left of it, like LaTeX's \\dotfill."""
     fills = [piece for piece in line if piece.stretch]
     left = width - Words.width(line)
     if not fills or left <= 0:
@@ -155,9 +159,12 @@ class Words:
                     found[-1].breaks = True
                 continue
             if span.kind == "fill":                        # {fill}, {fill 4cm}
-                length = fill_length(span.target, self.em)
+                length = self.length(span.target)
                 found.append(Piece(length or FILL_LEAST, 0, 0.75 * self.em, 0.25 * self.em, color=color,
                                    dots=True, stretch=length is None))
+                continue
+            if span.kind == "space":                       # {space 2cm}, {space}
+                self.add_space(found, self.length(span.target))
                 continue
             if span.kind == "index":                       # \\index{wave}: drawn as nothing, but
                 found.append(Piece(0, 0, 0, 0, color=color, mark=int(span.target)))   # its page is kept
@@ -185,14 +192,14 @@ class Words:
             self.font(kind, own)
             words = f"[{span.text}]" if span.kind == "image" else span.text
             first = len(found)
-            for word in WORD.findall(words):
-                bare = word.rstrip()                       # (an invisible &#8203; only joins or parts words)
+            for bare, after in WORD.findall(words):
+                if not bare and not after:                 # (the end)
+                    continue                               # (an invisible &#8203; only joins or parts words)
                 bare = safe(bare if has_khmer(bare) else bare.strip(ZERO_WIDTH_SPACE), pdf)
-                after = word[len(word.rstrip()):]
                 wide = after.count(EM_SPACE)               # \quad (few fonts have this letter)
                 space = width_of(pdf, " ") * (len(after) - wide) + self.em * wide
                 if not bare:                               # just spaces: they go after the last piece
-                    if not found and wide:                 # (or at the very start: a \quad stays)
+                    if wide and (not found or found[-1].breaks):   # (at a line's start: a \quad stays)
                         found.append(Piece(0, 0, 0.75 * self.em, 0.25 * self.em))
                     if found:
                         found[-1].space += space
@@ -227,6 +234,20 @@ class Words:
                 found[first].width += pad
                 found[-1].width += pad
         return found
+
+    def length(self, target: str) -> float | None:
+        """{space 2cm}'s length in mm; None if it takes what is left of its line. (With
+        font-size: 9 the page is shrunk later, so 2 cm is more than 20 mm till then.)"""
+        return fill_length(target, self.em, self.pdf.epw, 1 / getattr(self.pdf, "scale", 1.0))
+
+    def add_space(self, found: list[Piece], length: float | None) -> None:
+        """A {space 2cm} after the pieces found. It is the space after the last word, so a
+        line may break there; at a line's start, or a thin one, it is a piece of its own."""
+        starting = not found or found[-1].breaks
+        if length is None or starting or length <= THIN * self.em:
+            found.append(Piece(length or 0, 0, 0.75 * self.em, 0.25 * self.em, stretch=length is None))
+        else:
+            found[-1].space += length
 
     def by_font(self, word: str, style: str, own: str = "") -> list[tuple[str, str, str]]:
         """The word cut where its font changes: (part, style, family). Khmer letters get

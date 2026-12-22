@@ -16,11 +16,12 @@ from marklatex.markup.latex.references import CONTENTS, heading_id
 from marklatex.markup.latex.table_spans import Cell, has_spans, merged
 from marklatex.markup.numbering import CSS_KINDS, style_parts
 from marklatex.markup.parser import Block, every_block, parse, parse_inline, task
+from marklatex.markup.spacing import css_length, is_thin
 
 INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup": "sup", "underline": "u"}
 
 
-UNCOLOURED = ("image", "badge", "fill", "break", "index")     # [words]{color=red} doesn't change these
+UNCOLOURED = ("image", "badge", "fill", "space", "break", "index")   # [words]{color=red} leaves these
 
 
 ANCHORS: ContextVar[bool] = ContextVar("anchors", default=False)   # headings get ids (blocks_html)
@@ -63,21 +64,38 @@ def inline_html(text: str) -> str:
         elif span.kind == "index":                        # \\index{wave}: a place to link to
             parts.append(f'<span id="idx-{escape(span.target)}"></span>')
         elif span.kind == "fill":                         # {fill}: a dotted line to write on
-            length = f' style="width: {span.target}"' if span.target else ""
+            length = f' style="width: {css_length(span.target)}"' if span.target else ""
             parts.append(f'<span class="fill{" fixed" if span.target else ""}"{length}></span>')
+        elif span.kind == "space" and is_thin(span.target):   # \\,: the line doesn't break there
+            parts.append(f'<span style="padding-left: {css_length(span.target)}"></span>')
+        elif span.kind == "space":                        # {space 2cm}, or what is left of the line
+            parts.append(space_html(span.target) if span.target else '<span class="stretch"></span>')
         elif span.kind == "break":                        # a line that ended with \
             parts.append("<br />\n")
         else:
             parts.append(words)
         if span.color and span.kind not in UNCOLOURED and (colour := word_color(span.color)):
             parts[-1] = f'<span style="color: {colour}">{parts[-1]}</span>'   # in [words]{color=red}
-    if any(span.kind == "fill" and not span.target for span in spans):
+    if any(span.kind in ("fill", "space") and not span.target for span in spans):
         return fill_lines(parts)
     return "".join(parts)
 
 
+def space_html(length: str) -> str:
+    return f'<span class="space" style="width: {css_length(length)}"></span>'
+
+
+def paragraph_html(block: Block) -> str:
+    """<p>, its first line moved in if the note says so (indent: 1cm)."""
+    words, row = inline_html(block.text), '<span class="fill-line">'
+    if block.first and words.startswith(row):             # (a row of its own: a space in it)
+        return f"<p>{row}{space_html(block.first)}{words.removeprefix(row)}</p>"
+    style = f' style="text-indent: {css_length(block.first)}"' if block.first else ""
+    return f"<p{style}>{words}</p>"
+
+
 def fill_lines(parts: list[str]) -> str:
-    """A line with a {fill} in it becomes a row (.fill-line, a CSS flex box), so the
+    """A line with a {fill} or a {space} in it becomes a row (.fill-line, a CSS flex box), so the
     fill can stretch to the line's end, as wide as what is left of it."""
     lines: list[list[str]] = [[]]
     for part in parts:
@@ -85,9 +103,10 @@ def fill_lines(parts: list[str]) -> str:
             lines.append([])
         else:
             lines[-1].append(part)
-    return "\n".join(f'<span class="fill-line">{"".join(line)}</span>'
-                     if any('class="fill"' in part for part in line) else "".join(line) + "<br />"
-                     for line in lines).removesuffix("<br />")
+    def stretches(line: list[str]) -> bool:
+        return any('class="fill"' in part or 'class="stretch"' in part for part in line)
+    return "\n".join(f'<span class="fill-line">{"".join(line)}</span>' if stretches(line)
+                     else "".join(line) + "<br />" for line in lines).removesuffix("<br />")
 
 
 def css_name(family: str) -> str:
@@ -154,6 +173,13 @@ def block_html(block: Block) -> str:
         return f'<p class="caption">{inline_html(block.text)}</p>'
     if block.kind == "rule":
         return "<hr />"
+    if block.kind == "space":                             # {vspace 1cm}
+        return f'<div style="height: {css_length(block.style)}"></div>'
+    if block.kind in ("placed", "indented"):              # ::: center, ::: indent 1cm
+        inside = "\n".join(block_html(inner) for inner in block.blocks)
+        look = f'class="{block.style}"' if block.kind == "placed" else \
+            f'style="margin-left: {css_length(block.style)}"'
+        return f"<div {look}>\n{inside}\n</div>"
     if block.kind == "pagebreak":                         # printing starts a new page here
         return '<div class="page-break"></div>'
     if block.kind == "code" and block.language == "plot" and (svg := plot.svg_data(
@@ -221,7 +247,7 @@ def block_html(block: Block) -> str:
                           f'<a href="#fnref-{number}" class="footnote-back">↩</a></li>'
                           for number, words in enumerate(block.items, start=1))
         return f"<section class=\"footnotes\">\n<hr />\n<ol>\n{notes}\n</ol>\n</section>"
-    return f"<p>{inline_html(block.text)}</p>"
+    return paragraph_html(block)
 
 
 def item_html(block: Block, number: int, item: str) -> str:

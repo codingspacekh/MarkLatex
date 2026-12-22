@@ -38,9 +38,9 @@ class LineBreakTest(unittest.TestCase):
 
     def test_preview(self):
         runs = to_runs(ITEM)
-        breaks = [run for run in runs if "line_break" in run.tags]
-        self.assertEqual([run.text for run in breaks], ["\n"])
-        after = runs[runs.index(breaks[0]) + 1]
+        close = [run for run in runs if "line_break" in run.tags]    # all of the line: Tk looks
+        self.assertEqual([run.text for run in close], ["II.  ", "Find a", "\n"])   # at its first letter
+        after = runs[runs.index(close[-1]) + 1]
         self.assertIn("lists:II.|III.", after.tags)           # under the item's words (preview.py)
         self.assertTrue(after.text.startswith("then"))
 

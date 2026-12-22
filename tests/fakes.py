@@ -148,6 +148,9 @@ class FakePreview:
     def set_note_fonts(self, font, khmer_font, folder):
         self.note_fonts = (font, khmer_font)
 
+    def set_spacing(self, spacing):
+        self.spacing = spacing
+
     def clear(self):
         self.runs = None
 

@@ -14,6 +14,7 @@ from marklatex.markup.front_matter import (
     columns,
     font_size,
 )
+from marklatex.markup.spacing import Spacing
 
 
 def layout(settings: dict[str, str]) -> tuple[int, float]:
@@ -53,6 +54,7 @@ class NotesPDF(FPDF):
         self.index_pages: dict[int, int] = {}   # an \\index{} mark's number -> the page it is on
         self.justify = False                    # align: justify (paragraphs and list items)
         self.hyphenate = False                  # hyphenate: yes (or align: justify)
+        self.spacing: Spacing | None = None     # indent:, paragraph-gap:, line-spacing: ...
         self.notes_folder: str | Path | None = None  # where a note's own fonts may be
         # A drawing with words beside it: (page, column, its bottom, the margins before)
         self.beside: tuple[int, int, float, float, float] | None = None

@@ -162,6 +162,11 @@ A note can be written the LaTeX way too: paste the body of a `.tex` file and it 
 | `\begin{tabular}{lc}` with `&` and `\\` | a table |
 | `\begin{figure}` `\includegraphics{a.png}` `\caption{...}` | a picture, and Figure 1: ... |
 | `one\quad two\qquad three` | one\quad two\qquad three |
+| `\hspace{2cm}` `\hfill` `\,` `\enspace` | a space in the line (`{space 2cm}`, `{space}`) |
+| `\vspace{1cm}` `\smallskip` `\medskip` `\bigskip` | a space down the page (`{vspace 1cm}`) |
+| `\setlength{\answer}{3cm}` then `\vspace{2\answer}` | a length with a name |
+| `\setlength{\parindent}{1cm}` `\parskip` `\linespread{1.5}` | the settings `indent:` `paragraph-gap:` `line-spacing:` |
+| `\begin{center}` `\begin{flushright}` | in the middle, at the right |
 | `\footnote{...}` `\href{url}{words}` `verbatim` | a footnote, a link, code |
 
 ## Tables with merged cells

@@ -27,6 +27,13 @@ FONT = "font:"                  # a tag like "font:Moul": these words in the fon
 COLOR = "color:"                # a tag like "color:red": these words red ([words]{color=red})
 LISTS = "lists:"                # a tag like "lists:•/0.|00.": in a list in a list (in_list)
 BOX = "box"                     # ... a quote or a coloured box, among those lists
+SPACE = "space:"                # a tag like "space:20mm": a space that wide ({space 2cm})
+STRETCH = "stretch"             # ... or one that takes what is left of its line ({space}): a tab
+SPREAD = "spread:"              # a tag on all of such a line: "spread:2", it has two of them
+FIRST = "first:"                # a tag like "first:10mm": this line starts further in (indent: 1cm)
+INSIDE = "inside:"              # ... or this one and all its other lines (::: indent 1cm)
+DOWN = "down:"                  # a tag like "down:10mm": an empty line that tall ({vspace 1cm})
+PLACES = {"center": "centered", "right": "at_right"}   # ::: center, ::: right -> their tags
 MARKERS_APART = "  "            # after each marker in a marker's run: "VI.  ក.  "
 DIAGRAM_CAPTION = "Diagram: the HTML export draws it\n"
 
@@ -49,11 +56,13 @@ class Table:
     # With cells across columns or down rows (\\multicolumn, \\multirow): where each of a
     # row's cells is (rows then holds each row's cells, not one for every column). None: no such cells.
     places: list[list[Cell]] | None = None
+    inside: str = ""            # ::: indent 1cm: how far in it goes
+    align_all: str = ""         # ::: center: the whole table in the middle (or at the right)
 
     def map_runs(self, change: Callable[[Run], Run]) -> "Table":
         """The same table with change() done to every run in it."""
-        return Table([[[change(run) for run in cell] for cell in row] for row in self.rows], self.align,
-                     self.plain, self.header, self.places)
+        return dataclasses.replace(self, rows=[[[change(run) for run in cell] for cell in row]
+                                               for row in self.rows])
 
 
 def inline_runs(text: str, base: str) -> list[Run]:
@@ -82,13 +91,38 @@ def inline_runs(text: str, base: str) -> list[Run]:
             runs.append(Run(span.text, (base, "sup", "footnote")))
         elif span.kind == "index":                       # \\index{wave}: nothing shown
             continue
+        elif span.kind == "space":                       # {space 2cm}: the view makes it so wide
+            runs.append(space_run(span.target, base))
         elif span.kind == "fill":                        # {fill}: dots. The preview can't stretch
             runs.append(Run(fill_dots(span.target), (base, "muted")))   # them to the line's end
         else:                                            # bold, italic, code, link
             runs.append(Run(span.text, (base, span.kind), span.target))
         colour = (COLOR + span.color,) if span.color else ()   # bold, a formula ... in [ ]{color=red}
         runs[first:] = [Run(run.text, run.tags + colour, run.target) for run in runs[first:]]
-    return glue_punctuation(runs)
+    return whole_lines(glue_punctuation(runs))
+
+
+def space_run(length: str, base: str) -> Run:
+    return Run(" ", (base, SPACE + length)) if length else Run("\t", (base, STRETCH))
+
+
+def whole_lines(runs: list[Run]) -> list[Run]:
+    """Tk takes a line's tab stops, and the space under it, from its first letter. So all the
+    runs of a line that has a {space} taking what is left of it say so (SPREAD), and all
+    those of a line that ends with a break do too (line_break: the next one is close)."""
+    done: list[Run] = []
+    line: list[Run] = []
+    for run in [*runs, None]:
+        if run is not None:
+            line.append(run)
+        if run is None or run.text == "\n":
+            count = sum(STRETCH in each.tags for each in line)
+            broken = run is not None and "line_break" in run.tags
+            more = (f"{SPREAD}{count}",) * bool(count) + ("line_break",) * broken
+            done += [Run(each.text, (*each.tags, *(tag for tag in more if tag not in each.tags)), each.target)
+                     for each in line]
+            line = []
+    return done
 
 
 def fill_dots(length: str) -> str:
@@ -126,20 +160,24 @@ def heading_runs(text: str, tag: str) -> list[Run]:
     runs: list[Run] = []
     words = ""
     for span in parse_inline(text):
-        if span.kind in ("math", "code", "badge", "font"):
+        if span.kind in ("math", "code", "badge", "font", "space", "break"):
             if words:
                 runs.append(Run(words, (tag,)))
             if span.kind == "badge":                     # in a heading: the heading's size
                 runs.append(Run(f" {span.text} ", (tag, f"badge_{span.target}")))
             elif span.kind == "font":
                 runs.append(Run(span.text, (tag, FONT + span.target)))
+            elif span.kind == "space":
+                runs.append(space_run(span.target, tag))
+            elif span.kind == "break":
+                runs.append(Run("\n", (tag, "line_break")))
             else:
                 runs.append(Run(span.text, (tag, "math" if span.kind == "math" else f"{tag}_code")))
             words = ""
         else:
             words += span.text
     runs.append(Run(words + "\n", (tag,)))
-    return runs
+    return whole_lines(runs)
 
 
 def with_gaps(lines: list[str], tags: tuple[str, ...]) -> list[Run]:
@@ -250,6 +288,7 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             written = [[cell.text for cell in row] for row in places] if places else block.rows
             rows = [[inline_runs(cell.replace("\t", " "), "th" if number == 0 and header else "td")
                      for cell in row] for number, row in enumerate(written)]      # row 0 is the header
+            rows = [[in_cell(cell) for cell in row] for row in rows]
             runs.append(Table(rows, block.align, block.plain, header, places))
             # A short empty line after the table. (Space below its last row would be shaded too.)
             runs.append(Run("\n", ("gap",)))
@@ -268,8 +307,7 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                     assert isinstance(first, Run)
                     item_runs: list[Run | Table] = [Run(marker + MARKERS_APART + first.text, first.tags)]
                 else:
-                    item_runs = [Run(marker + MARKERS_APART, ("li", "marker")), *inline_runs(item, "li"),
-                                 Run("\n", ("li",))]
+                    item_runs = [*marked(marker, item), Run("\n", ("li",))]
                 runs += [in_list(run, level_of(markers)) for run in item_runs + under]
         elif block.kind == "definitions":                # the word in bold, its meaning under it
             for word, meaning in block.rows:
@@ -303,6 +341,12 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                 runs.append(Run("      " * (int(level) - top), ("li",)))
                 runs += inline_runs(words, "li")
                 runs.append(Run("\n", ("li",)))
+        elif block.kind == "space":                      # {vspace 1cm}
+            runs.append(Run("\n", ("gap", DOWN + block.style)))
+        elif block.kind == "placed":                     # ::: center, ::: right
+            runs += [placed(run, block.style) for run in block_runs(block.blocks)]
+        elif block.kind == "indented":                   # ::: indent 1cm
+            runs += [moved_in(run, block.style) for run in block_runs(block.blocks)]
         elif block.kind == "quote":
             runs += quote_runs(block)
         elif block.kind == "frame":                      # ::: frame: like a box with no title,
@@ -316,9 +360,39 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                      for run in inline_runs(block.text, "caption")]
             runs.append(Run("\n", ("caption", "figure_caption")))
         else:                                            # a paragraph
-            runs += inline_runs(block.text, "p")
-            runs.append(Run("\n", ("p",)))
+            line_runs = [*inline_runs(block.text, "p"), Run("\n", ("p",))]
+            if block.first:                              # indent: 1cm
+                end = next(number for number, run in enumerate(line_runs) if run.text == "\n") + 1
+                line_runs[:end] = [Run(run.text, (*run.tags, FIRST + block.first), run.target)
+                                   for run in line_runs[:end]]
+            runs += line_runs
     return runs
+
+
+def in_cell(cell: list[Run]) -> list[Run]:
+    """A table's cell: its columns are tab stops, so a {space} that stretches is a short one."""
+    return [Run("   ", run.tags[:1]) if STRETCH in run.tags else
+            Run(run.text, tuple(tag for tag in run.tags if not tag.startswith(SPREAD)), run.target)
+            for run in cell]
+
+
+def placed(run: Run | Table, side: str) -> Run | Table:
+    """A run inside ::: center or ::: right. A list, code, a drawing or a formula stays as it is."""
+    if isinstance(run, Table):
+        return dataclasses.replace(run, align_all=run.align_all or side)
+    if run.tags[0] in ("codeblock", "plot", "math_block", "equation", "gap") or \
+            any(tag.startswith((LISTS, *PLACES.values())) for tag in run.tags):
+        return run
+    return Run(run.text, (*run.tags, PLACES[side]), run.target)
+
+
+def moved_in(run: Run | Table, length: str) -> Run | Table:
+    """A run inside ::: indent. Inside two of them it goes in by both."""
+    if isinstance(run, Table):
+        return dataclasses.replace(run, inside="+".join(filter(None, (length, run.inside))))
+    inner = next((tag for tag in run.tags if tag.startswith(INSIDE)), "")
+    lengths = "+".join(filter(None, (length, inner.removeprefix(INSIDE))))
+    return Run(run.text, (*(tag for tag in run.tags if tag != inner), INSIDE + lengths), run.target)
 
 
 BULLETS = ["•", "◦", "▪"]                               # one for each level of a list
@@ -341,8 +415,15 @@ def marked_runs(markers: list[str], items: list[str]) -> list[Run | Table]:
     """Items with their markers, like a list's: the footnotes, the references."""
     runs: list[Run | Table] = []
     for marker, words in zip(markers, items, strict=True):
-        runs += [Run(marker + MARKERS_APART, ("li", "marker")), *inline_runs(words, "li"), Run("\n", ("li",))]
+        runs += [*marked(marker, words), Run("\n", ("li",))]
     return [in_list(run, level_of(markers)) for run in runs]
+
+
+def marked(marker: str, words: str) -> list[Run]:
+    """An item's marker and its words, on one line."""
+    runs = inline_runs(words, "li")
+    line = tuple(tag for run in runs[:1] for tag in run.tags if tag.startswith((SPREAD, "line_break")))
+    return [Run(marker + MARKERS_APART, ("li", "marker", *line)), *runs]
 
 
 def level_of(markers: list[str]) -> str:
