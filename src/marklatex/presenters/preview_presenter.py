@@ -61,7 +61,7 @@ class PreviewPresenter:
             return                                      # hidden: don't do the work
         document = self.workspace.active
         folder = document.path.parent if document.path else self.store.folder
-        note = read_note(document.text, document.name)              # (read once)
+        note = read_note(document.text, document.name, folder)      # (read once)
         self.preview.set_note_fonts(note.settings.get("font", "").strip(),
                                     note.settings.get("khmer-font", "").strip(), folder)
         runs = [self.with_full_path(run, folder) for run in block_runs(note.blocks)]

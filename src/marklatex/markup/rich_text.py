@@ -278,6 +278,11 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                 runs.append(Run(f"{number}.  ", ("li", "small", "marker")))
                 runs += [small(run) for run in inline_runs(words, "li")]
                 runs.append(Run("\n", ("li", "small")))
+        elif block.kind == "bibliography":               # the references: [1] its words
+            for number, words in enumerate(block.items, start=1):
+                runs.append(Run(f"[{number}]  ", ("li", "marker")))
+                runs += inline_runs(words, "li")
+                runs.append(Run("\n", ("li",)))
         elif block.kind == "toc":                        # [TOC]: the headings after it
             runs.append(Run(f"{CONTENTS}\n", ("h3",)))
             top = min((int(level) for level, _ in block.rows), default=1)

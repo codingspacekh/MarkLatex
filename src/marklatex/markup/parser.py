@@ -7,11 +7,14 @@ put bold text inside a link. Day 56 compares it with the real markdown library.
 """
 import dataclasses
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from marklatex.markup import captions, equations, variation
 from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.chemistry import chemistry_latex
+from marklatex.markup.citations import MARK as CITATIONS_MARK
+from marklatex.markup.citations import with_citations
 from marklatex.markup.formula_base import sidesets
 from marklatex.markup.front_matter import formulas_left, split_front_matter
 from marklatex.markup.latex_text import with_latex_text
@@ -116,7 +119,8 @@ class Block:
                                 # frame (::: frame: a box around its blocks), footnotes (the
                                 # note's footnotes, at its end: items, numbered 1, 2, 3),
                                 # definitions (rows of [word, meaning]), caption (Figure 1:
-                                # words, numbered by captions.py; its title is Figure or Table)
+                                # words, numbered by captions.py; its title is Figure or Table),
+                                # bibliography (the references a note cites: items, as [1] [2] ...)
     text: str = ""              # the words (for code: the code itself; for math: the LaTeX)
     level: int = 0              # 1 to 6, for headings
     items: list[str] = field(default_factory=list)  # for list and numbered
@@ -446,9 +450,12 @@ def parse(text: str) -> list[Block]:
     return parse_body(*split_front_matter(text))
 
 
-def parse_body(settings: dict[str, str], body: str) -> list[Block]:
-    """The blocks of a note whose settings are split off already (note.read_note)."""
-    body, notes = footnotes(with_packages(with_units(with_macros(with_latex_text(body)))))
+def parse_body(settings: dict[str, str], body: str,
+               read: Callable[[str], str | None] | None = None) -> list[Block]:
+    """The blocks of a note whose settings are split off already (note.read_note).
+    read(name) gives a file's text from the notes folder, like a .bib file (None: none)."""
+    cited = with_citations(with_latex_text(body), settings, read)
+    body, notes = footnotes(with_packages(with_units(with_macros(cited.body))))
     blocks = parse_blocks(body)
     names = captions.numbered(every_block(blocks), settings)   # sections, figures, tables
     if has_references(body) or any(has_references(note) for note in notes):
@@ -461,6 +468,9 @@ def parse_body(settings: dict[str, str], body: str) -> list[Block]:
         blocks = parse_blocks(body)                        # (read again, with the numbers in)
         captions.numbered(every_block(blocks), settings)
     contents(blocks)
+    if cited.references:                               # the list of references, where its mark is
+        blocks = [Block("bibliography", items=cited.references) if block.kind == "paragraph"
+                  and block.text.strip() == CITATIONS_MARK else block for block in blocks]
     if notes:
         blocks.append(Block("footnotes", items=notes))
     if formulas_left(settings):

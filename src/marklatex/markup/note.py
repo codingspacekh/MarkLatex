@@ -6,6 +6,7 @@ does it, and the exporters only write what it found in their own way.
 """
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from marklatex import assets
 from marklatex.markup.front_matter import is_khmer_digits, note_title, split_front_matter
@@ -23,10 +24,26 @@ class Note:
     khmer: bool                  # Khmer in it, its header or footer, or its page numbers
 
 
-def read_note(text: str, title: str) -> Note:
+def read_note(text: str, title: str, folder: Path | None = None) -> Note:
+    """folder: the notes folder, where a .bib file the note names is."""
     settings, body = split_front_matter(text)
     khmer = has_khmer(body) or has_khmer(" ".join(settings.values())) or is_khmer_digits(settings)
-    return Note(text, note_title(settings, title), settings, body, parse_body(settings, body), khmer)
+    read = None if folder is None else files_in(folder)
+    return Note(text, note_title(settings, title), settings, body, parse_body(settings, body, read), khmer)
+
+
+def files_in(folder: Path) -> Callable[[str], str | None]:
+    """read(name): the text of the file called name in folder, or None (no such file, or
+    one outside it)."""
+    def read(name: str) -> str | None:
+        path = (folder / name).resolve()
+        if not path.is_relative_to(folder.resolve()) or not path.is_file():
+            return None
+        try:
+            return path.read_text(encoding="utf-8-sig", errors="replace")
+        except OSError:
+            return None
+    return read
 
 
 @dataclass(frozen=True)

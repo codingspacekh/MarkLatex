@@ -468,6 +468,11 @@ class LatexWriter:
             return "\\noindent\\rule{\\linewidth}{0.4pt}\n\n"
         if block.kind == "pagebreak":
             return "\\newpage\n\n"
+        if block.kind == "bibliography":                   # the references: [1] its words
+            items = "\n".join(f"\\item[{{[{number}]}}] {self.inline(words)}"
+                              for number, words in enumerate(block.items, start=1))
+            return ("\\begin{list}{}{\\setlength{\\leftmargin}{2.5em}\\setlength{\\labelwidth}{2em}"
+                    f"\\setlength{{\\labelsep}}{{0.5em}}}}\n{items}\n\\end{{list}}\n\n")
         if block.kind == "footnotes":                      # each is a \footnote{} where it is marked
             return ""
         if block.kind == "definitions":                    # Catalyst / : speeds up a reaction

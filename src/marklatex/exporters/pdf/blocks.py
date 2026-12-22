@@ -113,7 +113,7 @@ def sized(source: str, pdf: FPDF) -> float:
 
 
 HERE = ("math", "table", "quote", "frame", "rule", "code", "pagebreak",   # always drawn_here
-        "definitions", "footnotes", "toc", "caption")
+        "definitions", "footnotes", "toc", "caption", "bibliography")
 
 
 def drawn_here(block: Block) -> bool:
@@ -241,6 +241,9 @@ class BlockWriter:
             self.size, self.line = SIZE * SMALL, LINE * SMALL
             self.lines(block.items, indent=self.indent + 6, marker=lambda n: f"{n}. ")
             self.size, self.line = size, line
+        elif block.kind == "bibliography":                 # the references: [1] its words
+            self.lines(block.items, indent=self.indent, marker=lambda n: f"[{n}]")
+            pdf.ln(LINE * 0.3)
         elif block.kind == "rule":                         # a light line across the page
             pdf.ln(LINE * 0.6)
             pdf.set_draw_color(*RULE_COLOR)

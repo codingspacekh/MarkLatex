@@ -187,6 +187,10 @@ def block_html(block: Block) -> str:
         rows = "\n".join((f"<dt>{inline_html(word)}</dt>\n" if word else "")
                          + f"<dd>{inline_html(meaning)}</dd>" for word, meaning in block.rows)
         return f"<dl>\n{rows}\n</dl>"
+    if block.kind == "bibliography":                      # the references: [1] its words
+        items = "\n".join(f'<li id="ref-{number}"><span class="ref-label">[{number}]</span> '
+                          f"{inline_html(words)}</li>" for number, words in enumerate(block.items, start=1))
+        return f'<ol class="references">\n{items}\n</ol>'
     if block.kind == "footnotes":                         # at the note's end, numbered
         notes = "\n".join(f'<li id="fn-{number}">{inline_html(words)} '
                           f'<a href="#fnref-{number}" class="footnote-back">↩</a></li>'

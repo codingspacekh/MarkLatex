@@ -21,7 +21,7 @@ class Exporter(ABC):
         """Turn the note's Markdown text into a file at path. The note is read once
         here (its settings, its blocks ...), and write() writes it: a "template method",
         the steps every exporter takes, with the last one each exporter's own."""
-        self.write(read_note(text, title), Path(notes_folder), Path(path))
+        self.write(read_note(text, title, Path(notes_folder)), Path(notes_folder), Path(path))
 
     @abstractmethod
     def write(self, note: Note, notes_folder: Path, path: Path) -> None:
