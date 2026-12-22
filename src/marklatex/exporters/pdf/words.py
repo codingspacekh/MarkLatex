@@ -14,7 +14,7 @@ from marklatex.exporters.pdf.fonts import fonts, note_font, safe, width_of
 from marklatex.exporters.pdf.searchable import hidden_latex
 from marklatex.exporters.pdf.style import CODE_BACKGROUND, DPI, LINK_BLUE, MM, TEXT_COLOR, rgb
 from marklatex.markup import formula
-from marklatex.markup.alerts import badge_colors
+from marklatex.markup.alerts import badge_colors, word_color
 from marklatex.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_breaks
 from marklatex.markup.parser import Span, fill_length, parse_inline
 
@@ -149,7 +149,10 @@ class Words:
                     found.append(Piece(width, 0, height - depth, depth, png=drawn.png, latex=span.text))
                     continue
                 span = Span("code", f"${span.text}$")      # can't be drawn: its LaTeX
-            letters = style + {"bold": "B", "italic": "I", "link": "U", "badge": "B"}.get(span.kind, "")
+            letters = style + {"bold": "B", "italic": "I", "link": "U", "badge": "B",
+                               "underline": "U"}.get(span.kind, "")
+            own_colour = word_color(span.target) if span.kind == "color" else ""   # [words]{color=red}
+            ink = rgb(own_colour) if own_colour else color
             kind = "code" if span.kind in ("code", "kbd") else "".join(sorted(set(letters), key="BIU".index))
             self.scale = SCRIPT if span.kind in RISES else 1.0
             link = span.target if span.kind == "link" else ""
@@ -176,7 +179,7 @@ class Words:
                         found.append(Piece(width_of(pdf, part), 0,
                                            0.75 * self.em * self.scale + max(rise, 0),
                                            0.25 * self.em * self.scale + max(-rise, 0),
-                                           part, part_style, b"", LINK_BLUE if link else color, link,
+                                           part, part_style, b"", LINK_BLUE if link else ink, link,
                                            family=family, scale=self.scale, rise=rise,
                                            strike=span.kind == "strike"))
                     found[-1].soft = True

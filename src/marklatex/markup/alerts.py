@@ -7,6 +7,7 @@ Each kind has a strong colour, for its title and the line down its side, and a p
 one for behind it. The preview, the PDF and the web page all use these, and the
 same colours for badges ([EASY]{.green}) and headings in a band (## Lesson {.band}).
 """
+import re
 from dataclasses import dataclass
 
 # kind: (light strong, light pale, dark strong, dark pale)
@@ -31,6 +32,27 @@ BADGE_COLORS = {
 BAND_COLORS = {"ink": ("#24292f", "#ffffff", "#d1d9e0", "#0d1117"),
                **{name: (strong, "#ffffff", dark_strong, "#0d1117")
                   for name, (strong, _, dark_strong, _) in BADGE_COLORS.items()}}
+
+
+# Coloured words, [words]{color=red}: LaTeX's colour names too (\\textcolor{red}{words}).
+WORD_COLORS = {
+    **{name: (strong, dark_strong) for name, (strong, _, dark_strong, _) in BADGE_COLORS.items()},
+    "black": ("#1f2328", "#dce4ee"), "white": ("#ffffff", "#ffffff"), "brown": ("#8b5a2b", "#c8946a"),
+    "magenta": ("#bf3989", "#e275ad"), "cyan": ("#0b7285", "#3bc9db"), "pink": ("#d6336c", "#f783ac"),
+    "violet": ALERT_COLORS["important"][::2], "lime": ("#5c940d", "#94d82d"), "olive": ("#6b6b00", "#b5b53c"),
+    "darkgray": ("#3d444d", "#b7bdc8"), "lightgray": ("#8c959f", "#6e7681"),
+}
+HEX_COLOR = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})")
+
+
+def word_color(name: str, dark: bool = False) -> str:
+    """The colour of [words]{color=...}: a name (red, blue ...) or #1a7f37. An unknown
+    name is the words' own colour: ""."""
+    name = name.strip().lower()
+    if HEX_COLOR.fullmatch(name):
+        return "#" + "".join(letter * 2 for letter in name[1:]) if len(name) == 4 else name
+    light, dark_one = WORD_COLORS.get(name.replace("grey", "gray"), ("", ""))
+    return dark_one if dark else light
 
 
 def badge_colors(name: str, dark: bool = False) -> tuple[str, str]:

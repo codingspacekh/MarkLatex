@@ -21,6 +21,7 @@ from marklatex.markup.references import CONTENTS
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
 FONT = "font:"                  # a tag like "font:Moul": these words in the font Moul
+COLOR = "color:"                # a tag like "color:red": these words red ([words]{color=red})
 DIAGRAM_CAPTION = "Diagram: the HTML export draws it\n"
 
 
@@ -68,6 +69,8 @@ def inline_runs(text: str, base: str) -> list[Run]:
             runs.append(Run(f" {span.text} ", (base, "badge", f"badge_{span.target}")))
         elif span.kind == "font":                        # [សាលា]{font="Moul"}: the view finds
             runs.append(Run(span.text, (base, FONT + span.target)))   # the font (FONT in front)
+        elif span.kind == "color":                       # [words]{color=red}: the view colours
+            runs.append(Run(span.text, (base, COLOR + span.target)))   # them (COLOR in front)
         elif span.kind == "footnote":                    # [^1]: its number, small and up
             runs.append(Run(span.text, (base, "sup", "footnote")))
         elif span.kind == "fill":                        # {fill}: dots. The preview can't stretch

@@ -9,11 +9,12 @@ from html import escape
 from urllib.parse import quote
 
 from marklatex.markup import equations, plot
+from marklatex.markup.alerts import word_color
 from marklatex.markup.numbering import CSS_KINDS, style_parts
 from marklatex.markup.parser import Block, every_block, parse, parse_inline, task
 from marklatex.markup.references import CONTENTS, heading_id
 
-INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup": "sup"}
+INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup": "sup", "underline": "u"}
 
 
 ANCHORS: ContextVar[bool] = ContextVar("anchors", default=False)   # headings get ids (blocks_html)
@@ -43,6 +44,9 @@ def inline_html(text: str) -> str:
         elif span.kind == "font":                         # [សាលា]{font="Moul"}: its font first,
             family = css_name(span.target)                # then the page's for letters it lacks
             parts.append(f'<span class="font" style="font-family: {family}, var(--fonts)">{words}</span>')
+        elif span.kind == "color":                        # [words]{color=red}
+            colour = word_color(span.target)
+            parts.append(f'<span style="color: {colour}">{words}</span>' if colour else words)
         elif span.kind == "image":
             parts.append(f'<img alt="{escape(span.text)}" src="{escape(span.target)}" />')
         elif span.kind in INLINE_TAGS:                    # ~~gone~~ ==marked== H~2~O x^2^ <kbd>

@@ -21,7 +21,7 @@ from marklatex import assets
 from marklatex.assets import KHMER, font_file
 from marklatex.exporters.base import Exporter
 from marklatex.markup import equations, plot
-from marklatex.markup.alerts import alert_colors, badge_colors, heading_look
+from marklatex.markup.alerts import alert_colors, badge_colors, heading_look, word_color
 from marklatex.markup.font_finder import APP_FONTS, find_font
 from marklatex.markup.front_matter import (
     fill_in,
@@ -626,6 +626,12 @@ class LatexWriter:
             elif span.kind == "strike":                    # ~~gone~~
                 self.packages.add("ulem")
                 parts.append(rf"\sout{{{words}}}")
+            elif span.kind == "underline":                 # [words]{.underline}
+                self.packages.add("ulem")
+                parts.append(rf"\uline{{{words}}}")
+            elif span.kind == "color":                     # [words]{color=red}
+                colour = word_color(span.target)
+                parts.append(rf"\textcolor{{{self.colour(colour)}}}{{{words}}}" if colour else words)
             elif span.kind == "mark":                      # ==marked==
                 parts.append(rf"\colorbox{{{self.colour('#fff3a3')}}}{{{words}}}")
             elif span.kind == "kbd":                       # <kbd>Ctrl</kbd>

@@ -14,6 +14,7 @@ from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.chemistry import chemistry_latex
 from marklatex.markup.formula_base import sidesets
 from marklatex.markup.front_matter import formulas_left, split_front_matter
+from marklatex.markup.latex_text import with_latex_text
 from marklatex.markup.macros import with_macros
 from marklatex.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
 from marklatex.markup.packages import with_packages
@@ -60,6 +61,9 @@ WIKILINK = r"\[\[(?P<wiki_name>[^\[\]\n]+)\]\]"
 MATH = r"(?<![\\$])\$(?P<math_text>[^\s$](?:[^$\n]*?[^\s\\$])?)\$(?![\d$])"
 PAREN_MATH = r"\\\((?P<paren_text>[^\n]+?)\\\)"          # \(x^2\), the LaTeX way to write $x^2$
 BADGE = r"\[(?P<badge_text>[^\]\n]+)\]\{\.(?P<badge_color>[\w-]+)\}"   # [EASY]{.green}
+# [words]{.underline} (Pandoc's way) and [words]{color=red}: underlined, and coloured words.
+DRESSED = (r'\[(?P<dressed_text>[^\]\n]+)\]\{\s*(?:\.(?P<underline>underline)'
+           r'|colou?r\s*=\s*"?(?P<dressed_color>#[0-9a-fA-F]{3,6}|[a-zA-Z]+)"?)\s*\}')
 FONT_SPAN = (r'\[(?P<font_text>[^\]\n]+)\]\{\s*font\s*=\s*'          # [សាលារៀន]{font="Moul"}: words
              r'(?:"(?P<font_quoted>[^"\n]+)"|(?P<font_bare>[^}\s]+))\s*\}')   # in a font of their own
 
@@ -91,6 +95,7 @@ INLINE = re.compile(
     rf"|(?P<footnote_ref>{FOOTNOTE_REF})"
     r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
     rf"|(?P<font>{FONT_SPAN})"
+    rf"|(?P<dressed>{DRESSED})"
     rf"|(?P<badge>{BADGE})"
     rf"|(?P<fill>{FILL})"
     r"|(?P<link>\[(?P<label>[^\]]+)\]\((?P<href>[^)\s]+)\))"
@@ -443,7 +448,7 @@ def parse(text: str) -> list[Block]:
 
 def parse_body(settings: dict[str, str], body: str) -> list[Block]:
     """The blocks of a note whose settings are split off already (note.read_note)."""
-    body, notes = footnotes(with_packages(with_units(with_macros(body))))
+    body, notes = footnotes(with_packages(with_units(with_macros(with_latex_text(body)))))
     blocks = parse_blocks(body)
     names = captions.numbered(every_block(blocks), settings)   # sections, figures, tables
     if has_references(body) or any(has_references(note) for note in notes):
@@ -712,6 +717,11 @@ def parse_inline(text: str) -> list[Span]:
         elif match["font"]:
             family = match["font_quoted"] or match["font_bare"]
             spans.append(Span("font", match["font_text"], family.strip()))
+        elif match["dressed"]:                           # [words]{.underline}, [words]{color=red}
+            if match["underline"]:
+                spans += styled("underline", match["dressed_text"])
+            else:
+                spans += styled("color", match["dressed_text"], match["dressed_color"].lower())
         elif match["badge"]:
             spans.append(Span("badge", match["badge_text"], match["badge_color"].lower()))
         elif match["fill"]:
@@ -738,10 +748,10 @@ def parse_inline(text: str) -> list[Span]:
     return spans
 
 
-def styled(kind: str, text: str) -> list[Span]:
+def styled(kind: str, text: str, target: str = "") -> list[Span]:
     """Bold or italic words, which may hold a formula or a link: **so $x = 2$**. Their
     words are bold (or italic); a formula stays a formula."""
-    return [Span(kind, span.text) if span.kind == "text" else span for span in parse_inline(text)]
+    return [Span(kind, span.text, target) if span.kind == "text" else span for span in parse_inline(text)]
 
 
 def block_words(block: Block) -> list[str]:

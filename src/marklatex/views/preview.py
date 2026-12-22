@@ -20,9 +20,10 @@ from marklatex.markup.alerts import (
     badge_colors,
     band_colors,
     pale_band_colors,
+    word_color,
 )
 from marklatex.markup.khmer import KHMER_RUN, has_khmer, word_breaks
-from marklatex.markup.rich_text import FONT, ROW, Run, Table
+from marklatex.markup.rich_text import COLOR, FONT, ROW, Run, Table
 from marklatex.markup.table_layout import lay_out
 from marklatex.views.fonts import add_app_fonts, tk_family
 from marklatex.views.repaint import quiet_scrollbar
@@ -60,6 +61,7 @@ class Preview(ctk.CTkFrame):
         self.note_fonts = ("", "")           # the note's own font: and khmer-font:, if any
         self.notes_folder = None             # where its fonts folder may be
         self.font_tags = {}                  # (family, font) -> a tag with that font
+        self.color_tags = set()              # [words]{color=red}: "color:red", a tag of that colour
         self.runs = None                     # what is shown now (while filling: the part done)
         self.wanted = None                   # what is to be shown: runs, once filling is done
         self.waiting = deque()               # the runs still to go in at FILL ...
@@ -201,6 +203,7 @@ class Preview(ctk.CTkFrame):
             "bold": dict(font=font(bold=True)),
             "italic": dict(font=font(italic=True)),
             "strike": dict(overstrike=True),              # ~~gone~~
+            "underline": dict(underline=True),            # [words]{.underline}
             "sub": dict(font=font(0.7), offset=-round(size * 0.25)),     # H~2~O
             "sup": dict(font=font(0.7), offset=round(size * 0.45)),      # x^2^, a footnote's number
             "mark": dict(),                               # ==marked== (yellow: apply_colors)
@@ -262,6 +265,8 @@ class Preview(ctk.CTkFrame):
 
     def apply_colors(self):
         colors = PREVIEW[mode()]
+        for tag in self.color_tags:                      # [words]{color=red}
+            self.text.tag_configure(tag, foreground=word_color(tag[len(COLOR):], is_dark()) or colors["text"])
         self.text.configure(background=colors["background"], foreground=colors["text"])
         self.text.tag_configure("link", foreground=colors["link"])
         self.text.tag_configure("marker", foreground=colors["accent"])
@@ -433,6 +438,12 @@ class Preview(ctk.CTkFrame):
             family = self.usable(chosen[len(FONT):])
             if family:
                 tags = tags + (self.font_tag(tags, family),)
+        for tag in tags:
+            if tag.startswith(COLOR) and tag not in self.color_tags:    # [words]{color=red}
+                self.color_tags.add(tag)
+                self.text.tag_configure(tag, foreground=word_color(tag[len(COLOR):], is_dark()) or None)
+            if tag.startswith(COLOR):
+                self.text.tag_raise(tag)
         if "code" in run.tags or any(tag.endswith("_code") for tag in run.tags):
             tags = tags + ("code_margin",)
         if run.target:                           # remember where this piece of link goes
