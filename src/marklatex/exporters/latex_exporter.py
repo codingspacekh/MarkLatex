@@ -41,7 +41,7 @@ from marklatex.markup.front_matter import (
     paper,
     three_parts,
 )
-from marklatex.markup.icons import PICTURED
+from marklatex.markup.icons import EMOJI, PICTURED
 from marklatex.markup.khmer import KHMER_PHRASE, has_khmer
 from marklatex.markup.latex.references import CONTENTS_LEVELS, PAGE, label_id
 from marklatex.markup.latex.table_spans import Cell, continuing, has_spans, merged, runs_of
@@ -102,6 +102,13 @@ def latin_modern_has(letter: str) -> bool:
     alphabets, with their accents, and the usual punctuation."""
     return (ord(letter) < 0x250 or letter in LATIN_MODERN_PUNCTUATION
             or unicodedata.category(letter) in ("Cc", "Zs", "Zl", "Zp"))
+
+
+# A Verbatim's own marks (fancyvrb, commandchars), in code that has an emoji
+CODE_MARKS = {"\\": "\\textbackslash{}", "{": "\\{", "}": "\\}"}
+# Invisible letters at a word's end. XeTeX doesn't see that the word ends there, and would never
+# leave the font it went into for the word's letters (see fallback)
+LEFT_OPEN = re.compile("[\u200b-\u200d\u2060\ufe0e\ufe0f]+(?=[\\s}]|$)")
 
 
 def joins(letter: str) -> bool:
@@ -212,6 +219,7 @@ class LatexWriter:
         if self.split_khmer:
             body, margins = self.khmer_letters(body), self.khmer_letters(margins)
         body, margins = self.pictured(body), self.pictured(margins)     # 📚 and :book:
+        body, margins = LEFT_OPEN.sub("", body), LEFT_OPEN.sub("", margins)
         if self.icon_lines:
             preamble += "\n".join(self.icon_lines.values()) + "\n\n"
         preamble += self.fallback(margins + body)
@@ -719,6 +727,11 @@ class LatexWriter:
         if block.kind == "code":
             note = "% A Mermaid diagram: LaTeX can't draw it, so here is its text.\n" \
                 if block.language == "mermaid" else ""
+            if EMOJI.search(block.text):                   # each a picture, which a verbatim can't have
+                self.packages.add("fancyvrb")
+                code = re.sub(r"[\\{}]", lambda found: CODE_MARKS[found[0]], block.text)
+                return (f"{note}\\begin{{Verbatim}}[commandchars=\\\\\\{{\\}}]\n"
+                        f"{code}\n\\end{{Verbatim}}\n\n")
             code = block.text.replace("\\end{verbatim}", "\\end {verbatim}")
             return f"{note}\\begin{{verbatim}}\n{code}\n\\end{{verbatim}}\n\n"
         return ""

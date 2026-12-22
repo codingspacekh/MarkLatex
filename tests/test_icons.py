@@ -22,6 +22,7 @@ class NamesTest(unittest.TestCase):
     def test_the_font_has_each(self):
         with TTFont(ICON_FONT) as font:
             letters, shapes = font.getBestCmap(), font["glyf"]
+            self.assertIn(ord(" "), letters)               # (XeLaTeX measures a space in each font)
             for name, letter in LETTERS.items():
                 self.assertGreater(shapes[letters[ord(letter)]].numberOfContours, 0, name)
 
@@ -173,7 +174,7 @@ class ExportTest(Folder):
         page = self.exported("tex", self.TEXT)
         self.assertIn(rf"\icon{{{ord(LETTERS['star'])}}} One", page)
         self.assertIn(r"\emoji{1f1f0-1f1ed}", page)
-        self.assertIn(":book: 📚", page)
+        self.assertIn(":book: \\emoji{1f4da}", page)
         files = self.folder / "out-files"
         self.assertTrue((files / "fonts" / ICON_FONT.name).is_file())
         self.assertTrue((files / "emoji" / "1f469-200d-1f3eb.pdf").read_bytes().startswith(b"%PDF"))

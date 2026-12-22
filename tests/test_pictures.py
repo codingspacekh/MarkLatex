@@ -76,8 +76,9 @@ class PictureOutputTest(unittest.TestCase):
             self.assertIn("[gone]", pdf[0].get_text())
 
     def test_web_page(self):
-        page = self.export("![a](a.png){width=45%}\n\n| A |\n|---|\n| ![a](a.png){width=50%} |\n\n"
-                           "::: grid 2\n- ![a](a.png){width=25%}\n- b ![a](a.png)\n:::", "html").read_text()
+        path = self.export("![a](a.png){width=45%}\n\n| A |\n|---|\n| ![a](a.png){width=50%} |\n\n"
+                           "::: grid 2\n- ![a](a.png){width=25%}\n- b ![a](a.png)\n:::", "html")
+        page = path.read_text(encoding="utf-8")
         self.assertEqual(re.findall(r'<img [^>]*?style="width: ([^"]*)"', page),
                          ["45%", "min(50vw, 380px)", "50%"])
         self.assertIn('class="grid pictures"', page)
@@ -85,7 +86,7 @@ class PictureOutputTest(unittest.TestCase):
 
     def test_latex_file(self):
         written = self.export("![a](a.png){width=45%} ![a](a.png){width=4cm}\n\n"
-                              "| A |\n|---|\n| ![b](b.png) |", "tex").read_text()
+                              "| A |\n|---|\n| ![b](b.png) |", "tex").read_text(encoding="utf-8")
         self.assertIn(r"\includegraphics[width=0.45\columnwidth", written)
         self.assertIn(r"\includegraphics[width=4cm", written)
         self.assertNotIn(r"\par\noindent\includegraphics", written)

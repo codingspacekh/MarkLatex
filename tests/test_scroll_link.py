@@ -124,10 +124,16 @@ class StepTest(unittest.TestCase):
             real()
         self.link.sync = counted
         self.settle()
+        self.editor.inner.mark_set("insert", "1.0")        # start at the top, both of them
+        for text in (self.editor.inner, self.preview.text):
+            text.yview_moveto(0)
+        self.settle()
         if not self.preview.winfo_ismapped():
             self.skipTest("the window isn't shown")
 
     def settle(self):
+        for text in (self.editor.inner, self.preview.text):
+            text.tk.call(text, "sync")                     # Tk has measured every line
         for _ in range(5):
             self.window.update()
         self.window.after(40)
@@ -137,7 +143,12 @@ class StepTest(unittest.TestCase):
     def places(self):
         return self.editor.inner.yview()[0], self.preview.text.yview()[0]
 
-    def wheel(self, text, delta=-400):                     # (Tk: 100 pixels down)
+    def wheel(self, text, delta=None):                     # about 100 pixels down
+        if delta is None:                                  # (Tk 8 on a Mac: 15 pixels for each 1)
+            old_mac = tk.TkVersion < 8.7 and text.tk.call("tk", "windowingsystem") == "aqua"
+            delta = -7 if old_mac else -400
+        pane = self.editor if text is self.editor.inner else self.preview
+        self.link.lead = lambda: pane                      # (the mouse is over it)
         text.event_generate("<MouseWheel>", delta=delta, x=5, y=5)
 
     def test_a_wheel_moves_both_at_once(self):

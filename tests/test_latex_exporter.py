@@ -163,6 +163,15 @@ class LatexTest(unittest.TestCase):
         self.assertIn("% A Mermaid diagram", tex)
         self.assertIn("[cat]", tex)                               # a missing picture: its name
 
+    def test_code_with_emoji(self):
+        tex = self.export("```\nicon: ⚠️ {a} \\b\n```")
+        self.assertIn("\\begin{Verbatim}[commandchars=\\\\\\{\\}]\n"
+                      "icon: \\emoji{26a0} \\{a\\} \\textbackslash{}b\n\\end{Verbatim}", tex)
+        self.assertIn("\\usepackage{fancyvrb}", tex)
+
+    def test_no_invisible_letter_at_the_end_of_a_word(self):    # (XeTeX would never leave its font)
+        self.assertIn("A ★ b, \\textbf{★} c\u200bd", self.export("A ★\u200b b, **★\u200b** c\u200bd"))
+
     @unittest.skipIf(XELATEX is None, "xelatex isn't installed")
     def test_xelatex_makes_a_pdf(self):
         self.export("---\nheader: សាលា | | {page}\nformulas: left\n---\n# មេរៀន\n\n"

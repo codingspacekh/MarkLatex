@@ -49,6 +49,7 @@ def main(source: Path) -> None:
         font = TTFont(source / weight / f"Phosphor-{weight.capitalize()}.ttf")
         fonts[weight] = (codes, font.getBestCmap(), font.getGlyphSet())
     glyphs, metrics = {".notdef": TTGlyphPen(None).glyph()}, {".notdef": (UNITS, 0)}
+    glyphs["space"], metrics["space"] = TTGlyphPen(None).glyph(), (UNITS // 4, 0)    # (XeLaTeX wants one)
     for name in LETTERS:
         codes, cmap, shapes = fonts["bold" if name in LINES else "fill"]
         pen = TTGlyphPen(None)
@@ -58,9 +59,10 @@ def main(source: Path) -> None:
         glyphs[name], metrics[name] = pen.glyph(), (UNITS, 0)
     builder = FontBuilder(UNITS, isTTF=True)
     builder.setupGlyphOrder(list(glyphs))
-    builder.setupCharacterMap({ord(letter): name for name, letter in LETTERS.items()})
+    builder.setupCharacterMap({ord(" "): "space", **{ord(letter): name for name, letter in LETTERS.items()}})
     builder.setupGlyf(glyphs)
-    metrics = {name: (UNITS, builder.font["glyf"][name].xMin if glyphs[name].numberOfContours else 0)
+    shapes = builder.font["glyf"]
+    metrics = {name: (metrics[name][0], shapes[name].xMin if glyphs[name].numberOfContours else 0)
                for name in glyphs}
     builder.setupHorizontalMetrics(metrics)
     builder.setupHorizontalHeader(ascent=900, descent=-200)
