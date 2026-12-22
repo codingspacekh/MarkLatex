@@ -33,6 +33,7 @@ from marklatex.markup.alerts import (
     word_color,
 )
 from marklatex.markup.front_matter import NO, PAPERS, YES
+from marklatex.markup.list_looks import read_marker
 from marklatex.markup.spacing import Length, evaluate
 
 SIDES = ("top", "right", "bottom", "left")
@@ -51,18 +52,36 @@ PAGE = {"paper": "paper", "orientation": "portrait landscape", "columns": "1 2 3
         **{f"margin-{side}": "setting" for side in (*SIDES, "inside", "outside")}}
 TEXT = {"font": "font", "khmer-font": "font", "size": "points", "color": "colour", "align": "left justify",
         "indent": "setting", "space-below": "setting", "line-spacing": "number", "hyphenate": "yes"}
+QUOTE = {**WORDS, **BOX}
+FORMULA = {"align": "left center", **{name: kind for name, kind in QUOTE.items() if name not in (
+    "align", "font", "bold", "italic", "underline")}}
+CODE = {name: kind for name, kind in FORMULA.items() if name != "align"}
+TABLE = {"lines": "none rows all box outside", "line-color": "colour", "header-background": "colour",
+         "header-color": "colour", "stripe": "colour", "align": "left center right",
+         **{name: WORDS[name] for name in ("color", "background", "font", "size")},
+         **{f"padding-{side}": "length" for side in SIDES}}
+LIST = {"marker": "marker", "indent": "length", "gap": "length"}
+LISTS = ("list", "numbers", "bullets")                 # each also with a level: "list 2"
+ALERTS = ("alerts", "note", "tip", "important", "warning", "caution", "quotation", "example")
 HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 # Everything a style file can name, and what can be said about it. "." is any .name.
 SELECTORS: dict[str, dict[str, str]] = {
     "page": PAGE, "text": TEXT, "headings": HEADING, **{name: HEADING for name in HEADINGS},
+    **{name: LIST for kind in LISTS for name in (kind, *(f"{kind} {level}" for level in range(1, 5)))},
+    "table": TABLE, "formula": FORMULA, "code": CODE, "quote": QUOTE, "frame": QUOTE,
+    **{name: {**QUOTE, **TITLE} for name in ALERTS},
     ".": {**WORDS, **BOX, **TITLE},
 }
-OTHER_NAMES = {"p": "text", "body": "text", "paragraph": "text", "heading": "headings"}
+OTHER_NAMES = {"p": "text", "body": "text", "paragraph": "text", "heading": "headings", "ol": "numbers",
+               "ul": "bullets", "li": "list", "lists": "list", "tables": "table", "formulas": "formula",
+               "math": "formula", "blockquote": "quote", "quotes": "quote", "frames": "frame", "pre": "code",
+               "alert": "alerts"}
 # The same things by CSS's names, for those who know them.
 CSS_NAMES = {"font-size": "size", "font-family": "font", "text-align": "align", "margin-top": "space-above",
              "margin-bottom": "space-below", "margin-left": "indent", "border-radius": "radius",
              "background-color": "background", "text-indent": "indent", "line-height": "line-spacing",
-             "colour": "color"}
+             "colour": "color", "list-style": "marker", "list-style-type": "marker",
+             "border-color": "line-color"}
 CSS_VALUES = {("font-weight", "bold"): ("bold", "yes"), ("font-weight", "normal"): ("bold", "no"),
               ("font-style", "italic"): ("italic", "yes"), ("font-style", "normal"): ("italic", "no"),
               ("text-decoration", "underline"): ("underline", "yes"),
@@ -72,7 +91,8 @@ AS_SETTINGS = {**{("page", name): name for name in PAGE},
                **{("text", name): name for name in ("font", "khmer-font", "align", "indent", "line-spacing",
                                                     "hyphenate")},
                ("text", "size"): "font-size", ("text", "color"): "text-color",
-               ("text", "space-below"): "paragraph-gap", ("headings", "font"): "heading-font"}
+               ("text", "space-below"): "paragraph-gap", ("headings", "font"): "heading-font",
+               ("formula", "align"): "formulas"}
 
 
 # ---------------------------------------------------------------- one look
@@ -196,15 +216,15 @@ def lightness(colour: str) -> float:
 
 def paint(said: str, dark: bool = False, behind: bool = False) -> str:
     """A style's colour as "#d1242f": red, pale red (as a badge has behind it) or a #colour. In
-    the dark preview a light #colour behind words is made dark, as they are light there."""
+    the dark preview a light #colour behind words is made dark, and dark words are made light."""
     name = said.removeprefix("pale ")
     if name != said:
         return badge_colors(name, dark)[1]
     colour = word_color(name, dark)
-    if dark and behind and name.startswith("#") and lightness(colour) > 0.5:
-        hue, light, strong = colorsys.rgb_to_hls(*(int(colour[at:at + 2], 16) / 255 for at in (1, 3, 5)))
-        colour = "#%02x%02x%02x" % tuple(round(255 * part) for part in
-                                         colorsys.hls_to_rgb(hue, 0.15, min(strong, 0.35)))
+    if dark and name.startswith("#") and (lightness(colour) > 0.5) == behind:
+        hue, _, strong = colorsys.rgb_to_hls(*(int(colour[at:at + 2], 16) / 255 for at in (1, 3, 5)))
+        light, strong = (0.15, min(strong, 0.35)) if behind else (0.72, min(strong, 0.85))
+        colour = "#%02x%02x%02x" % tuple(round(255 * part) for part in colorsys.hls_to_rgb(hue, light, strong))
     return colour
 
 
@@ -280,12 +300,13 @@ def read_paper(said: str) -> str | None:
 
 READERS = {"colour": read_colour, "length": read_length, "size": read_size, "points": read_points,
            "border": read_border, "yes": read_yes, "number": read_number, "paper": read_paper,
+           "marker": read_marker,
            "font": lambda said: re.sub(r"[;{}\"|]", "", said).split(",")[0].strip() or None,
            "words": lambda said: said, "setting": lambda said: said if all(
                evaluate(part, {}) is not None for part in said.split()) and said.strip() else None}
 EXAMPLES = {"colour": "red, pale blue or #1a7f37", "length": "4mm or 1em", "size": "16 (points) or 1.2em",
             "points": "11 (points)", "border": "1 solid red", "yes": "yes or no", "number": "1.5",
-            "paper": "a4 or a5 landscape", "setting": "2cm"}
+            "paper": "a4 or a5 landscape", "marker": "square pink, bold, star or – red", "setting": "2cm"}
 
 
 def read_value(kind: str, said: str) -> str | None:
@@ -313,7 +334,7 @@ def spread_out(name: str, said: str) -> list[tuple[str, str]]:
 
 def read_pair(name: str, said: str, allowed: Mapping[str, str], what: str) -> tuple[dict[str, str], str]:
     """One "name: value" of a style: (what it says, "") or ({}, what is wrong with it)."""
-    name = name.lower()
+    name = written = name.lower()
     if (name, said.lower()) in CSS_VALUES:
         name, said = CSS_VALUES[name, said.lower()]
     if name not in allowed:
@@ -321,9 +342,10 @@ def read_pair(name: str, said: str, allowed: Mapping[str, str], what: str) -> tu
     found = {}
     for one, value in spread_out(name, said):
         if one not in allowed:
-            near = difflib.get_close_matches(name, [*allowed, "border", "padding"], 1, 0.7)
-            hint = f' (did you mean "{near[0]}"?)' if near and near[0] != name else ""
-            return {}, f'{what} can\'t have "{name}"{hint}'
+            boxes = [group for group in ("border", "padding") if f"{group}-top" in allowed]
+            near = difflib.get_close_matches(written, [*allowed, *boxes], 1, 0.7)
+            hint = f' (did you mean "{near[0]}"?)' if near and near[0] != written else ""
+            return {}, f'{what} can\'t have "{written}"{hint}'
         read = read_value(allowed[one], value)
         if read is None:
             example = EXAMPLES.get(allowed[one], ", ".join(allowed[one].split()))
@@ -414,10 +436,15 @@ class Sheet:
         """A note's settings, with this sheet's under them: the note's own win."""
         return {**without_margins(self.settings, settings), **settings}
 
-    def without_fonts(self) -> "Sheet":
-        """For a note that says heading-font: itself."""
-        looks = {name: look.without(("font",)) if name in HEADINGS else look
-                 for name, look in self.looks.items()}
+    def without_what(self, settings: Mapping[str, str]) -> "Sheet":
+        """This sheet, without what the note says itself with heading-font: or list-indent:."""
+        looks = self.looks
+        for setting, names, said in (("heading-font", HEADINGS, "font"),
+                                     ("list-indent", tuple(SELECTORS), "indent")):
+            if settings.get(setting):
+                looks = {name: look.without((said,)) if name in names and (said == "font" or
+                                                                           name.split()[0] in LISTS) else look
+                         for name, look in looks.items()}
         return dataclasses.replace(self, looks=looks)
 
 
@@ -432,7 +459,10 @@ COMMENT = re.compile(r"/\*.*?(?:\*/|\Z)", re.DOTALL)
 RULE = re.compile(r"""([^{}]*)\{((?:"[^"\n]*"|'[^'\n]*'|[^{}])*)(\}|\Z)""")
 NAMES = re.compile(r"(?:[^\n]*,[ \t]*\n)*[^\n]*\s*\Z")         # the last line, and those ending in a comma
 KINDS = {"page": "the page", "text": "the text", "headings": "a heading",
-         **{name: "a heading" for name in HEADINGS}, ".": "a style of your own"}
+         **{name: "a heading" for name in HEADINGS}, ".": "a style of your own", "table": "a table",
+         "formula": "a formula", "code": "a code block", "quote": "a quote", "frame": "a frame",
+         **{name: "a list" for name in SELECTORS if name.split()[0] in LISTS},
+         **{name: "an alert" for name in ALERTS}}
 
 
 @lru_cache(maxsize=64)
@@ -499,7 +529,7 @@ def selector_of(written: str) -> str | None:
 def unknown_selector(name: str) -> str:
     near = difflib.get_close_matches(name.lower(), [*SELECTORS, *OTHER_NAMES], 1, 0.6)
     hint = f'did you mean "{near[0]}"?' if near else f'a style of your own starts with a dot: ".{name}"' \
-        if re.fullmatch(r"[^\s.{}:#>]+", name) else "it can be page, text, h1 ... or .name"
+        if re.fullmatch(r"[^\s.{}:#>]+", name) else "it can be page, text, h1, list, table ... or .name"
     return f'there is no "{name}" to style ({hint})' if name else "a { with no name before it"
 
 

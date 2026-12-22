@@ -517,6 +517,10 @@ note called `school`, or of the note itself):
 ```css
 page     { paper: a4; margin: 2cm }
 h2       { color: blue; font: Moul; size: 16; border-bottom: 1 solid; space-above: 8mm }
+list 1   { marker: square pink; indent: 1cm; gap: 2mm }
+table    { lines: rows; header-background: #1d4e89; header-color: white; stripe: pale blue }
+formula  { align: left; color: blue }
+note     { title: "ចំណាំ"; radius: 2mm }
 .theorem { background: #fff8e1; border-left: 3 solid orange; padding: 4mm; title: "Theorem {number}" }
 .key     { color: red; bold: yes }
 ```

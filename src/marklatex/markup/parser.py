@@ -192,7 +192,8 @@ class Block:
     start: int = 1              # for a numbered list: its first number (II. starts at 2)
     numbers: list[int] = field(default_factory=list)   # for a numbered list whose numbers skip,
                                 # like an answer key's 1. 7. 12.: each item's own number
-    plain: bool = False         # for a table: no header and no lines (a ::: grid)
+    plain: bool = False         # for a table: no header and no lines (a ::: grid); for code: no
+                                # box of its own (it is in its style's; style "sized": as big as it says)
     first: str = ""             # for a paragraph: how far its first line is moved in (indent: 1cm)
     small: bool = False         # inside ::: small: small grey words, like a note under a figure
     mark: str = ""              # for a list: how its markers look, if not as usual (list_looks.py)
@@ -702,6 +703,12 @@ def contents(blocks: list[Block]) -> None:
     after = found[found.index(toc) + 1:]
     toc.rows = [[str(block.level), block.text.strip()] for block in after
                 if block.kind == "heading" and block.level <= CONTENTS_LEVELS]
+
+
+def bare(block: Block) -> Block:
+    """The block itself, for one that is only in its style's box (styled_blocks.around)."""
+    alone = block.kind == "styled" and len(block.blocks) == 1 and not block.title
+    return block.blocks[0] if alone and block.style in ("formula", "code") else block
 
 
 def every_block(blocks: list[Block]) -> list[Block]:

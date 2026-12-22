@@ -19,10 +19,10 @@ from marklatex.markup.latex.references import CONTENTS, heading_id
 from marklatex.markup.latex.table_spans import Cell, has_spans, merged
 from marklatex.markup.list_looks import shown_marker
 from marklatex.markup.numbering import CSS_KINDS, style_parts
-from marklatex.markup.parser import Block, every_block, parse, parse_inline, task
+from marklatex.markup.parser import Block, bare, every_block, parse, parse_inline, task
 from marklatex.markup.shapes import shape_of
-from marklatex.markup.spacing import css_length, is_thin
-from marklatex.markup.styles import SIDES, Look, look_of
+from marklatex.markup.spacing import Length, css_length, is_thin
+from marklatex.markup.styles import SIDES, Look, look_of, paint
 
 ALSO_TAGS = {"bold": "strong", "italic": "em", "underline": "u", "strike": "del", "mark": "mark"}
 INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup": "sup", "underline": "u"}
@@ -240,13 +240,39 @@ def table_html(block: Block) -> str:
     else:
         cells = [[Cell(text, column) for column, text in enumerate(row)] for row in block.rows]
     lines = "".join(f" {name}" for name in block.style.split() if name != "headless")   # ::: table box
+    css = f' style="{escape(table_css(block.look))}"' if block.look else ""
+    lines += " own" * bool(css)                           # (table { ... } in the note's style)
     if block.style.startswith("headless"):                         # a form: no header row, page-wide
         rows = "".join(row(written, "td") + "\n" for written in cells)
-        return f'<table class="headless{lines}">\n<tbody>\n{rows}</tbody>\n</table>'
+        return f'<table class="headless{lines}"{css}>\n<tbody>\n{rows}</tbody>\n</table>'
     header, *body = cells
     rows = "".join(row(written, "td") + "\n" for written in body)
     kind = f' class="{lines.strip()}"' if lines else ""
-    return f"<table{kind}>\n<thead>\n{row(header, 'th')}\n</thead>\n<tbody>\n{rows}</tbody>\n</table>"
+    return f"<table{kind}{css}>\n<thead>\n{row(header, 'th')}\n</thead>\n<tbody>\n{rows}</tbody>\n</table>"
+
+
+def table_css(look: Look) -> str:
+    """A table's style: its letters, and what the page's CSS for table.own takes from it."""
+    css = [f"color: {look.colour()}"] * bool(look.colour()) + letters_css(look)
+    css += [f"background: {look.back()}"] * bool(look.back())
+    head = Look((("color", look.get("header-color")), ("background", look.get("header-background"))))
+    for name, colour in (("line", paint(look.get("line-color")) if look.get("line-color") else ""),
+                         ("head", look.get("header-background") and (head.back() or "none")),
+                         ("head-ink", head.colour()), ("stripe", look.back(name="stripe"))):
+        css += [f"--{name}: {colour}"] * bool(colour)
+    if any(look.get(f"padding-{side}") for side in SIDES):
+        usual = ("1.3mm", "2mm")
+        css.append("--pad: " + " ".join((look.length(f"padding-{side}") or Length.read(
+            usual[side in ("left", "right")])).css() for side in SIDES))
+    if look.get("align") in ("center", "right"):
+        css.append("margin-left: auto" + "; margin-right: auto" * (look.get("align") == "center"))
+    return "; ".join(css)
+
+
+def list_css(block: Block) -> str:
+    """list 2 { indent: 1cm }, as the list's own style."""
+    said = block.look.length("indent") if block.look else None
+    return f' style="padding-left: {said.css()}"' if said is not None else ""
 
 
 def grid_html(block: Block) -> str:
@@ -313,6 +339,9 @@ def block_html(block: Block) -> str:
         if block.language == "mermaid":                   # a diagram: the page draws it (Mermaid)
             return f'<pre class="mermaid">{code}\n</pre>'
         language = f' class="language-{escape(block.language)}"' if block.language else ""
+        if block.plain:                                   # in its style's box (styled_blocks.py)
+            return f'<pre class="bare{" " + block.style if block.style else ""}"><code{language}>' \
+                   f"{code}\n</code></pre>"
         under = problems_html(block.text) if block.language == "plot" else ""
         return f"<pre><code{language}>{code}\n</code></pre>{under}"
     if block.kind == "table":
@@ -340,9 +369,9 @@ def block_html(block: Block) -> str:
         items = "\n".join(item_html(block, number, item) for number, item in enumerate(block.items))
         tasks = any(task(item)[0] is not None for item in block.items)
         if block.mark:                                    # markers of its own: list-numbers:, bullets:
-            return f'<{tag} class="marked">\n{items}\n</{tag}>'
+            return f'<{tag} class="marked"{list_css(block)}>\n{items}\n</{tag}>'
         classes = ' class="contains-task-list"' if tasks else ""
-        return f"<{tag}{list_attributes(block)}{classes}>\n{items}\n</{tag}>"
+        return f"<{tag}{list_attributes(block)}{classes}{list_css(block)}>\n{items}\n</{tag}>"
     if block.kind == "definitions":                       # Catalyst / : speeds up a reaction
         rows = "\n".join((f"<dt>{inline_html(word)}</dt>\n" if word else "")
                          + f"<dd>{inline_html(meaning)}</dd>" for word, meaning in block.rows)
@@ -379,11 +408,15 @@ def item_html(block: Block, number: int, item: str) -> str:
         kind = ' class="task-list-item"'
     value = f' value="{block.numbers[number]}"' if number < len(block.numbers) else ""
     under = block.nested.get(number, [])
+    gap = block.look.length("gap") if block.look and number else None    # list { gap: 2mm }
+    if gap is not None:
+        value += f' style="margin-top: {gap.css()}"'
     if block.mark:                                        # its marker is words of the page's own
-        value, alone = "", " alone" * (not words and bool(under))   # (VI. ក.: beside what is under it)
+        value = value[value.index(" style"):] if gap is not None else ""
+        alone = " alone" * (not words and bool(under))   # (VI. ក.: beside what is under it)
         marker = inline_html(shown_marker(block, number + 1))
         box = f'<span class="marker{alone}"><span>{marker}</span></span>{box}'
-        if alone and under[0].kind == "math":             # level with the formula's middle
+        if alone and bare(under[0]).kind == "math":             # level with the formula's middle
             box, under = f'<div class="beside">{box}{block_html(under[0])}</div>\n', under[1:]
     return f"<li{kind}{value}>{box}{inline_html(words)}{nested_html(under)}</li>"
 

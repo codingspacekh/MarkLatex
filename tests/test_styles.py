@@ -12,7 +12,7 @@ from marklatex.markup.highlighter import find_spans
 from marklatex.markup.note import read_note
 from marklatex.markup.parser import every_block, parse, parse_inline, plain_words
 from marklatex.markup.rich_text import BLOCK_LOOK, LOOK, block_runs, problem_runs
-from marklatex.markup.styles import Look, look_of, paint, read_look, read_sheet
+from marklatex.markup.styles import Look, lightness, look_of, paint, read_look, read_sheet
 from tests.screen import ROOT
 
 if ROOT is not None:
@@ -123,6 +123,8 @@ class ReadTest(unittest.TestCase):
         self.assertEqual(paint("pale blue"), "#ddf4ff")
         self.assertEqual(Look((("background", "#112233"),)).colour(), "#ffffff")   # white on dark
         self.assertNotEqual(paint("#fff8e1", dark=True, behind=True), "#fff8e1")    # dark in a dark preview
+        self.assertGreater(lightness(paint("#1d4e89", dark=True)), 0.6)             # ... and dark words light
+        self.assertEqual(paint("#1d4e89"), "#1d4e89")
 
 
 class LongFenceTest(unittest.TestCase):
@@ -350,6 +352,219 @@ class OtherOutputsTest(Folder):
         self.assertEqual(text.tag_cget(word, "lmargincolor"), back)
         size = [int(preview.tk.splitlist(text.tag_cget(tag, "font"))[1]) for tag in (box, word)]
         self.assertEqual(size, [-preview.size] * 2)
+
+
+LISTS = """list 1    { marker: square pink; indent: 1cm; gap: 2mm }
+list 2    { marker: diamond yellow }
+bullets   { marker: star teal }
+bullets 2 { marker: – red; indent: 2cm }
+"""
+LIST = "1. one\n   a. inner\n2. two\n\ntext\n\n- dot\n    - dash\n- dot\n"
+TABLE = "| A | B |\n|---|---|\n| c | d |\n| e | f |\n| g | h |\n"
+
+
+class ListTest(Folder):
+    def test_markers_by_level_and_kind(self):
+        numbers, _, bullets = read_note(noted(LISTS, LIST), "n").blocks
+        self.assertIn(".square .pink", numbers.mark)
+        self.assertIn(".diamond .yellow", numbers.nested[0][0].mark)
+        self.assertEqual(bullets.mark, "[★]{color=teal}")
+        self.assertEqual(bullets.nested[0][0].mark, "[–]{color=red}")
+        self.assertEqual(numbers.look.values, {"indent": "10mm", "gap": "2mm"})
+        self.assertEqual(bullets.nested[0][0].look.values, {"indent": "20mm"})
+        self.assertIsNone(numbers.nested[0][0].look)
+
+    def test_what_a_marker_can_be(self):
+        for said in ("I pink square, ក yellow diamond", "bold", "→ blue", "check", "#aa3300"):
+            self.assertEqual(read_look(f"marker: {said}", "list")[1], [], said)
+        for said in ("sqare", "1x blue", ""):
+            self.assertEqual(len(read_look(f"marker: {said}", "list")[1]), 1, said)
+        note = read_note(noted("bullets { marker: red }", "- a\n    - b"), "n")     # the usual signs
+        self.assertEqual((note.blocks[0].mark, note.blocks[0].nested[0][0].mark),
+                         ("[•]{color=red}", "[◦]{color=red}"))
+
+    def test_the_note_s_own_words_win(self):
+        note = read_note(noted(LISTS, LIST + "\n::: list green circle\n1. x\n:::\n",
+                               "list-numbers: blue circle\nlist-indent: 3em"), "n")
+        self.assertIn(".circle .blue", note.blocks[0].mark)
+        self.assertEqual(note.blocks[0].look.values, {"gap": "2mm"})
+        self.assertIn(".green", note.blocks[-1].mark)
+
+    def test_a_grid_s_answers(self):
+        note = read_note(noted("numbers { marker: circle blue }", "::: grid 2\nA. x\nB. y\n:::\n"), "n")
+        self.assertIn("[A]{.circle .blue} x", note.blocks[0].rows[0])
+
+    @unittest.skipIf(pymupdf is None, "needs PyMuPDF")
+    def test_pdf_places(self):
+        def places(style):
+            page = self.exported("pdf", noted(style, LIST))[0]
+            return {word[4]: (word[0], word[1]) for word in page.get_text("words")}
+        said, usual = places(LISTS), places("list { marker: square pink }\nbullets { marker: star }")
+        mm = 72 / 25.4
+        self.assertAlmostEqual(said["one"][0] - said["text"][0], 10 * mm, delta=0.5)
+        self.assertAlmostEqual(said["dash"][0] - said["dot"][0], 20 * mm, delta=0.5)
+        gap = (said["two"][1] - said["one"][1]) - (usual["two"][1] - usual["one"][1])
+        self.assertAlmostEqual(gap, 2 * mm, delta=0.5)
+
+    def test_web_and_latex(self):
+        page = self.exported("html", noted(LISTS, LIST))
+        self.assertIn('<ol class="marked" style="padding-left: 10mm">', page)
+        self.assertEqual(page.count('style="margin-top: 2mm"'), 2)
+        tex = self.exported("tex", noted(LISTS, LIST))
+        self.assertIn("leftmargin=10mm, itemsep=2mm]", tex)
+        self.assertIn(r"\begin{itemize}[leftmargin=20mm]", tex)
+
+    @unittest.skipIf(ROOT is None, "needs a screen")
+    def test_preview_places(self):
+        preview = Preview(ROOT)
+        self.addCleanup(preview.destroy)
+        preview.show_runs(block_runs(read_note(noted("list { indent: 3cm; gap: 5mm }", "- one\n- two"),
+                                               "n").blocks))
+        preview.finish()
+        tags = preview.text.tag_names("2.0")
+        margin = max(int(preview.text.tag_cget(tag, "lmargin2") or 0) for tag in tags)
+        self.assertEqual(margin, preview.pixels("3cm"))
+        self.assertGreaterEqual(int(preview.text.tag_cget("gap:5mm", "spacing1")), preview.pixels("5mm"))
+        self.assertNotIn("gap:5mm", preview.text.tag_names("1.0"))
+
+
+class TableTest(Folder):
+    STYLE = ("table { lines: %s; header-background: #1d4e89; header-color: #ffff00; stripe: #ddeeff;"
+             " line-color: #aa3300; padding: 2mm 4mm; align: center }")
+
+    @unittest.skipIf(pymupdf is None, "needs PyMuPDF")
+    def test_pdf(self):
+        page = self.exported("pdf", noted(self.STYLE % "rows", TABLE))[0]
+        found = {span[0].strip(): span for span in letters(page)}
+        self.assertEqual((found["A"][1], found["c"][1]), ("#ffff00", "#1f2328"))
+        (_, head), = [shape for shape in filled(page) if shape[0] == "#1d4e89"]
+        stripes = [where for colour, where in filled(page) if colour == "#ddeeff"]
+        self.assertEqual(len(stripes), 1)                                   # e f, not c d and g h
+        self.assertTrue(stripes[0].y0 < found["e"][5] < stripes[0].y1)
+        self.assertAlmostEqual((head.x0 + head.x1) / 2, page.rect.width / 2, delta=1)
+        self.assertAlmostEqual(found["A"][4] - head.x0, 4 / 25.4 * 72, delta=0.5)
+        self.assertEqual(len([line for line in lined(page) if line[0] == "#aa3300"]), 4)
+
+    @unittest.skipIf(pymupdf is None, "needs PyMuPDF")
+    def test_pdf_lines(self):
+        def lines(kind):
+            return len(lined(self.exported("pdf", noted(f"table {{ lines: {kind} }}", TABLE))[0]))
+        none, outside, rows, box, every = map(lines, ("none", "outside", "rows", "box", "all"))
+        self.assertEqual((none, outside), (0, 1))
+        self.assertTrue(outside < rows < box < every)
+
+    @unittest.skipIf(pymupdf is None, "needs PyMuPDF")
+    def test_pdf_letters(self):
+        style = "table { size: 14; color: red; background: #eeffee }"
+        page = self.exported("pdf", noted(style, "usual\n\n" + TABLE))[0]
+        found = {span[0].strip(): span for span in letters(page)}
+        self.assertEqual((found["c"][1:3], found["usual"][2]), (("#d1242f", 14.0), 11.5))
+        self.assertEqual(len([1 for colour, _ in filled(page) if colour == "#eeffee"]), 3)
+
+    def test_a_table_s_own_lines_win(self):
+        note = read_note(noted("table { lines: none }", "::: table box\n" + TABLE + ":::\n\n" + TABLE), "n")
+        self.assertEqual([block.style for block in note.blocks], ["box", "no-lines"])
+
+    def test_web_and_latex(self):
+        page = self.exported("html", noted(self.STYLE % "rows", TABLE))
+        self.assertIn('<table class="row-lines own" style="--line: #aa3300; --head: #1d4e89;', page)
+        self.assertIn("--stripe: #ddeeff; --pad: 2mm 4mm 2mm 4mm; margin-left: auto; margin-right: auto",
+                      page)
+        tex = self.exported("tex", noted(self.STYLE % "rows", TABLE))
+        self.assertIn(r"\usepackage{colortbl}", tex)
+        self.assertIn(r"\begin{tabular}{ll}", tex)
+        self.assertEqual(tex.count(r"\rowcolor"), 2)
+        self.assertIn(r"\setlength{\tabcolsep}{4mm}", tex)
+        plain = self.exported("tex", noted("table { lines: none }", TABLE))
+        self.assertNotIn(r"\hline", plain)
+
+    @unittest.skipIf(ROOT is None, "needs a screen")
+    def test_preview(self):
+        preview = Preview(ROOT)
+        self.addCleanup(preview.destroy)
+        preview.show_runs(block_runs(read_note(noted(self.STYLE % "rows", TABLE), "n").blocks))
+        preview.finish()
+
+        def back(line):
+            return [preview.text.tag_cget(tag, "background") for tag in preview.text.tag_names(f"{line}.1")
+                    if tag.startswith("styled_")]
+        self.assertEqual((back(1), back(2), back(3)),
+                         (["#1d4e89"], [], [paint("#ddeeff", is_dark(), behind=True)]))
+
+
+class BoxedBlocksTest(Folder):
+    """Formulas, code, quotes, alerts and frames: each in its style's box."""
+    STYLE = """formula { color: #1d4e89; background: #ddeeff; size: 16; align: left }
+code    { background: #223344; color: #ffeedd; size: 9; padding: 3mm }
+quote   { border-left: 3 solid purple }
+alerts  { radius: 2mm }
+note    { title: "ចំណាំ {number}"; title-background: blue }
+frame   { background: #fffbea }
+"""
+    BODY = ("\\begin{equation}x^2 \\label{a}\\end{equation}\n\n```python\nif a:\n    b\n```\n\n"
+            "> quoted\n\n> [!NOTE]\n> noted\n\n> [!NOTE] Own\n> again\n\n> [!TIP]\n> tipped\n\n"
+            "::: frame blue\nframed\n:::\n\nsee \\ref{a}\n")
+
+    def test_blocks(self):
+        note = read_note(noted(self.STYLE, self.BODY), "n")
+        self.assertEqual([(block.kind, block.style, block.title) for block in note.blocks[:-1]],
+                         [("styled", "formula", ""), ("styled", "code", ""), ("styled", "quote", ""),
+                          ("styled", "note", "ចំណាំ 1"), ("styled", "note", "Own"), ("styled", "tip", "Tip"),
+                          ("styled", "frame", "")])
+        self.assertEqual(note.settings["formulas"], "left")
+        self.assertEqual(note.blocks[-1].text, "see 1")
+        self.assertEqual(note.blocks[2].look.get("italic"), "yes")          # as quotes are
+        self.assertEqual(note.blocks[5].look.get("background"), "pale green")
+        self.assertEqual(note.blocks[6].look.get("border-top"), "0.7pt solid blue")
+        self.assertTrue(note.khmer)
+
+    def test_only_what_the_style_says(self):
+        note = read_note(noted("h2 { color: red }", self.BODY), "n")
+        self.assertEqual([block.kind for block in note.blocks],
+                         ["math", "code", "quote", "quote", "quote", "quote", "frame", "paragraph"])
+        body = "```mermaid\ngraph TD\n```\n\n```plot\ncurve: x\n```\n"
+        note = read_note(noted(self.STYLE, body), "n")
+        self.assertEqual([block.kind for block in note.blocks], ["code", "code"])        # drawings
+
+    @unittest.skipIf(pymupdf is None, "needs PyMuPDF")
+    def test_pdf(self):
+        page = self.exported("pdf", noted(self.STYLE, self.BODY))[0]
+        found = {span[0].strip(): span for span in letters(page)}
+        shapes = dict(filled(page))
+        self.assertEqual(found["if a:"][1:3], ("#ffeedd", 9.0))
+        self.assertAlmostEqual(found["if a:"][4] - shapes["#223344"].x0, 3 / 25.4 * 72, delta=0.5)
+        self.assertIn("#ddeeff", shapes)
+        self.assertTrue(shapes["#fffbea"].y0 < found["framed"][5] < shapes["#fffbea"].y1)
+        self.assertNotIn("#eaeef2", shapes)                                 # no usual box in the box
+
+    @unittest.skipIf(pymupdf is None, "needs PyMuPDF")
+    def test_a_coloured_formula_takes_as_much_room_as_a_plain_one(self):
+        body = "a\n\n$$x$$\n\nb\n\n1. $$y$$\n2. c\n"
+        plain, red = (self.exported("pdf", noted(style, body))[0].get_text("words")
+                      for style in ("h1 { bold: yes }", "formula { color: red }"))
+        self.assertEqual([[round(at) for at in word[:4]] for word in plain],
+                         [[round(at) for at in word[:4]] for word in red])
+
+    def test_web_and_latex(self):
+        page = self.exported("html", noted(self.STYLE, self.BODY))
+        self.assertIn('<pre class="bare sized"><code class="language-python">', page)
+        self.assertEqual(page.count('<div class="math display left">'), 1)
+        self.assertNotIn("<blockquote", page)
+        tex = self.exported("tex", noted(self.STYLE, self.BODY))
+        self.assertEqual(tex.count(r"\begin{tcolorbox}"), 7)
+        self.assertEqual(tex.count(r"\end{tcolorbox}"), 7)
+        self.assertIn("fleqn", tex)
+
+    @unittest.skipIf(ROOT is None, "needs a screen")
+    def test_preview(self):
+        preview = Preview(ROOT)
+        self.addCleanup(preview.destroy)
+        preview.show_runs(block_runs(read_note(noted(self.STYLE, "$$x$$ \n\n$$y \\tag{2}$$"), "n").blocks))
+        preview.finish()
+        back = paint("#ddeeff", is_dark(), behind=True)
+        for line in (1, 3):                                                # the numbered one too
+            backs = [preview.text.tag_cget(tag, "background") for tag in preview.text.tag_names(f"{line}.0")]
+            self.assertIn(back, backs)
 
 
 if __name__ == "__main__":

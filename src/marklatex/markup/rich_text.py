@@ -38,6 +38,8 @@ INSIDE = "inside:"              # ... or this one and all its other lines (::: i
 SHAPE = "shape:"                # a tag like "shape:.circle .blue": in a shape (shapes.py)
 LOOK = "look:"                  # a tag like "look:color: red; bold: yes": words in a style (styles.py)
 BLOCK_LOOK = "block:"           # ... and one on all of a heading, or of a ::: theorem block
+ITEM_GAP = "gap:"               # a tag like "gap:2mm": the space above a list's item
+STEP_OF = "\ue021"              # before and after a list's own indent, in its level (in_list)
 DOWN = "down:"                  # a tag like "down:10mm": an empty line that tall ({vspace 1cm})
 PLACES = {"center": "centered", "right": "at_right"}   # ::: center, ::: right -> their tags
 MARKERS_APART = "  "            # after each marker in a marker's run: "VI.  ក.  "
@@ -66,6 +68,7 @@ class Table:
     align_all: str = ""         # ::: center: the whole table in the middle (or at the right)
     down: bool = False          # a ::: grid whose answers go down each column
     lines: str = ""             # ::: table no-lines (or all-lines, box)
+    look: Look | None = None    # table { stripe: pale blue; ... } in the note's style
 
     def map_runs(self, change: Callable[[Run], Run]) -> "Table":
         """The same table with change() done to every run in it."""
@@ -321,7 +324,8 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             if block.language == "mermaid":              # the preview can't draw it, so say where
                 runs.append(Run(DIAGRAM_CAPTION, ("caption",)))
             runs += with_gaps(block.text.split("\n"), ("codeblock",))
-            runs.append(Run("\n", ("gap",)))            # so the next paragraph doesn't touch it
+            if not block.plain:                          # (in its style's box: the gap is under that)
+                runs.append(Run("\n", ("gap",)))        # so the next paragraph doesn't touch it
         elif block.kind == "math" and (numbers := row_numbers(block)):   # align: a number for each row
             left = ("math_left",) * (block.style == "left")
             for row, row_number in enumerate(numbers):  # each row its own line: preview.py cuts
@@ -347,7 +351,8 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                      for cell in row] for number, row in enumerate(written)]      # row 0 is the header
             rows = [[in_cell(cell) for cell in row] for row in rows]
             runs.append(Table(rows, block.align, block.plain, header, places, down=block.down,
-                              lines=block.style.removeprefix("headless").strip()))
+                              lines=block.style.removeprefix("headless").strip(), look=block.look,
+                              align_all=block.look.get("align").replace("left", "") if block.look else ""))
             # A short empty line after the table. (Space below its last row would be shaded too.)
             runs.append(Run("\n", ("gap",)))
         elif block.kind == "rule":
@@ -356,6 +361,8 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             runs.append(Run("- - -   new page   - - -\n", ("rule",)))
         elif block.kind in ("list", "numbered"):
             markers = item_markers(block)
+            own = block.look or Look()                   # list 2 { indent: 1cm; gap: 2mm }
+            level = (STEP_OF + own.get("indent") + STEP_OF) * bool(own.get("indent")) + level_of(markers)
             for number, (marker, item) in enumerate(zip(markers, block.items, strict=True)):
                 item = task(item)[1]
                 inner = block.nested.get(number, [])
@@ -366,7 +373,9 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                     item_runs: list[Run | Table] = [Run(marker + MARKERS_APART + first.text, first.tags)]
                 else:
                     item_runs = [*marked(marker, item), Run("\n", ("li",))]
-                runs += [in_list(run, level_of(markers)) for run in item_runs + under]
+                if number and own.get("gap"):
+                    item_runs[0] = tagged(item_runs[0], ITEM_GAP + own.get("gap"))
+                runs += [in_list(run, level) for run in item_runs + under]
         elif block.kind == "definitions":                # the word in bold, its meaning under it
             for word, meaning in block.rows:
                 if word:
@@ -513,6 +522,10 @@ def marked(marker: str, words: str) -> list[Run]:
     runs = inline_runs(words, "li")
     line = tuple(tag for run in runs[:1] for tag in run.tags if tag.startswith((SPREAD, "line_break")))
     return [Run(marker + MARKERS_APART, ("li", "marker", *line)), *runs]
+
+
+def tagged(run: Run | Table, tag: str) -> Run | Table:
+    return run if isinstance(run, Table) else Run(run.text, (*run.tags, tag), run.target)
 
 
 def level_of(markers: list[str]) -> str:

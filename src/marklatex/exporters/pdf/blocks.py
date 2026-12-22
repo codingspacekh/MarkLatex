@@ -44,7 +44,7 @@ from marklatex.markup.formulas import formula
 from marklatex.markup.latex.captions import TABLE_WORDS
 from marklatex.markup.list_layout import EDGE, GAP, column
 from marklatex.markup.list_looks import BULLETS, shown_marker
-from marklatex.markup.parser import Block, as_written, parse_inline, task
+from marklatex.markup.parser import Block, as_written, bare, parse_inline, task
 from marklatex.markup.spacing import Length, Spacing
 from marklatex.markup.styles import Look
 
@@ -110,6 +110,8 @@ def flows_beside(block: Block) -> bool:
     """Words that can go beside a drawing: paragraphs, lists and formulas (a wide one
     is made smaller to fit), and lists with those inside. A heading, table, another
     drawing ... starts under it."""
+    if bare(block) is not block and not (block.look or Look()).is_box():   # (a formula in its style)
+        return flows_beside(bare(block))
     return block.kind in ("paragraph", "list", "numbered", "math", "space") and all(
         flows_beside(inner) for under in block.nested.values() for inner in under)
 
@@ -136,7 +138,7 @@ HERE = ("math", "table", "quote", "frame", "rule", "code", "pagebreak",   # alwa
 def drawn_here(block: Block) -> bool:
     """Words, formulas, tables, quotes, code and rules are laid out by this file.
     A paragraph with a picture goes in as HTML, which fpdf2 draws well."""
-    if block.kind in HERE or block.nested or block.small or block.look:
+    if block.kind in HERE or block.nested or block.small or block.look and block.kind == "heading":
         return True
     if block.kind not in ("heading", "paragraph", "list", "numbered"):
         return False
@@ -256,6 +258,8 @@ class BlockWriter:
             self.write(dataclasses.replace(block, language=""))   # nothing to draw: its text, and why
             self.plot_problems(plot.problems(block.text))
             return
+        elif block.kind == "code" and block.plain:         # in its style's box (styled_blocks.py)
+            self.code_lines(block.text, 1 if block.style == "sized" else CODE_SCALE, inside=True)
         elif block.kind == "code":
             pdf.ln(LINE * 0.2)
             if pdf.get_y() + self.least(block) > pdf.page_break_trigger and not at_page_top(pdf):
@@ -383,12 +387,14 @@ class BlockWriter:
 
     def beside_table(self, block: Block) -> float:
         """In ::: center or ::: right: how far in a table goes (mm)."""
-        if not self.align:
+        side = block.look.get("align") if block.look else ""
+        side = (side if side != "left" else "") if side else self.align
+        if not side:
             return 0
-        _, _, widths, _ = TableWriter(self.pdf, self.indent, self.color, self.own).measure(block)
-        width = sum(widths) + TableWriter.GAP * (len(widths) - 1) + 2 * TableWriter.EDGE
-        spare = max(0.0, self.pdf.epw - self.indent - width - 0.1)
-        return spare / 2 if self.align == "center" else spare
+        writer = TableWriter(self.pdf, self.indent, self.color, self.own)
+        _, _, widths, _ = writer.measure(block)
+        spare = max(0.0, self.pdf.epw - self.indent - writer.span(widths) - 0.1)
+        return spare / 2 if side == "center" else spare
 
     def list_items(self, block: Block) -> None:
         """A list. All its words start at one place, as far in as its widest marker needs,
@@ -404,17 +410,21 @@ class BlockWriter:
             markers.append(" ".join(filter(None, (marker, box))) if numbered else box or marker)
         outer, align = self.indent, self.align
         self.align = ""                                    # (a list in ::: center starts at the left)
-        step = None if self.spacing.list_indent is None else self.mm(str(self.spacing.list_indent))
+        look = block.look or Look()                        # (list 2 { indent: 1cm; gap: 2mm })
+        said, gap = look.length("indent") or self.spacing.list_indent, look.length("gap")
+        step = None if said is None else self.mm(str(said))
         edge = 0 if self.in_item or step is not None else EDGE * em
         words_at = outer + edge + column(map(self.marker_width, markers), em, step)
         for number, (item, marker) in enumerate(zip(block.items, markers, strict=True)):
             item = task(item)[1]
+            if number and gap is not None and not at_page_top(self.pdf):
+                self.pdf.ln(self.mm(str(gap)))
             inner_blocks = block.nested.get(number, [])
             if self.needs_next(item, inner_blocks, words_at):   # not "IV. (10 marks)" alone at a
                 next_area(self.pdf)                        # page's foot, away from its question
             marks = [*self.lead, (marker, words_at - GAP * em)]
             self.lead = []
-            starts = inner_blocks[0].kind if inner_blocks and not item else ""
+            starts = bare(inner_blocks[0]).kind if inner_blocks and not item else ""
             if starts == "math":                           # 3. $$x = 1$$: its number goes beside
                 self.beside_formula = marks                # the formula (display)
             elif starts in ("list", "numbered"):           # VI. ក. ...: its first line is its
@@ -466,7 +476,7 @@ class BlockWriter:
         if block.kind == "paragraph":
             lines = self.line_heights(block.text, indent)
             return 0.5 * LINE + sum(lines if len(lines) < 4 else lines[:2])
-        if block.kind == "math":                           # (just the formula)
+        if bare(block).kind == "math":                     # (just the formula)
             return self.least(block) - 2 * LINE + 2 * FORMULA_GAP * LINE
         return self.least(block)
 
@@ -651,8 +661,8 @@ class BlockWriter:
         if at_page_top(pdf) or following is None:
             return False
         lines = self.line_heights(block.text)
-        if not self.drawing_after(following) and (following.kind not in ("math", "quote", "table", "code")
-                                                  or len(lines) > 2):
+        if not self.drawing_after(following) and (
+                following.kind not in ("math", "quote", "table", "code", "styled") or len(lines) > 2):
             return False
         need = sum(lines) + LINE * 0.8 + self.least(following)     # (and the gap between them)
         return pdf.get_y() + need > pdf.page_break_trigger and need < pdf.page_break_trigger - pdf.t_margin
@@ -884,17 +894,18 @@ class BlockWriter:
                          area == first, area == last, title_height)
             behind(pdf, area[0], start if area[0] == first[0] else 0, box)
 
-    def code_lines(self, code: str) -> None:
-        """A code block's lines, as they are: every space kept, a line too long for the
-        page carried on below it."""
+    def code_lines(self, code: str, scale: float = CODE_SCALE, inside: bool = False) -> None:
+        """A code block's lines, as they are: every space kept, a line too long for the page
+        carried on below it. inside: in the box of its style, which has the room round it."""
         pdf = self.pdf
-        size = self.size * CODE_SCALE
+        size = self.size * scale
+        room, ink = (0.0, self.color) if inside else (4.0, TEXT_COLOR)
         height = size / pdf.k * 1.45
         pdf.set_font(fonts(pdf).code, "", size)
         letter = width_of(pdf, "M")                # every letter of the code font is this wide
-        fits = max(10, int((pdf.epw - self.indent - 8) / letter))   # letters a line
+        fits = max(10, int((pdf.epw - self.indent - 2 * room) / letter))   # letters a line
         words = Words(pdf, self.size, gap=0)
-        pdf.ln(2.5)
+        pdf.ln(room * 0.625)
         chunks = [line[at:at + fits] for line in code.expandtabs(4).split("\n")
                   for at in range(0, max(len(line), 1), fits)]
         breaks = page_breaks(pdf, [height] * len(chunks))
@@ -902,15 +913,17 @@ class BlockWriter:
             if row in breaks:
                 next_area(pdf)
             top = pdf.get_y()
-            pdf.set_text_color(*TEXT_COLOR)
-            x = pdf.l_margin + self.indent + 4             # this column
+            pdf.set_text_color(*ink)
+            x = pdf.l_margin + self.indent + room          # this column
             for part, style, family in words.by_font(chunk, "code"):   # ⁻ or Khmer: a font that has it
                 words.font(style, family)
+                if style == "code":                        # (words.font has the usual code's size)
+                    pdf.set_font(fonts(pdf).code, "", size)
                 words.put(safe(part, pdf), x, top + height * 0.72)
                 x += len(part) * letter if style == "code" else width_of(pdf, part)
             pdf.set_y(top + height)
         words.font("code")
-        pdf.ln(2.5)
+        pdf.ln(room * 0.625)
 
     def quote_inside(self, block: Block, strong: str) -> None:
         self.pdf.ln(LINE * 0.3)

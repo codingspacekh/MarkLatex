@@ -34,6 +34,7 @@ from marklatex.markup.rich_text import (
     FIRST,
     FONT,
     INSIDE,
+    ITEM_GAP,
     LISTS,
     LOOK,
     MARKERS_APART,
@@ -41,6 +42,7 @@ from marklatex.markup.rich_text import (
     SHAPE,
     SPACE,
     SPREAD,
+    STEP_OF,
     Run,
     Table,
 )
@@ -525,6 +527,9 @@ class Preview(ctk.CTkFrame):
         if down := next((tag for tag in run.tags if tag.startswith(DOWN)), None):   # {vspace 1cm}
             self.text.tag_configure(down, font=(self.font_family(), -1),
                                     spacing1=max(0, self.pixels(down[len(DOWN):], self.line_width) - 1))
+        if gap := next((tag for tag in run.tags if tag.startswith(ITEM_GAP)), None):   # list { gap: 2mm }
+            usual = round(float(self.text.tag_cget(run.tags[0], "spacing1") or 0))
+            self.text.tag_configure(gap, spacing1=usual + self.pixels(gap[len(ITEM_GAP):], self.line_width))
         if "image" in run.tags:
             self.insert_picture(run)
             return
@@ -585,7 +590,7 @@ class Preview(ctk.CTkFrame):
             elif tag.startswith(LOOK):
                 words = words.over(look_of(tag[len(LOOK):]))
         family, size, weight, slant = self.font_of(rest)
-        heading = rest[0] in HEADING_TAGS
+        heading, cell = rest[0] in HEADING_TAGS, rest[0] in ("th", "td")
         code = any(tag.endswith("code") or tag == "codeblock" for tag in rest)
         own = ""
         for look in (block, words):
@@ -596,16 +601,16 @@ class Preview(ctk.CTkFrame):
             slant = {True: "italic", False: "roman", None: slant}[look.yes("italic")]
             own = self.usable(look.get("font")) or own
         font = (family if code else own or family, size, weight, slant)
-        key = (block, words, font, heading, is_dark())
+        key = (block, words, font, heading, cell, is_dark())
         if key not in self.look_tags:
             name = self.look_tags[key] = f"styled_{len(self.look_tags)}_{self.numbered}"
-            self.text.tag_configure(name, font=font, **self.look_options(block, words, heading))
+            self.text.tag_configure(name, font=font, **self.look_options(block, words, heading, cell))
             if own:
                 self.own_fonts.add(name)
             self.text.tag_raise("word_break")       # the tiny space between Khmer words stays tiny
         return (*rest, self.look_tags[key])
 
-    def look_options(self, block, words, heading):
+    def look_options(self, block, words, heading, cell=False):
         """How Tk shows a block's look, and one of some words in it. It has no borders: a block
         with a line at its side is a pale box."""
         dark, options = is_dark(), {}
@@ -613,7 +618,9 @@ class Preview(ctk.CTkFrame):
         if not back and (side := lines.get("left") or lines.get("right")):
             back = paint_pale(side.colour, dark)
         if back:
-            options.update(background=back, lmargincolor=back, rmargincolor=back)
+            options.update(background=back)
+            if not cell:                         # (a table's rows are only as wide as it is)
+                options.update(lmargincolor=back, rmargincolor=back)
             if heading:
                 options.update(lmargin1=10, lmargin2=10)
         if colour := words.colour(dark) or block.colour(dark):
@@ -689,8 +696,10 @@ class Preview(ctk.CTkFrame):
                 if level == BOX:
                     at += BOX_EDGE
                     continue
-                at += 0 if places or step is not None else EDGE * em
-                at += column([self.marker_width(marker, scale) for marker in level.split("|")], em, step)
+                length, own, markers = level.rpartition(STEP_OF)      # (list 2 { indent: 1cm })
+                said = self.pixels(length.removeprefix(STEP_OF), self.line_width, scale) if own else step
+                at += 0 if places or said is not None else EDGE * em
+                at += column([self.marker_width(marker, scale) for marker in markers.split("|")], em, said)
                 places.append(round(at))
             self.places_kept[lists, scale] = places
         return self.places_kept[lists, scale]
@@ -824,6 +833,9 @@ class Preview(ctk.CTkFrame):
         # LaTeX's letters are smaller than most fonts' at the same size, so formulas are
         # drawn 1.2 times bigger to match the words (GitHub's KaTeX uses 1.21).
         size = self.size * (1.35 if display else 1.2) * self.font_scale(base)
+        if styled := next((tag for tag in run.tags if tag.startswith("styled_")), None):    # as big as
+            letters = abs(int(self.tk.splitlist(self.text.tag_cget(styled, "font"))[1]))     # it says
+            size = letters * (1.35 if display else 1.2)
         if "badge" in run.tags:
             size *= 0.8
         row = next((int(tag[len(ROW):]) for tag in run.tags                 # a row of an align
@@ -864,7 +876,8 @@ class Preview(ctk.CTkFrame):
         # Its block's style: centred on its own line, an alert's colour behind it ...
         # (Not a numbered equation's math_block: that one is placed by its margin, below.)
         for tag in (run.tags if base != "equation" else
-                    (base, *(tag for tag in run.tags if tag.startswith("row_") and not tag[4:].isdigit()))):
+                    (base, *(tag for tag in run.tags if tag.startswith("styled_")
+                             or tag.startswith("row_") and not tag[4:].isdigit()))):
             self.text.tag_add(tag, start)
         if base == "equation":
             # Centring would also centre its number, so the line gets a left margin

@@ -19,7 +19,8 @@ from typing import TypeVar
 
 from marklatex.markup.grid import arrange, in_order
 from marklatex.markup.latex.table_spans import Cell
-from marklatex.markup.rich_text import SHAPE, Run, Table
+from marklatex.markup.rich_text import BLOCK_LOOK, SHAPE, Run, Table
+from marklatex.markup.styles import Look
 
 Measure = Callable[[str], int]
 C = TypeVar("C")                # a cell: its words, or its runs
@@ -60,6 +61,8 @@ def lay_out(table: Table, room: int | None, measure: Measure,
     for number, (row, placed) in enumerate(zip(table.rows, places, strict=True)):
         base = "th" if number == 0 and table.header and not table.plain else "td"   # the header, or the body
         shade: tuple[str, ...] = ("stripe",) if number and number % 2 == 0 and not table.plain else ()
+        if table.look and (own_look := row_look(table.look, number, base == "th", table.header)):
+            shade = (BLOCK_LOOK + own_look.written(),)
         if table.places and [place.columns for place in placed] != [1] * len(table.align):
             shade += (STOPS + ",".join(map(str, row_stops(placed, widths, table.align))),)   # its own stops
         cells = [wrap(cell, span_width(place, widths), size) for cell, place in zip(row, placed, strict=True)]
@@ -76,6 +79,17 @@ def lay_out(table: Table, room: int | None, measure: Measure,
             own = tuple(tag for tag in shade if tag.startswith(STOPS))
             runs.append(Run("\n", ("td",) + edge + own))   # td, not th: th is shaded, and this mustn't be
     return runs, tab_stops(widths, table.align)
+
+
+def row_look(look: Look, number: int, header: bool, headed: bool) -> Look:
+    """The colours of one row, as the table's style says (table { stripe: pale blue })."""
+    if header:
+        said = {"color": look.get("header-color") or look.get("color"),
+                "background": look.get("header-background")}
+    else:
+        stripe = look.get("stripe") if number % 2 == (0 if headed else 1) else ""
+        said = {"color": look.get("color"), "background": stripe or look.get("background")}
+    return Look(tuple((name, value) for name, value in said.items() if value))
 
 
 def grid_rows(cells: list[C], sizes: list[int], room: int, gap: int, columns: int, blank: C,

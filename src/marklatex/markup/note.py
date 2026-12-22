@@ -15,7 +15,8 @@ from marklatex.markup.front_matter import is_khmer_digits, note_title, split_fro
 from marklatex.markup.khmer import has_khmer
 from marklatex.markup.latex.includes import Find, has_includes, with_includes
 from marklatex.markup.parser import FENCED_CODE, Block, every_block, in_words, parse_body, with_own_lengths
-from marklatex.markup.styles import Sheet, read_sheet, title_of, with_styles
+from marklatex.markup.styled_blocks import dress
+from marklatex.markup.styles import Sheet, read_sheet, with_styles
 
 
 @dataclass(frozen=True)
@@ -62,7 +63,7 @@ def note_sheet(settings: dict[str, str], body: str, read: Callable[[str], str | 
     blocks, body = style_blocks(body)
     for block in blocks:
         sheet = read_sheet(block, "```style").over(sheet)
-    return (sheet.without_fonts() if settings.get("heading-font") else sheet), body
+    return sheet.without_what(settings), body
 
 
 def style_blocks(body: str) -> tuple[list[str], str]:
@@ -97,21 +98,6 @@ def style_called(name: str, read: Callable[[str], str | None] | None) -> Sheet:
         return read_sheet(own.read_text(encoding="utf-8"), own.name)
     return Sheet(problems=[f'no style called "{name}": there is no {name}.style in the notes folder'],
                  used=True)
-
-
-def dress(blocks: list[Block], sheet: Sheet) -> None:
-    """Give a note's blocks the looks its styles say, and a "::: theorem" block its title."""
-    if not sheet.used:
-        return
-    count: dict[str, int] = {}
-    for block in every_block(blocks):
-        if block.kind == "heading":
-            block.look = sheet.heading(block.level, block.style.split())
-        elif block.kind == "styled":
-            block.look = sheet.named(block.style)
-            count[block.style] = count.get(block.style, 0) + 1
-            if block.look is not None:
-                block.title = title_of(block.look, block.title, count[block.style])
 
 
 def notes_in(folder: Path) -> Find:

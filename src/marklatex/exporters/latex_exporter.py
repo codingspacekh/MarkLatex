@@ -47,7 +47,7 @@ from marklatex.markup.numbering import list_marker, style_parts
 from marklatex.markup.parser import Block, is_web_address, parse_inline, task
 from marklatex.markup.shapes import BOX, shape_of
 from marklatex.markup.spacing import Length, is_thin, latex_width, spacing
-from marklatex.markup.styles import SIDES, Look, look_of
+from marklatex.markup.styles import SIDES, Look, look_of, paint
 from marklatex.models.note_store import write_text_file
 
 Strings = list[str]     # (LatexWriter has a list() of its own, for lists in a note)
@@ -497,7 +497,7 @@ class LatexWriter:
         line between: in LaTeX an empty line would add a paragraph's space above it."""
         written = ""
         for block in blocks:
-            if block.kind == "math":
+            if block.kind == "math" and written:
                 written = written.rstrip("\n") + "\n"
             written += self.block(block)
         return written
@@ -705,6 +705,9 @@ class LatexWriter:
     def list(self, block: Block) -> str:
         """- and 1. lists. I. A. a. i. go to enumitem's counters; Khmer ones (ក. ១.)
         write each item's marker themselves."""
+        look = block.look or Look()                        # list 2 { indent: 1cm; gap: 2mm }
+        spaces = [f"{name}={said.latex()}" for name, said in (
+            ("leftmargin", look.length("indent")), ("itemsep", look.length("gap"))) if said is not None]
         if block.kind == "list":
             environment, options = "itemize", ""
         else:
@@ -713,7 +716,8 @@ class LatexWriter:
             counter = COUNTERS.get(kind)
             mark = ")" if bracket else "."
             options = f"[label={counter}{mark}, start={block.start}]" if counter else ""
-        lines = [f"\\begin{{{environment}}}{options}"]
+        given = ", ".join([options[1:-1]] * bool(options) + spaces)
+        lines = [f"\\begin{{{environment}}}{f'[{given}]' if given else ''}"]
         self.depth += 1
         for number, item in enumerate(block.items, start=1):
             own = block.kind == "numbered" and (not options or bool(block.numbers))   # Khmer, or 1. 7.
@@ -736,12 +740,62 @@ class LatexWriter:
     def table(self, block: Block) -> str:
         """A table, with the lines ::: table asks for: no-lines, box (all-lines: as usual)."""
         written = self.table_itself(block)
+        if block.look:
+            coloured = self.table_lines(self.coloured_rows(written, block), block)
+            return self.styled_table(coloured, block.look)
+        return self.table_lines(written, block)
+
+    def coloured_rows(self, written: str, block: Block) -> str:
+        """The table's rows (a line each) in the colours of its style: table { stripe: ... }."""
+        look = block.look or Look()
+        header = not block.style.startswith("headless")
+        head = Look((("color", look.get("header-color")), ("background", look.get("header-background"))))
+        lines, row = [], 0
+        for line in written.split("\n"):
+            if re.search(r" \\\\(?: \\hline.*| \\cline.*)?$", line):
+                first = header and row == 0
+                striped = row % 2 == (0 if header else 1) and look.back(name="stripe")
+                back = head.back() if first else striped or look.back()
+                if first and head.colour():
+                    line = line.replace(r"\textbf{", rf"\textbf{{\color{{{self.colour(head.colour())}}}")
+                if back:
+                    self.packages.add("colortbl")
+                    line = rf"\rowcolor{{{self.colour(back)}}}{line}"
+                row += 1
+            lines.append(line)
+        return "\n".join(lines)
+
+    def styled_table(self, written: str, look: Look) -> str:
+        """The table in a group of its own, with its style's letters, line colour and room."""
+        start = self.letters(look, khmer=False)
+        if colour := look.get("line-color"):
+            self.packages.add("colortbl")
+            start += rf"\arrayrulecolor{{{self.colour(paint(colour))}}}"
+        beside = look.length("padding-left") or look.length("padding-right")
+        if beside is not None:
+            start += rf"\setlength{{\tabcolsep}}{{{beside.latex()}}}"
+        above, below = look.length("padding-top"), look.length("padding-bottom")
+        if above is not None or below is not None:         # (as much more than a line as they are)
+            room = (above or Length()).plus(below or Length()).size(4, 160)
+            start += rf"\renewcommand{{\arraystretch}}{{{1 + room / 5:.2f}}}"
+        name = {"center": "center", "right": "flushright"}.get(look.get("align"), "")
+        inside = written.rstrip() + r"\par" * (not name)
+        if name:
+            inside = f"\\begin{{{name}}}\n{inside}\n\\end{{{name}}}"
+        return f"{{{start}\n{inside}}}\n\n"
+
+    def table_lines(self, written: str, block: Block) -> str:
+        """... with the lines it asks for, in place of one round every cell."""
         asked = block.style.split()
+        begin = re.compile(r"(\\begin\{tabular[^\n]*\{)([|lcrX]+)(\}\n)")
+        across = re.compile(r"(\\multicolumn\{\d+\})\{\|?([lcr])\|?\}")
+        if "row-lines" in asked and not block.plain:       # (only a style can say it: lines: rows)
+            written = across.sub(r"\1{\2}", written)
+            return begin.sub(lambda found: found[1] + found[2].replace("|", "") + found[3], written)
         if "no-lines" not in asked or block.plain:
             return written
         written = re.sub(r"\n\\hline(?=\n)| ?\\hline| ?\\cline\{[\d-]+\}", "", written)
-        written = re.sub(r"(\\multicolumn\{\d+\})\{\|?([lcr])\|?\}", r"\1{\2}", written)
-        begin = re.compile(r"(\\begin\{tabular[^\n]*\{)([|lcrX]+)(\}\n)")
+        written = across.sub(r"\1{\2}", written)
         if "box" in asked:                                 # only round it
             written = begin.sub(lambda found: f"{found[1]}|{found[2].replace('|', '')}|{found[3]}"
                                 "\\hline\n", written)

@@ -93,6 +93,41 @@ def dress_lists(blocks: list, numbers: dict[str, str], bullets: list[str], level
             dress_lists(under, numbers, bullets, level + (block.kind == "list"))
 
 
+def read_marker(said: str) -> str | None:
+    """A style's marker: "square pink", "I bold, ក blue circle", "– red", "star": the same words
+    as list-numbers: and bullets: have. None if one of them is none of these."""
+    parts = [part.split() for part in said.split(",") if part.strip()]
+    for words in parts:
+        rest = words[1:] if words[0].rstrip(".)") in KINDS and len(words) > 1 else words
+        if not all(word.lower() in (*LOOKS, "bold", *BULLET_NAMES) or is_colour(word) or is_sign(word)
+                   for word in rest):
+            return None
+    return ", ".join(" ".join(words) for words in parts) or None
+
+
+def is_sign(word: str) -> bool:
+    """True for "★" or "→": a letter or two that are no letters or digits."""
+    return len(word) <= 2 and not any(letter.isalnum() for letter in word)
+
+
+def numbers_mark(marker: str, style: str) -> str:
+    """The look a style's marker gives a list of numbers of this kind; "" for none."""
+    parts = [" ".join(word for word in part.split() if not is_bullet(word)) for part in marker.split(",")]
+    return number_looks(",".join(parts)).get(style.removesuffix(")") or "1", "")
+
+
+def bullet_mark(marker: str, level: int) -> str:
+    """The bullet a style's marker gives a list with bullets. A colour alone is for the usual one."""
+    words = marker.replace(",", " ").split()
+    sign = next((BULLET_NAMES.get(word.lower(), word) for word in words if is_bullet(word)), "")
+    colour = next((word.lower() for word in words if is_colour(word)), "")
+    return f"[{sign or BULLETS[(level - 1) % len(BULLETS)]}]{{color={colour}}}" if colour else sign
+
+
+def is_bullet(word: str) -> bool:
+    return word.lower() in BULLET_NAMES or is_sign(word)
+
+
 def dressed(marker: str, look: str) -> str:
     """A list's marker in its look: "IV." -> "[IV]{.square .pink}"."""
     if not look:

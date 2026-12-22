@@ -3,13 +3,14 @@ comes again after a page break."""
 
 from fpdf import FPDF
 
-from marklatex.exporters.pdf.fonts import fonts
+from marklatex.exporters.pdf.fonts import fonts, note_font
 from marklatex.exporters.pdf.page import at_page_top, next_area
-from marklatex.exporters.pdf.style import CODE_BACKGROUND, LINE, RULE_COLOR, SIZE, TEXT_COLOR
+from marklatex.exporters.pdf.style import CODE_BACKGROUND, LINE, RULE_COLOR, SIZE, TEXT_COLOR, rgb
 from marklatex.exporters.pdf.words import Lines, Piece, Words
 from marklatex.markup.grid import in_order
 from marklatex.markup.latex.table_spans import Cell, continuing, has_spans, merged, runs_of
 from marklatex.markup.parser import Block
+from marklatex.markup.styles import Look, paint
 from marklatex.markup.table_layout import column_widths, grid_rows, grid_widths
 
 Placed = tuple[Cell, Lines]    # a cell, and its words wrapped to its width
@@ -30,13 +31,41 @@ class TableWriter:
         self.color, self.own = color, own                 # its words' colour, and font (a style's)
         self.words = Words(pdf, self.SIZE, gap=0.2 * self.SIZE / pdf.k, own=own)
         self.plain = False                                # a ::: grid: no header, no lines
+        self.above = self.below = self.PAD                # mm: the room round a cell's words
+        self.before = self.after = self.EDGE
         self.header = True                                # its first row is a header (not in a form)
         self.lines: set[str] = set()                      # ::: table no-lines, all-lines, box
+        self.look = Look()                                # what its style says (table { ... })
+        self.rule: tuple[int, int, int] = RULE_COLOR      # its lines' colour
         self.top = 0.0                                    # where its part of this page starts
         self.cells: list[list[Cell]] = []                 # the rows' cells (measure)
 
     def pieces(self, cell: str, header: bool) -> list[Piece]:
-        return self.words.pieces(cell, "B" if header else "", self.color)
+        ink = Look((("color", self.look.get("header-color")),
+                    ("background", self.look.get("header-background")))).colour() if header else ""
+        return self.words.pieces(cell, "B" if header else "", rgb(ink) if ink else self.color)
+
+    def dress(self, look: Look) -> None:
+        """Take on what the note's style says of tables: letters, colours, and room in the cells."""
+        self.look = look
+        size = SIZE * (look.times(SIZE * getattr(self.pdf, "scale", 1.0)) or self.SIZE / SIZE)
+        self.own = (note_font(self.pdf, look.get("font")) or (self.own,))[0]
+        self.words = Words(self.pdf, size, gap=0.2 * size / self.pdf.k, own=self.own)
+        self.color = rgb(look.colour()) if look.colour() else self.color
+        self.rule = rgb(paint(look.get("line-color"))) if look.get("line-color") else self.rule
+
+        def room(side: str, usual: float) -> float:
+            said = look.length(f"padding-{side}")
+            return usual if said is None else said.size(size / self.pdf.k, self.pdf.epw,
+                                                        1 / getattr(self.pdf, "scale", 1.0))
+        self.above, self.below = room("top", self.PAD), room("bottom", self.PAD)
+        self.before, self.after = room("left", self.EDGE), room("right", self.EDGE)
+        if look.get("padding-left") or look.get("padding-right"):
+            self.GAP = self.before + self.after
+
+    def span(self, widths: list[float]) -> float:
+        """How wide all of it is (mm)."""
+        return sum(widths) + self.GAP * (len(widths) - 1) + self.before + self.after
 
     def measure(self, block: Block) -> tuple[list[list[Placed]], list[float], list[float], list[str]]:
         """The table laid out: each row's cells (each with its lines), each row's height,
@@ -48,7 +77,9 @@ class TableWriter:
         self.header = not block.plain and not block.style.startswith("headless")    # | | | on top: a form
         if block.plain:                                    # answers A to E: as big as the text,
             self.words = Words(pdf, SIZE, gap=0.2 * SIZE / pdf.k, own=self.own)   # close together
-            self.PAD = 0.6
+            self.above = self.below = 0.6
+        if block.look:
+            self.dress(block.look)
         self.lines = set(block.style.split())
         words = self.words
         def hundredths(mm: float) -> int:                  # column_widths works in whole numbers
@@ -56,8 +87,9 @@ class TableWriter:
         align = block.align
         if block.plain:                                    # fewer columns, if they don't all fit
             answers = [self.pieces(cell, header=False) for cell in in_order(block.rows, block.down)]
+            across = pdf.epw - self.indent - self.before - self.after
             grid = grid_rows(answers, [hundredths(words.width(cell)) for cell in answers],
-                             hundredths(pdf.epw - self.indent - 2 * self.EDGE), hundredths(self.GAP),
+                             hundredths(across), hundredths(self.GAP),
                              len(align), [], block.down)
             align = [""] * len(grid[0])
             rows = [[(Cell("", column), cell) for column, cell in enumerate(row)] for row in grid]
@@ -84,7 +116,7 @@ class TableWriter:
                         short = need - sum(sizes[c] for c in taken) - gap * (cell.columns - 1)
                         for c in taken:
                             sizes[c] += -(-max(short, 0) // cell.columns)   # (rounded up)
-        room = pdf.epw - self.indent - 2 * self.EDGE - self.GAP * (len(natural) - 1)
+        room = pdf.epw - self.indent - self.before - self.after - self.GAP * (len(natural) - 1)
         widths = [width / 100 for width in column_widths(natural, least, hundredths(room))]
         if block.plain and (shares := grid_widths(natural, hundredths(room))):   # spread across the page
             widths = [width / 100 for width in shares]
@@ -117,7 +149,7 @@ class TableWriter:
     def write(self, block: Block) -> None:
         pdf = self.pdf
         laid_out, heights, widths, align = self.measure(block)
-        span = sum(widths) + self.GAP * (len(widths) - 1) + 2 * self.EDGE
+        span = self.span(widths)
         if not block.plain:
             pdf.ln(LINE * 0.3)
         first = heights[0] + (heights[1] if len(heights) > 1 else 0)
@@ -141,7 +173,7 @@ class TableWriter:
                         self.row(0, laid_out[0], heights, widths, align, left, left + span, header=True)
             left = pdf.l_margin + self.indent              # (this column's)
             if number == 0 and block.style == "headless":   # a form: a line above it too
-                pdf.set_draw_color(*RULE_COLOR)
+                pdf.set_draw_color(*self.rule)
                 pdf.line(left, pdf.get_y(), left + span, pdf.get_y())
             self.row(number, cells, heights, widths, align, left, left + span,
                      header=number == 0 and self.header)
@@ -157,8 +189,8 @@ class TableWriter:
         if not self.lines & {"box", "all-lines"} or not row or self.plain:
             return
         left = pdf.l_margin + self.indent
-        width = sum(widths) + self.GAP * (len(widths) - 1) + 2 * self.EDGE
-        pdf.set_draw_color(*RULE_COLOR)
+        width = self.span(widths)
+        pdf.set_draw_color(*self.rule)
         pdf.rect(left, self.top, width, pdf.get_y() - self.top)
         pdf.set_draw_color(0)
 
@@ -178,38 +210,39 @@ class TableWriter:
         cells = cells or [[[]]]
         above = max(words.above(lines[0]) for lines in cells)   # the first lines share a baseline
         return max(above - words.above(lines[0]) + sum(words.line_height(line) for line in lines)
-                   for lines in cells) + 2 * self.PAD
+                   for lines in cells) + self.above + self.below
 
     def row(self, number: int, cells: list[Placed], heights: list[float], widths: list[float],
             align: list[str], left: float, right: float, header: bool) -> None:
         pdf, words = self.pdf, self.words
         top, height = pdf.get_y(), heights[number]
-        if header and min(self.color) < 200:               # the header row is shaded (not under white
-                                                           # words, in a dark box)
-            pdf.set_fill_color(*CODE_BACKGROUND)
-            pdf.rect(left, top, right - left, height, style="F")
+        if (shade := self.shade(number, header)) is not None:
+            pdf.set_fill_color(*shade)
+            under = 0.1 if number and not header else 0    # (not over the line above it)
+            pdf.rect(left, top + under, right - left, height - under, style="F")
         single = [lines for cell, lines in cells if cell.rows == 1]
         above = max([words.above(lines[0]) for lines in single] or [0.0])
-        starts = [left + self.EDGE + sum(widths[:column]) + self.GAP * column
+        starts = [left + self.before + sum(widths[:column]) + self.GAP * column
                   for column in range(len(widths))]
         for cell, lines in cells:
             x, width = starts[cell.column], self.span_width(cell, widths)
             side = cell.align or align[cell.column]
             if cell.rows == 1:
-                self.draw_cell(lines, x, top + self.PAD + above - words.above(lines[0]), width, side)
+                self.draw_cell(lines, x, top + self.above + above - words.above(lines[0]), width, side)
             else:                                          # down rows: in the middle of them
                 tall = sum(heights[number:number + cell.rows])
                 inside = sum(words.line_height(line) for line in lines)
                 self.draw_cell(lines, x, top + (tall - inside) / 2, width, side)
         if "all-lines" in self.lines and not self.plain:   # and one before each cell but the first
-            pdf.set_draw_color(*RULE_COLOR)
+            pdf.set_draw_color(*self.rule)
             for cell, _ in cells:
                 if cell.column:
-                    x = starts[cell.column] - self.GAP / 2
+                    x = starts[cell.column] - (self.before if self.GAP == self.before + self.after
+                                               else self.GAP / 2)
                     pdf.line(x, top, x, top + sum(heights[number:number + cell.rows]))
             pdf.set_draw_color(0)
         if not self.plain and "no-lines" not in self.lines:
-            pdf.set_draw_color(*RULE_COLOR)                # a light line under every row, but
+            pdf.set_draw_color(*self.rule)                 # a light line under every row, but
             going_on = continuing(self.cells, number)      # not under a cell that goes on down
             ruled = [column for column in range(len(widths)) if column not in going_on]
             for first, last in runs_of(ruled):
@@ -218,6 +251,19 @@ class TableWriter:
                 pdf.line(start, top + height, end, top + height)
             pdf.set_draw_color(0)
         pdf.set_y(top + height)
+
+    def shade(self, number: int, header: bool) -> tuple[int, int, int] | None:
+        """The colour behind a row. The header is shaded, if its style says nothing (but not
+        under white words, in a dark box)."""
+        look = self.look
+        if header and look.get("header-background"):
+            back = look.back(name="header-background")
+        elif header:
+            return CODE_BACKGROUND if min(self.color) < 200 else None
+        else:
+            back = look.back(name="stripe") if number % 2 == (0 if self.header else 1) else ""
+            back = back or look.back()
+        return rgb(back) if back else None
 
     def draw_cell(self, lines: list[list[Piece]], left: float, top: float, width: float, align: str) -> None:
         for line in lines:

@@ -51,6 +51,8 @@ KATEX = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16/
   .math.left .katex-display { text-align: left; padding-left: 2em; }
   li .math.left .katex-display { padding-left: 0; }   /* in a list: under its words */
   .math.left .katex-display > .katex { text-align: left; }
+  .katex .tag { background: none; color: inherit; padding: 0; }   /* (1), not a #tag */
+  .styled > div.math:only-child .katex-display { margin: 0.2em 0; }
 </style>
 <script type="module">
   import katex from "https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.mjs";
@@ -124,6 +126,7 @@ BADGE_CSS = "\n".join(
      "  .styled > :first-child, .styled-inside > :first-child { margin-top: 0; }",
      "  .styled > :last-child, .styled-inside > :last-child { margin-bottom: 0; }",
      "  .styled[style*='text-align'] :is(p, li, dd) { text-align: inherit; }",
+     "  .styled-title + * { margin-top: 0; }",
      "  .styled.titled { overflow: hidden; } .styled.titled > .styled-title { margin: 0; }",
      "  .styled th { background: rgba(128, 128, 128, 0.15); } .styled :is(code, pre) { color: #1f2328; }",
      "  .band { padding: 4px 12px; border: none; border-radius: 4px; }",
@@ -158,6 +161,14 @@ BADGE_CSS = "\n".join(
      " grid-auto-columns: 1fr; }",
      # ::: table no-lines, all-lines (a web page has them all already) and box
      "  table.no-lines :is(th, td) { border: none; } table.box { border: 1px solid #d0d7de; }",
+     # table { ... } and code { ... } in the note's style (html_renderer.table_css)
+     "  table.row-lines :is(th, td) { border-width: 0 0 1px; }",
+     "  table.own { border-color: var(--line, #d0d7de); }",
+     "  table.own :is(th, td) { border-color: var(--line, #d0d7de); padding: var(--pad, 6px 13px); }",
+     "  table.own th { background: var(--head, #f0f2f4); color: var(--head-ink, inherit); }",
+     "  table.own tbody tr:nth-child(even) { background: var(--stripe, none); }",
+     "  pre.bare { padding: 0; margin: 0; } .styled :is(pre.bare, pre.bare code) { background: none;"
+     " padding: 0; color: inherit; } pre.sized, pre.sized code { font-size: 1em; }",
      "  .fill.fixed { flex: none; display: inline-block; vertical-align: baseline; margin: 0 0.2em; }",
      # {space 2cm}, {space} (what is left of its line), ::: center and ::: right
      "  .space { display: inline-block; } .stretch { flex: 1 1 0; } .fill-line { text-indent: 0; }",
