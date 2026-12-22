@@ -5,6 +5,7 @@ and work out the fonts by itself, a little differently each time. Now read_note(
 does it, and the exporters only write what it found in their own way.
 """
 import dataclasses
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,7 +14,8 @@ from marklatex import assets
 from marklatex.markup.front_matter import is_khmer_digits, note_title, split_front_matter
 from marklatex.markup.khmer import has_khmer
 from marklatex.markup.latex.includes import Find, has_includes, with_includes
-from marklatex.markup.parser import Block, parse_body, with_own_lengths
+from marklatex.markup.parser import FENCED_CODE, Block, every_block, in_words, parse_body, with_own_lengths
+from marklatex.markup.styles import Sheet, read_sheet, title_of, with_styles
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,7 @@ class Note:
     body: str                    # the text under them
     blocks: list[Block]          # the body, parsed
     khmer: bool                  # Khmer in it, its header or footer, or its page numbers
+    problems: tuple[str, ...] = ()   # what in its style (style: school) couldn't be read or found
 
 
 def read_note(text: str, title: str, folder: Path | None = None) -> Note:
@@ -32,10 +35,83 @@ def read_note(text: str, title: str, folder: Path | None = None) -> Note:
     settings, body = split_front_matter(text)
     if folder is not None and has_includes(body):
         body = with_includes(body, notes_in(folder), (title.casefold(),))
-    settings = with_own_lengths(settings, body)            # (\\setlength in the note)
-    khmer = has_khmer(body) or has_khmer(" ".join(settings.values())) or is_khmer_digits(settings)
     read = None if folder is None else files_in(folder)
-    return Note(text, note_title(settings, title), settings, body, parse_body(settings, body, read), khmer)
+    sheet, body = note_sheet(settings, body, read)         # style: school, or its ```style block
+    problems = list(sheet.problems)
+    if sheet.used or "{style" in body:
+        body = in_words(lambda words: with_styles(words, sheet, problems), body)
+    settings = sheet.under(with_own_lengths(settings, body))   # (\\setlength in the note)
+    blocks = parse_body(settings, body, read)
+    dress(blocks, sheet)
+    titles = " ".join(block.title for block in every_block(blocks) if block.kind == "styled")
+    khmer = has_khmer(body) or has_khmer(" ".join(settings.values()) + titles) or is_khmer_digits(settings)
+    return Note(text, note_title(settings, title), settings, body, blocks, khmer,
+                tuple(dict.fromkeys(problems)))
+
+
+STYLES = ("{name}.style", "styles/{name}.style")          # where in the notes folder a style is
+
+
+def note_sheet(settings: dict[str, str], body: str, read: Callable[[str], str | None] | None
+               ) -> tuple[Sheet, str]:
+    """The styles a note asks for: "style: school" (or several: "style: school, exam"), and the
+    ```style blocks in it, which are taken out of it. Each goes over the ones before it."""
+    sheet = Sheet()
+    for name in filter(None, (part.strip() for part in settings.get("style", "").split(","))):
+        sheet = style_called(name.removesuffix(".style"), read).over(sheet)
+    blocks, body = style_blocks(body)
+    for block in blocks:
+        sheet = read_sheet(block, "```style").over(sheet)
+    return (sheet.without_fonts() if settings.get("heading-font") else sheet), body
+
+
+def style_blocks(body: str) -> tuple[list[str], str]:
+    """What is in a note's ```style blocks, and the note without them. One inside a longer
+    fence (````), or moved in, is an example: it stays."""
+    if "```style" not in body:
+        return [], body
+    found: list[str] = []
+
+    def take(block: re.Match[str]) -> str:
+        first, _, rest = block[0].partition("\n")
+        if first.rstrip() != "```style":
+            return block[0]
+        found.append(rest.rstrip("\n").rpartition("\n")[0])      # (without the closing fence)
+        return ""
+    body = re.sub(FENCED_CODE + r"\n?", take, body.replace("\r\n", "\n"), flags=re.MULTILINE | re.DOTALL)
+    return found, body
+
+
+def style_called(name: str, read: Callable[[str], str | None] | None) -> Sheet:
+    """The style school: school.style in the notes folder (or its styles folder), or a note
+    called school with ```style blocks in it, or one that comes with the app."""
+    for place in STYLES if read else ():
+        text = read(place.format(name=name)) if read else None
+        if text is not None:
+            return read_sheet(text, f"{name}.style")
+    note = read(f"{name}.md") if read else None
+    if note is not None and (blocks := style_blocks(note)[0]):
+        return read_sheet("\n".join(blocks), f"the note {name}")
+    own = assets.STYLES / f"{name}.style"
+    if own.parent == assets.STYLES and own.is_file():
+        return read_sheet(own.read_text(encoding="utf-8"), own.name)
+    return Sheet(problems=[f'no style called "{name}": there is no {name}.style in the notes folder'],
+                 used=True)
+
+
+def dress(blocks: list[Block], sheet: Sheet) -> None:
+    """Give a note's blocks the looks its styles say, and a "::: theorem" block its title."""
+    if not sheet.used:
+        return
+    count: dict[str, int] = {}
+    for block in every_block(blocks):
+        if block.kind == "heading":
+            block.look = sheet.heading(block.level, block.style.split())
+        elif block.kind == "styled":
+            block.look = sheet.named(block.style)
+            count[block.style] = count.get(block.style, 0) + 1
+            if block.look is not None:
+                block.title = title_of(block.look, block.title, count[block.style])
 
 
 def notes_in(folder: Path) -> Find:

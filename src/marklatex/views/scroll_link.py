@@ -20,7 +20,7 @@ from operator import itemgetter
 
 from marklatex.views.repaint import draw_again
 
-FENCE = re.compile(r"^\s{0,3}(```|~~~)")
+FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 LATEX_HEADING = re.compile(r"^\s*\\(?:chapter|section|subsection|subsubsection)\*?\{(.+)\}")
 ATTRIBUTES = re.compile(r"\{[#.][^}]*\}\s*$")              # ## Lesson {.band .blue}, {#label}
@@ -46,11 +46,11 @@ def source_headings(text):
     """(line, words) of each heading in the note's text: # Markdown ones and \\section{}
     ones, not in the settings at the top or in a ``` block. Lines count from 1."""
     lines = text.split("\n")
-    found, inside = [], False
+    found, inside = [], ""
     for number in range(body_start(lines), len(lines)):
         line = lines[number]
-        if FENCE.match(line):
-            inside = not inside
+        if (fence := FENCE.match(line)) and fence[1].startswith(inside):    # (```` holds ``` as words)
+            inside = "" if inside else fence[1]
             continue
         if inside:
             continue

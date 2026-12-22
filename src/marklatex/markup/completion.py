@@ -19,7 +19,7 @@ from marklatex.markup import list_looks, plot
 from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.format import Change
 from marklatex.markup.front_matter import ALERT_KINDS, FONT_SETTINGS, NOTE_SETTINGS
-from marklatex.markup.parser import MATH_FENCES, TABLE_LINES, is_fence
+from marklatex.markup.parser import MATH_FENCES, TABLE_LINES, ends_fence, is_fence
 from marklatex.markup.shapes import BOX, SHAPES
 
 CURSOR = "‸"
@@ -189,11 +189,13 @@ def where(text: str, offset: int) -> tuple[str, str]:
     line = lines[-1]
     if lines[0].strip() == "---" and len(lines) > 1 and all(SETTING_LINE.match(row) for row in lines[1:-1]):
         return "settings", line                          # (a --- rule with words under it isn't)
-    fence, math = "", False
+    fence, opening, math = "", "", False
     for row in lines[:-1]:
-        if is_fence(row):
-            fence = "" if fence else (row.strip()[3:].split() or ["code"])[0]
-        elif not fence and row.strip().startswith(MATH_OPENERS) and not closed_on_line(row):
+        if fence:
+            fence, opening = ("", "") if ends_fence(row, opening) else (fence, opening)
+        elif is_fence(row):
+            fence, opening = (row.strip().strip("`").split() or ["code"])[0], row
+        elif row.strip().startswith(MATH_OPENERS) and not closed_on_line(row):
             math = not math                                # $$ on its own line opens or closes
     if fence:
         return (fence if fence in ("plot", "variation") else "code"), line

@@ -148,6 +148,8 @@ NOTE_SETTINGS = {
     "list-numbers": NoteSetting(help="I pink square, ក yellow diamond, ១ blue circle"),
     "bullets": NoteSetting(help="• red, –: a list's, then an inner list's"),
     "khmer-font": NoteSetting(help="Khmer letters' font: Moul"),
+    "text-color": NoteSetting(COLOUR_NAMES, "the words' colour"),
+    "style": NoteSetting(help="school: how everything looks, from school.style"),
     "paper": NoteSetting("a4 a5 a3 a6 b5 letter legal", "the paper; a5 landscape turns it"),
     "orientation": NoteSetting("portrait landscape", "the paper upright or turned"),
     "margin": NoteSetting(help="2cm, or 2cm 3cm: top and bottom, sides"),

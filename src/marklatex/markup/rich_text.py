@@ -10,7 +10,7 @@ in plain Python, so it can be tested without a window.
 """
 import dataclasses
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from marklatex.markup import plot
@@ -20,9 +20,10 @@ from marklatex.markup.latex.index import places as index_places
 from marklatex.markup.latex.references import CONTENTS
 from marklatex.markup.latex.table_spans import Cell, has_spans, merged
 from marklatex.markup.list_looks import BULLETS, shown_marker
-from marklatex.markup.parser import Block, Span, fill_length, parse, parse_inline, task
+from marklatex.markup.parser import Block, Span, fill_length, parse, parse_inline, plain_words, task
 from marklatex.markup.shapes import BOX as BOXED
 from marklatex.markup.shapes import shape_of
+from marklatex.markup.styles import Look
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
 FONT = "font:"                  # a tag like "font:Moul": these words in the font Moul
@@ -35,6 +36,8 @@ SPREAD = "spread:"              # a tag on all of such a line: "spread:2", it ha
 FIRST = "first:"                # a tag like "first:10mm": this line starts further in (indent: 1cm)
 INSIDE = "inside:"              # ... or this one and all its other lines (::: indent 1cm)
 SHAPE = "shape:"                # a tag like "shape:.circle .blue": in a shape (shapes.py)
+LOOK = "look:"                  # a tag like "look:color: red; bold: yes": words in a style (styles.py)
+BLOCK_LOOK = "block:"           # ... and one on all of a heading, or of a ::: theorem block
 DOWN = "down:"                  # a tag like "down:10mm": an empty line that tall ({vspace 1cm})
 PLACES = {"center": "centered", "right": "at_right"}   # ::: center, ::: right -> their tags
 MARKERS_APART = "  "            # after each marker in a marker's run: "VI.  ក.  "
@@ -90,6 +93,9 @@ def inline_runs(text: str, base: str) -> list[Run]:
             runs += badge_runs(span, base, "badge")
         elif span.kind == "shape":                       # [1]{.circle .blue}, [words]{.box}
             runs += shape_runs(span, base)
+        elif span.kind == "styled":                      # [words]{.key}: the view knows how to
+            runs += [Run(run.text, (*run.tags, LOOK + span.target), run.target)       # show its look
+                     for run in inline_runs(span.text, base)]
         elif span.kind == "font":                        # [សាលា]{font="Moul"}: the view finds
             runs.append(Run(span.text, (base, FONT + span.target)))   # the font (FONT in front)
         elif span.kind == "color":                       # [words]{color=red}: the view colours
@@ -145,10 +151,6 @@ def shape_runs(span: Span, base: str) -> list[Run]:
                     for run in inline_runs(span.text, base)), edge]
 
 
-def plain_words(text: str) -> str:
-    return "".join(span.text for span in parse_inline(text))
-
-
 def space_run(length: str, base: str) -> Run:
     return Run(" ", (base, SPACE + length)) if length else Run("\t", (base, STRETCH))
 
@@ -191,7 +193,7 @@ def glue_punctuation(runs: list[Run]) -> list[Run]:
         before = glued[-1] if glued else None
         found = PUNCTUATION.match(run.text) if "math" not in run.tags else None
         if before is not None and "math" in before.tags and found and len(run.tags) == 1 \
-                and not any(tag.startswith(COLOR) for tag in before.tags):
+                and not any(tag.startswith((COLOR, LOOK)) for tag in before.tags):
             glued[-1] = Run(before.text + found[0], before.tags, before.target)
             run = Run(run.text[found.end():], run.tags, run.target)
             if not run.text:
@@ -207,13 +209,16 @@ def heading_runs(text: str, tag: str) -> list[Run]:
     runs: list[Run] = []
     words = ""
     for span in parse_inline(text):
-        if span.kind in ("math", "code", "badge", "shape", "font", "space", "break"):
+        if span.kind in ("math", "code", "badge", "shape", "font", "space", "break", "styled"):
             if words:
                 runs.append(Run(words, (tag,)))
             if span.kind == "badge":                     # in a heading: the heading's size
                 runs += badge_runs(span, tag)
             elif span.kind == "shape":
                 runs += shape_runs(span, tag)
+            elif span.kind == "styled":
+                runs += [Run(run.text, (*run.tags, LOOK + span.target), run.target)
+                         for run in inline_runs(span.text, tag)]
             elif span.kind == "font":
                 runs.append(Run(span.text, (tag, FONT + span.target)))
             elif span.kind == "space":
@@ -306,6 +311,8 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             elif look.colour:                           # its words in a colour
                 looks += (f"heading_{look.colour}",)
             looks += ("centered",) * look.center + ("underlined",) * look.underline
+            if block.look:                              # as the note's style says (styles.py)
+                looks = block_looks(block.look)
             runs += [Run(run.text, run.tags + looks, run.target) for run in heading_runs(block.text, tag)]
         elif block.kind == "code" and block.language == "plot":   # a graph or drawing (markup/plot/)
             side = (f"plot_{plot.alignment(block.text)}",) * (plot.alignment(block.text) != "center")
@@ -396,6 +403,8 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             runs.append(Run("\n", ("gap", DOWN + block.style)))
         elif block.kind == "placed":                     # ::: center, ::: right
             runs += [placed(run, block.style) for run in block_runs(block.blocks)]
+        elif block.kind == "styled":                     # ::: theorem: a style of the note's own
+            runs += styled_runs(block, block.look or Look())
         elif block.kind == "indented":                   # ::: indent 1cm
             runs += [moved_in(run, block.style) for run in block_runs(block.blocks)]
         elif block.kind == "quote":
@@ -418,6 +427,38 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
                                    for run in line_runs[:end]]
             runs += line_runs
     return runs
+
+
+def block_looks(look: Look) -> tuple[str, ...]:
+    """The tags of a heading, or of what is in a ::: theorem, for its style."""
+    side = PLACES.get(look.get("align"), "")
+    return (BLOCK_LOOK + look.without(("title", "align")).written(), *filter(None, (side,)))
+
+
+def styled_runs(block: Block, look: Look) -> list[Run | Table]:
+    """::: theorem ... :::: like a frame, in the colours of its style, its title in bold."""
+    runs: list[Run | Table] = []
+    boxed = {"p": "alert", "li": "alert_li"} if look.is_box() else {}
+    if block.title:
+        own = Look(tuple((name.removeprefix("title-"), value) for name, value in look.said
+                         if name in ("title-color", "title-background", "title-font")))
+        first = "alert_title" if boxed else "p"
+        title = [Run(run.text, (*run.tags, "bold"), run.target) for run in inline_runs(block.title, first)]
+        looks = own.over(look.only(("color", "background", "font", "size", *(
+            name for name in look.values if name.startswith("border")))))
+        runs += [Run(run.text, (*run.tags, BLOCK_LOOK + looks.written()), run.target)
+                 for run in [*title, Run("\n", (first,))]]
+    for run in block_runs(block.blocks):
+        run = inside_box(retag(run, boxed)) if boxed else run
+        runs.append(run if isinstance(run, Table) else
+                    Run(run.text, (*run.tags, *block_looks(look)), run.target))
+    moved = look.get("indent")
+    return [*(moved_in(run, moved) if moved else run for run in runs), Run("\n", ("gap",))]
+
+
+def problem_runs(problems: Iterable[str]) -> list[Run | Table]:
+    """What is wrong in a note's style, in small red lines at its top."""
+    return [Run(f"style: {problem}\n", ("style_problem", "math_error")) for problem in problems]
 
 
 def in_cell(cell: list[Run]) -> list[Run]:

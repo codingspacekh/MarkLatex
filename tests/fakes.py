@@ -151,6 +151,9 @@ class FakePreview:
     def set_spacing(self, spacing):
         self.spacing = spacing
 
+    def set_text_color(self, color):
+        self.text_color = color
+
     def clear(self):
         self.runs = None
 

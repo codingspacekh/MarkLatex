@@ -25,9 +25,10 @@ class TableWriter:
     EDGE = 1.5                                            # mm before the first and after the last
     PAD = 1.3                                             # mm above and below the words in a row
 
-    def __init__(self, pdf: FPDF, indent: float = 0):
+    def __init__(self, pdf: FPDF, indent: float = 0, color: tuple[int, int, int] = TEXT_COLOR, own: str = ""):
         self.pdf, self.indent = pdf, indent
-        self.words = Words(pdf, self.SIZE, gap=0.2 * self.SIZE / pdf.k)
+        self.color, self.own = color, own                 # its words' colour, and font (a style's)
+        self.words = Words(pdf, self.SIZE, gap=0.2 * self.SIZE / pdf.k, own=own)
         self.plain = False                                # a ::: grid: no header, no lines
         self.header = True                                # its first row is a header (not in a form)
         self.lines: set[str] = set()                      # ::: table no-lines, all-lines, box
@@ -35,7 +36,7 @@ class TableWriter:
         self.cells: list[list[Cell]] = []                 # the rows' cells (measure)
 
     def pieces(self, cell: str, header: bool) -> list[Piece]:
-        return self.words.pieces(cell, "B" if header else "")
+        return self.words.pieces(cell, "B" if header else "", self.color)
 
     def measure(self, block: Block) -> tuple[list[list[Placed]], list[float], list[float], list[str]]:
         """The table laid out: each row's cells (each with its lines), each row's height,
@@ -46,7 +47,7 @@ class TableWriter:
         self.plain = block.plain                          # a ::: grid: no header, no lines
         self.header = not block.plain and not block.style.startswith("headless")    # | | | on top: a form
         if block.plain:                                    # answers A to E: as big as the text,
-            self.words = Words(pdf, SIZE, gap=0.2 * SIZE / pdf.k)   # close together
+            self.words = Words(pdf, SIZE, gap=0.2 * SIZE / pdf.k, own=self.own)   # close together
             self.PAD = 0.6
         self.lines = set(block.style.split())
         words = self.words
@@ -183,7 +184,8 @@ class TableWriter:
             align: list[str], left: float, right: float, header: bool) -> None:
         pdf, words = self.pdf, self.words
         top, height = pdf.get_y(), heights[number]
-        if header:                                         # the header row is shaded
+        if header and min(self.color) < 200:               # the header row is shaded (not under white
+                                                           # words, in a dark box)
             pdf.set_fill_color(*CODE_BACKGROUND)
             pdf.rect(left, top, right - left, height, style="F")
         single = [lines for cell, lines in cells if cell.rows == 1]

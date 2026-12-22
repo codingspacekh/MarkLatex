@@ -200,6 +200,8 @@ A PDF needs the font's own file: .ttf, .otf, or .ttc (one file holding several f
 
 ## Your own house style
 
+A style file says it once for all your notes: colours of headings, boxes for theorems, your own named looks. See [[Cheat sheet - Your own styles]]. Or keep a template:
+
 1. Make a note called "Template - My school exam" with the settings you like, a front page, and empty parts.
 2. For each new paper, open it, select all, copy, and paste into a new note.
 3. Change the title and write the questions: the look comes with it.

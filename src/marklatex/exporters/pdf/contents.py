@@ -17,7 +17,7 @@ from marklatex.exporters.pdf.fonts import fonts, safe, width_of
 from marklatex.exporters.pdf.page import NotesPDF
 from marklatex.exporters.pdf.style import LINE, MUTED, SIZE, TEXT_COLOR
 from marklatex.markup.latex.references import CONTENTS, CONTENTS_LEVELS
-from marklatex.markup.parser import parse_inline
+from marklatex.markup.parser import plain_words
 
 ENTRY = LINE * 1.25                    # mm from one heading in the contents to the next
 TITLE_SIZE = 16                        # points: as a ## heading
@@ -26,7 +26,7 @@ INDENT = 7.0                           # mm in for each level down
 
 def plain(words: str) -> str:
     """A heading's words without their marks (**, `, $): for the outline and the contents."""
-    return " ".join("".join(span.text for span in parse_inline(words)).split())
+    return " ".join(plain_words(words).split())
 
 
 def start_section(pdf: FPDF, words: str, level: int) -> None:

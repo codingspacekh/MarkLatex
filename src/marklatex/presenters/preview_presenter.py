@@ -2,7 +2,7 @@ from dataclasses import replace
 
 from marklatex.markup.note import read_note
 from marklatex.markup.parser import is_web_address
-from marklatex.markup.rich_text import NOTE_LINK, Table, backlink_runs, block_runs
+from marklatex.markup.rich_text import NOTE_LINK, Table, backlink_runs, block_runs, problem_runs
 from marklatex.markup.spacing import spacing
 from marklatex.models.note_index import NoteIndex, current_texts
 from marklatex.models.settings import clamp_split
@@ -67,7 +67,9 @@ class PreviewPresenter:
                                     note.settings.get("khmer-font", "").strip(), folder,
                                     note.settings.get("heading-font", "").strip())
         self.preview.set_spacing(spacing(note.settings))
+        self.preview.set_text_color(note.settings.get("text-color", ""))
         runs = [self.with_full_path(run, folder) for run in block_runs(note.blocks)]
+        runs = problem_runs(note.problems) + runs        # what its style (style: school) has wrong
         self.preview.show_runs(runs + backlink_runs(self.backlinks))
 
     def find_backlinks(self):

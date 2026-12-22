@@ -508,6 +508,33 @@ in markup/formulas/formula.py). Formulas are drawn a little bigger than the word
 so their Khmer words are drawn a little smaller again: the same size as the text.
 Words in a drawing can mix the two as well: `text: (2, 4) "ចំណុច $M(2, 4)$"`.
 
+## Your own styles
+
+How headings, blocks and words look can be written once, like a web page's CSS, for as many
+notes as you like. In `school.style`, next to the notes (or in a ```` ```style ```` block of a
+note called `school`, or of the note itself):
+
+```css
+page     { paper: a4; margin: 2cm }
+h2       { color: blue; font: Moul; size: 16; border-bottom: 1 solid; space-above: 8mm }
+.theorem { background: #fff8e1; border-left: 3 solid orange; padding: 4mm; title: "Theorem {number}" }
+.key     { color: red; bold: yes }
+```
+
+A note asks for it with `style: school` in its settings, and uses the names with a dot:
+
+```markdown
+::: theorem Pythagoras
+The [longest side]{.key} is $c$.
+:::
+```
+
+The PDF, the web page and the LaTeX file follow it; the preview shows its colours, fonts and
+sizes, and a pale box where there are lines. The note's own settings win over it. What a
+style says that can't be read is told, with its line, at the top of the preview and after an
+export. Every name and value is in the app's guide "Your own styles" (markup/styles.py reads
+them).
+
 ## Fonts
 
 A note can choose its own fonts in its settings at the top, and a few words can have

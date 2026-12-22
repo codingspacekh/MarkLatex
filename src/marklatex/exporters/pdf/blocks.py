@@ -4,6 +4,7 @@ frames, formulas, drawings. fpdf2 can draw simple HTML, so some go in as HTML
 import dataclasses
 import io
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from fpdf import FPDF
@@ -11,8 +12,9 @@ from PIL import Image
 
 from marklatex.exporters.base import Exporter
 from marklatex.exporters.html_renderer import block_html
+from marklatex.exporters.pdf.boxes import draw_box, on_paper
 from marklatex.exporters.pdf.contents import keep_pages, start_section
-from marklatex.exporters.pdf.fonts import fonts, safe, width_of
+from marklatex.exporters.pdf.fonts import fonts, note_font, safe, width_of
 from marklatex.exporters.pdf.page import (
     NotesPDF,
     at_page_top,
@@ -35,7 +37,7 @@ from marklatex.exporters.pdf.style import (
     rgb,
 )
 from marklatex.exporters.pdf.tables import TableWriter
-from marklatex.exporters.pdf.words import CODE_SCALE, Piece, Words, spread, unstretched
+from marklatex.exporters.pdf.words import CODE_SCALE, Piece, Words, spread, styled_letters, unstretched
 from marklatex.markup import plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look
 from marklatex.markup.formulas import formula
@@ -44,9 +46,11 @@ from marklatex.markup.list_layout import EDGE, GAP, column
 from marklatex.markup.list_looks import BULLETS, shown_marker
 from marklatex.markup.parser import Block, as_written, parse_inline, task
 from marklatex.markup.spacing import Length, Spacing
+from marklatex.markup.styles import Look
 
 PICTURE_WIDTH = 300                     # a picture's width, in fpdf2's pixels (72 to the inch)
 PROBLEM = (207, 34, 46)                 # red: a line of a ```plot block that couldn't be read
+HEADING_PADDING = ("1mm", "2.5mm")      # round a heading's words in its style's box
 CAPTION_ROOM = 3 * LINE                 # room under a picture or table for its caption (mm), with
                                         # the gaps between them
 
@@ -110,9 +114,10 @@ def flows_beside(block: Block) -> bool:
         flows_beside(inner) for under in block.nested.values() for inner in under)
 
 
-def display_formula(latex: str, pdf: FPDF) -> formula.Formula | None:
+def display_formula(latex: str, pdf: FPDF, color: tuple[int, int, int] = TEXT_COLOR,
+                    size: float = SIZE) -> formula.Formula | None:
     """A formula on a line of its own ($$ ... $$), drawn a little bigger than the text."""
-    return formula.draw(latex, SIZE * fonts(pdf).math_scale * 1.12, "#%02x%02x%02x" % TEXT_COLOR,
+    return formula.draw(latex, size * fonts(pdf).math_scale * 1.12, "#%02x%02x%02x" % color,
                         dpi=DPI, display=True)
 
 
@@ -125,13 +130,13 @@ def sized(source: str, pdf: FPDF) -> float:
 
 HERE = ("math", "table", "quote", "frame", "rule", "code", "pagebreak",   # always drawn_here
         "definitions", "footnotes", "toc", "caption", "bibliography", "index",
-        "space", "placed", "indented")
+        "space", "placed", "indented", "styled")
 
 
 def drawn_here(block: Block) -> bool:
     """Words, formulas, tables, quotes, code and rules are laid out by this file.
     A paragraph with a picture goes in as HTML, which fpdf2 draws well."""
-    if block.kind in HERE or block.nested or block.small:
+    if block.kind in HERE or block.nested or block.small or block.look:
         return True
     if block.kind not in ("heading", "paragraph", "list", "numbered"):
         return False
@@ -174,7 +179,10 @@ class BlockWriter:
 
     def __init__(self, pdf: FPDF, html: HtmlWriter):
         self.pdf, self.html = pdf, html
-        self.size: float = SIZE                           # points
+        self.base: float = SIZE                           # points: the text's size here (a style's)
+        self.size: float = SIZE                           # ... and of the words being written
+        self.letters = ""                                 # "B" in a bold style
+        self.own = ""                                     # a style's font
         self.spacing: Spacing = getattr(pdf, "spacing", None) or Spacing()   # indent:, line-spacing: ...
         self.text_line: float = LINE * self.spacing.line  # mm: from one line of text to the next
         self.line: float = self.text_line                 # ... of the words being written
@@ -185,7 +193,7 @@ class BlockWriter:
         self.lead: list[Mark] = []                        # VI. ក.: the "VI." before ក.
         self.beside_formula: list[Mark] = []              # 3. $$x$$: its "3."
         self.italic = False                               # True inside a quote
-        self.color: tuple[int, int, int] = TEXT_COLOR     # the words' colour
+        self.color: tuple[int, int, int] = getattr(pdf, "ink", TEXT_COLOR)   # the words' colour
         self.justify = getattr(pdf, "justify", False) is True   # align: justify
 
     def write(self, block: Block, following: Block | None = None, then: Block | None = None) -> None:
@@ -195,7 +203,7 @@ class BlockWriter:
         pdf = self.pdf
         if block.small:                                   # ::: small: small grey words
             saved = self.size, self.line, self.color
-            self.size, self.line, self.color = SIZE * SMALL, self.text_line * SMALL, MUTED
+            self.size, self.line, self.color = self.base * SMALL, self.text_line * SMALL, MUTED
             self.write(dataclasses.replace(block, small=False), following, then)
             self.size, self.line, self.color = saved
             pdf.set_text_color(*self.color)
@@ -223,11 +231,14 @@ class BlockWriter:
                 self.write(inner, *after[:2])
             self.align, self.indent = before
             return
+        if block.kind == "styled":                        # ::: theorem: a style of the note's own
+            self.styled(block)
+            return
         if block.kind == "math":
             self.display(block.text, block.number, left=block.style == "left", rows=block.row_numbers,
                          on_last_row=block.environment == "multline")
         elif block.kind == "table":
-            writer = TableWriter(pdf, self.indent + self.beside_table(block))
+            writer = TableWriter(pdf, self.indent + self.beside_table(block), self.color, self.own)
             whole = writer.whole_height(block) if captioned(following) else None
             if whole is not None and pdf.get_y() + whole + CAPTION_ROOM > pdf.page_break_trigger \
                     and not at_page_top(pdf):
@@ -264,7 +275,7 @@ class BlockWriter:
             if pdf.get_y() + LINE + under > pdf.page_break_trigger and not at_page_top(pdf):
                 next_area(pdf)
             size, line = self.size, self.line
-            self.size, self.line = SIZE * SMALL, LINE * SMALL
+            self.size, self.line = self.base * SMALL, LINE * SMALL
             pdf.ln(LINE * 0.15)
             self.lines([block.text], indent=self.indent, italic=self.italic, center=True)
             pdf.ln(LINE * (0 if above_table else 0.5))     # (a table has room above it)
@@ -280,7 +291,7 @@ class BlockWriter:
             pdf.set_draw_color(0)
             pdf.ln(LINE * 0.3)
             size, line = self.size, self.line
-            self.size, self.line = SIZE * SMALL, LINE * SMALL
+            self.size, self.line = self.base * SMALL, LINE * SMALL
             self.marked_lines([f"{n}." for n in range(1, len(block.items) + 1)], block.items,
                               self.indent + EDGE * self.size / pdf.k)
             self.size, self.line = size, line
@@ -311,12 +322,15 @@ class BlockWriter:
             self.html.write(block, self.align)
             pdf.set_left_margin(pdf.l_margin - self.indent)
         elif block.kind == "heading":
-            self.size, space = HEADINGS[block.level]
+            self.size, space = self.heading_size(block)
             self.line = self.size / pdf.k * 1.25           # the font's height and a little more
             heading = self.line * (1 + len(block.text) // 70) + space + (1.5 if block.level <= 2 else 0)
+            if block.look:
+                sides = self.box_sides(block.look, HEADING_PADDING)
+                heading += sides["top"] + sides["bottom"]
             under = self.least(following)
             if following is not None and following.kind == "heading":   # ### then ####: the
-                size, gap = HEADINGS[following.level]                    # second one keeps with
+                size, gap = self.heading_size(following)                 # second one keeps with
                 under = gap + size / pdf.k * 1.25 + self.least(then)     # its block, so both do
             if following is not None and following.kind == "paragraph" and self.drawing_after(then):
                 together = sum(self.line_heights(following.text)) + self.least(then)
@@ -328,6 +342,10 @@ class BlockWriter:
                 pdf.ln(space)
             start_section(pdf, block.text, block.level)    # (the outline, and the contents)
             look = heading_look(block.style)               # ## Answer {.center .blue} ...
+            if block.look:
+                self.styled_heading(block, block.look)
+                self.size, self.line = self.base, self.text_line
+                return
             if look.band:                                  # ## Lesson {.band}: in a coloured band
                 self.band(block)
             else:
@@ -339,7 +357,7 @@ class BlockWriter:
                 pdf.line(pdf.l_margin + self.indent, pdf.get_y(), pdf.l_margin + pdf.epw, pdf.get_y())
                 pdf.set_draw_color(0)
                 pdf.ln(1.5)
-            self.size, self.line = SIZE, self.text_line
+            self.size, self.line = self.base, self.text_line
             return                                         # the next block brings its own space
         elif block.kind == "paragraph":
             if self.keeps_with_next(block, following):      # a question stays with its figure,
@@ -367,7 +385,7 @@ class BlockWriter:
         """In ::: center or ::: right: how far in a table goes (mm)."""
         if not self.align:
             return 0
-        _, _, widths, _ = TableWriter(self.pdf, self.indent).measure(block)
+        _, _, widths, _ = TableWriter(self.pdf, self.indent, self.color, self.own).measure(block)
         width = sum(widths) + TableWriter.GAP * (len(widths) - 1) + 2 * TableWriter.EDGE
         spare = max(0.0, self.pdf.epw - self.indent - width - 0.1)
         return spare / 2 if self.align == "center" else spare
@@ -453,7 +471,7 @@ class BlockWriter:
         return self.least(block)
 
     def marker_width(self, marker: str) -> float:
-        measure = Words(self.pdf, self.size, gap=0)
+        measure = Words(self.pdf, self.size, gap=0, own=self.own)
         return measure.width(measure.pieces(marker))
 
     def marked_lines(self, markers: list[str], items: list[str], indent: float = 0) -> None:
@@ -507,7 +525,7 @@ class BlockWriter:
         """The lines of a ```plot block that couldn't be read, small and red under its
         drawing, as in the preview."""
         size, line = self.size, self.line
-        self.size, self.line = SIZE * SMALL, LINE * SMALL
+        self.size, self.line = self.base * SMALL, LINE * SMALL
         self.lines([as_written(f"plot: {problem}") for problem in problems], indent=self.indent,
                    color=PROBLEM)
         self.size, self.line = size, line
@@ -564,15 +582,17 @@ class BlockWriter:
             return self.mm(block.style) + 2 * LINE
         if block.kind in ("placed", "indented"):
             return self.least(block.blocks[0]) if block.blocks else 0
+        if block.kind == "styled":
+            return self.space_before(block.look or Look()) + self.styled_least(block)
         if block.kind == "heading":
-            size, space = HEADINGS[block.level]
+            size, space = self.heading_size(block)
             return space + size / self.pdf.k * 1.25 + 2 * LINE
         if block.kind == "math":
-            drawn = display_formula(block.text, self.pdf)
+            drawn = display_formula(block.text, self.pdf, size=self.base)
             return (drawn.height * MM / DPI if drawn else LINE) + 2 * LINE
         if block.kind == "table":                          # a small table: all of it (it isn't
-            whole = TableWriter(self.pdf, self.indent).whole_height(block)   # split); else its
-            if whole is not None:                                             # header and first row
+            whole = TableWriter(self.pdf, self.indent, self.color, self.own).whole_height(block)   # split);
+            if whole is not None:                          # else its header and first row
                 return whole
             return 1.5 * LINE if block.plain else 4 * LINE  # (a grid has no header)
         if block.kind == "code" and block.language == "plot":
@@ -613,9 +633,9 @@ class BlockWriter:
         """How tall each line of these words will be (mm), wrapped to the column (or, in a list,
         to what is right of indent)."""
         room = self.pdf.epw - (self.indent + 12 if indent is None else indent)
-        words = Words(self.pdf, SIZE, gap=self.text_line - SIZE / self.pdf.k)
+        words = Words(self.pdf, self.base, gap=self.text_line - self.base / self.pdf.k, own=self.own)
         return [words.line_height(line)
-                for line in words.wrap(words.pieces(text), room, words.cutter())]
+                for line in words.wrap(words.pieces(text, self.letters), room, words.cutter())]
 
     def drawing_after(self, block: Block | None) -> bool:
         """True for a drawing that goes under the words before it (not beside them)."""
@@ -653,19 +673,20 @@ class BlockWriter:
         """::: frame: its blocks in a thin box, moved in from all four sides, with the
         box's corners in its colour (like an exam's front page). ::: frame plain: only the box."""
         pdf = self.pdf
+        assert isinstance(pdf, NotesPDF)
         pdf.ln(LINE * 0.3)
         if pdf.get_y() + self.least(block) > pdf.page_break_trigger and not at_page_top(pdf):
             next_area(pdf)
         def inside() -> None:
             saved = self.indent
             self.indent += FRAME_PAD
-            pdf.set_right_margin(pdf.r_margin + FRAME_PAD)        # (the words stop short of its right side)
+            pdf.move_right_side(FRAME_PAD)                 # (the words stop short of its right side)
             pdf.ln(FRAME_PAD * 0.6)
             for inner in block.blocks:
                 self.write(inner)
             pdf.ln(FRAME_PAD * 0.3)
             self.indent = saved
-            pdf.set_right_margin(pdf.r_margin - FRAME_PAD)
+            pdf.move_right_side(-FRAME_PAD)
         self.boxed(inside, border=None if block.style == "plain" else rgb(badge_colors(block.style)[0]),
                    plain=block.style == "plain")
         pdf.ln(LINE * 0.5)
@@ -704,6 +725,163 @@ class BlockWriter:
                     pdf.rect(left, above, width, below - above)
                 if border:
                     frame_lines(pdf, left, above, left + width, below, border)
+            behind(pdf, area[0], start if area[0] == first[0] else 0, box)
+
+    # ---------- a style of the note's own (styles.py)
+    def heading_size(self, block: Block) -> tuple[float, float]:
+        """How big a heading's letters are (points), and the space above it (mm)."""
+        size, space = HEADINGS[block.level]
+        if block.look:
+            times = block.look.times(SIZE * getattr(self.pdf, "scale", 1.0))
+            above = block.look.length("space-above")
+            size = SIZE * times if times else size
+            space = self.mm(str(above)) if above is not None else space
+        return size, space
+
+    def styled_heading(self, block: Block, look: Look) -> None:
+        """A heading as the note's style says. (The space above it is there already.)"""
+        pdf = self.pdf
+        if block.level <= 2 and look.usual_line():        # the usual line under it
+            look = look.over(Look((("border-bottom", "0.57pt solid #d0d7de"),)))
+
+        def words() -> None:
+            letters, own, align = self.letters, self.own, self.align
+            if said := look.get("align"):
+                self.align = said if said != "left" else ""
+            self.letters = styled_letters(look.only(("italic", "underline")), "")
+            chosen = note_font(pdf, look.get("font"))
+            bold = look.yes("bold") is not False and "I" not in self.letters    # (its font is bold)
+            family = fonts(pdf).heading if bold else fonts(pdf).text
+            self.own = chosen[0 if not bold else 1] if chosen else ""
+            if not bold and look.yes("bold") is not False:
+                self.letters = "B" + self.letters
+            self.lines([block.text], indent=self.indent, family=family,
+                       color=rgb(look.colour()) if look.colour() else None)
+            self.letters, self.own, self.align = letters, own, align
+        self.in_box(look, words, usual=HEADING_PADDING)
+        after = look.length("space-below")
+        pdf.ln(self.mm(str(after)) if after is not None else 1.5 if look.is_box() else 0)
+
+    def space_before(self, look: Look) -> float:
+        """The space above a "::: theorem" block (mm)."""
+        above = look.length("space-above")
+        return self.mm(str(above)) if above is not None else LINE * 0.3 * look.is_box()
+
+    def box_sides(self, look: Look, usual: tuple[str, str] = ("2mm", "3mm")) -> dict[str, float]:
+        """The room between each side of a look's box and its words, with its border (mm)."""
+        borders = look.borders()
+        return {side: self.mm(str(look.padding(side, usual)))
+                + (on_paper(self.pdf, borders[side].width) if side in borders else 0)
+                for side in ("top", "right", "bottom", "left")}
+
+    def styled_least(self, block: Block) -> float:
+        """How much of a "::: theorem" block must fit where it starts: its title and what is
+        under it, and all of its box if that is all there is."""
+        look = block.look or Look()
+        assert isinstance(self.pdf, NotesPDF)
+        sides, times = self.box_sides(look), max(look.times(self.base * self.pdf.scale) or 1, 1)
+        band = 1.6 * sides["top"] if look.back(name="title-background") else 0
+        title = LINE * 1.2 + band if block.title else 0
+        inside = self.least(block.blocks[0]) if block.blocks else LINE
+        return sides["top"] + (title + inside) * times + sides["bottom"] * (len(block.blocks) < 2)
+
+    def styled(self, block: Block) -> None:
+        """::: theorem ... :::, a style of the note's own: its blocks in the style's font, colour
+        and size, in a box with its background and borders, under its title."""
+        pdf = self.pdf
+        look = block.look or Look()
+        assert isinstance(pdf, NotesPDF)
+        after = look.length("space-below")
+        if pdf.get_y() + self.least(block) > pdf.page_break_trigger and not at_page_top(pdf):
+            next_area(pdf)                                 # no room for its first lines here
+        if not at_page_top(pdf):
+            pdf.ln(self.space_before(look))
+        saved = (self.base, self.size, self.line, self.text_line, self.letters, self.own, self.color,
+                 self.align, self.justify)
+        if times := look.times(self.base * pdf.scale):
+            self.base = self.size = self.base * times
+            self.text_line *= times
+            self.line = self.text_line
+        self.letters = styled_letters(look, self.letters)
+        self.own = (note_font(pdf, look.get("font")) or (self.own,))[0]
+        self.color = rgb(look.colour()) if look.colour() else self.color
+        if align := look.get("align"):
+            self.align = align if align in ("center", "right") else ""
+            self.justify = align == "justify"
+        self.in_box(look, lambda: self.styled_inside(block), title=lambda: self.styled_title(block, look)
+                    if block.title else None)
+        (self.base, self.size, self.line, self.text_line, self.letters, self.own, self.color,
+         self.align, self.justify) = saved
+        pdf.set_text_color(*self.color)
+        pdf.ln(self.mm(str(after)) if after is not None else LINE * 0.5)
+
+    def styled_title(self, block: Block, look: Look) -> None:
+        own, back = self.own, look.back(name="title-background")
+        self.own = (note_font(self.pdf, look.get("title-font")) or (own,))[0]
+        said = Look((("color", look.get("title-color")), ("background", look.get("title-background"))))
+        self.lines([bold_words(block.title)], indent=self.indent,
+                   color=rgb(said.colour()) if said.colour() else self.color)
+        self.own = own
+        self.pdf.ln(0 if back else -LINE * 0.1)
+
+    def styled_inside(self, block: Block) -> None:
+        for number, inner in enumerate(block.blocks):
+            self.write(inner, *block.blocks[number + 1:number + 3])
+        self.pdf.set_y(self.pdf.get_y() - self.gap_under(block.blocks[-1] if block.blocks else None))
+
+    def gap_under(self, block: Block | None) -> float:
+        """The gap a block leaves after it (mm): none is wanted before a box's lower side."""
+        if block is None or block.kind in ("heading", "space", "pagebreak", "toc") or at_page_top(self.pdf):
+            return 0
+        if block.kind in ("placed", "indented"):
+            return self.gap_under(block.blocks[-1] if block.blocks else None)
+        gap = self.spacing.paragraph_gap
+        if block.kind == "paragraph" and gap is not None:
+            return self.mm(str(gap))
+        return LINE * (0.5 + 0.6 * (block.kind in ("table", "code") and not block.plain))
+
+    def in_box(self, look: Look, content: Callable[[], None], title: Callable[[], None] | None = None,
+               usual: tuple[str, str] = ("2mm", "3mm")) -> None:
+        """Write content() (under title()), moved in from the sides of the look's box, then put
+        the box behind it, on each page and column it is on."""
+        pdf = self.pdf
+        assert isinstance(pdf, NotesPDF)
+        room = self.box_sides(look, usual)
+        outer, moved = self.indent, look.length("indent")
+        self.indent += self.mm(str(moved)) if moved is not None else 0
+        radius = look.length("radius")
+        first, top = (pdf.page, pdf.column), pdf.get_y()
+        start, start_left = len(contents(pdf, pdf.page)), self.indent
+        width = pdf.epw - self.indent
+        self.indent += room["left"]
+        pdf.move_right_side(room["right"])
+        pdf.ln(room["top"])
+        title_height = 0.0
+        if title is not None:
+            title()
+            if look.back(name="title-background") and pdf.get_y() > top:
+                pdf.ln(room["top"] * 0.6)
+                title_height = pdf.get_y() - top
+                pdf.ln(room["top"])
+        content()
+        pdf.ln(room["bottom"])
+        pdf.move_right_side(-room["right"])
+        self.indent = outer
+        if not (look.is_box() or title_height):
+            return
+        last, bottom = (pdf.page, pdf.column), pdf.get_y()
+        for area in pdf.areas(first, last):
+            above = top if area == first else pdf.t_margin
+            below = bottom if area == last else pdf.ends.get(area, float(pdf.page_break_trigger or 0))
+            if below - above < 0.5:
+                continue
+            left = pdf.column_left(area[1], area[0]) + start_left
+
+            def box(area: tuple[int, int] = area, above: float = above, below: float = below,
+                    left: float = left) -> None:
+                draw_box(pdf, look, left, above, width, below - above,
+                         self.mm(str(radius)) if radius is not None else 0,
+                         area == first, area == last, title_height)
             behind(pdf, area[0], start if area[0] == first[0] else 0, box)
 
     def code_lines(self, code: str) -> None:
@@ -758,11 +936,12 @@ class BlockWriter:
         makes each line but the last as wide as the column (align: justify); first moves
         the first line in (mm)."""
         pdf = self.pdf
-        words = Words(pdf, self.size, gap=self.line - self.size / pdf.k, family=family)
+        words = Words(pdf, self.size, gap=self.line - self.size / pdf.k, family=family, own=self.own)
         color = color or self.color
+        style = self.letters + "I" * (italic and "I" not in self.letters)
         for text in texts:
             marks = marks or []
-            rest = words.pieces(text, "I" if italic else "", color)
+            rest = words.pieces(text, style, color)
             shapes = [piece for marker, _ in marks for piece in words.pieces(marker) if piece.shape]
             if shapes:                                    # a number in a circle: its line is as tall
                 rest.insert(0, Piece(0, 0, max(piece.above for piece in shapes),
@@ -838,7 +1017,7 @@ class BlockWriter:
         Lines of equations (align) have a number for each row (rows), level with it; a
         multline's one number is level with its last row (on_last_row)."""
         pdf = self.pdf
-        drawn = display_formula(latex, pdf)
+        drawn = display_formula(latex, pdf, self.color, self.base)
         marks, self.beside_formula = self.beside_formula, []
         pdf.ln(LINE * FORMULA_GAP)
         top = pdf.get_y()
@@ -884,7 +1063,7 @@ class BlockWriter:
         """The number of a list item that starts with a formula, level with it: 3.   x = 1"""
         if marks:
             below = self.pdf.get_y()
-            self.draw_marks(Words(self.pdf, self.size, gap=0), marks, baseline, 0, self.color)
+            self.draw_marks(Words(self.pdf, self.size, gap=0, own=self.own), marks, baseline, 0, self.color)
             self.pdf.set_xy(self.pdf.l_margin, below)
             self.pdf.set_text_color(*self.color)
 

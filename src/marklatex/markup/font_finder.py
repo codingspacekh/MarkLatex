@@ -24,8 +24,10 @@ from functools import cache
 from pathlib import Path
 
 from marklatex.assets import FONTS
-from marklatex.markup.front_matter import FONT_SETTINGS, split_front_matter
-from marklatex.markup.parser import Block, parse_body, spans_of
+from marklatex.markup.front_matter import FONT_SETTINGS
+from marklatex.markup.note import read_note
+from marklatex.markup.parser import Block, every_block, spans_of
+from marklatex.markup.styles import look_of
 
 APP_FONTS = FONTS
 
@@ -132,11 +134,14 @@ def fonts_named(settings: dict[str, str], blocks: list[Block]) -> list[str]:
     """The fonts a note asks for: font: and khmer-font:, and [words]{font="..."}."""
     names = [settings[name].strip() for name in FONT_SETTINGS if settings.get(name, "").strip()]
     names += [span.target for span in spans_of(blocks, "font")]   # (not ones in ``` code)
+    looks = [block.look for block in every_block(blocks) if block.look]          # (a style's: styles.py)
+    looks += [look_of(span.target) for span in spans_of(blocks, "styled")]
+    names += [look.get(kind) for look in looks for kind in ("font", "title-font") if look.get(kind)]
     return list(dict.fromkeys(names))               # each once, in order
 
 
 def missing_fonts(text: str, notes_folder: str | Path | None) -> list[str]:
     """The fonts a note asks for that can't be found."""
-    settings, body = split_front_matter(text)
-    return [name for name in fonts_named(settings, parse_body(settings, body))
+    note = read_note(text, "", Path(notes_folder) if notes_folder else None)
+    return [name for name in fonts_named(note.settings, note.blocks)
             if find_font(name, notes_folder) is None]

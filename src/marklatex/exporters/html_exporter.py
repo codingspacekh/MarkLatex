@@ -5,7 +5,7 @@ from html import escape
 from pathlib import Path
 
 from marklatex.exporters.base import Exporter
-from marklatex.exporters.html_renderer import KHMER_WORDS, blocks_html, css_name
+from marklatex.exporters.html_renderer import KHMER_WORDS, TEXT_POINTS, blocks_html, css_name
 from marklatex.markup.alerts import (
     ALERT_COLORS,
     BADGE_COLORS,
@@ -14,6 +14,7 @@ from marklatex.markup.alerts import (
     badge_colors,
     band_colors,
     pale_band_colors,
+    word_color,
 )
 from marklatex.markup.font_finder import FontFiles, find_font, fonts_named
 from marklatex.markup.front_matter import (
@@ -118,6 +119,13 @@ BADGE_CSS = "\n".join(
      "  .toc-title { font-weight: 600; font-size: 1.15em; margin: 0 0 6px; }",
      "  nav.toc li { margin: 3px 0; } .toc-1 { padding-left: 1.5em; } .toc-2 { padding-left: 3em; }",
      "  nav.toc a { color: inherit; text-decoration: none; } nav.toc a:hover { text-decoration: underline; }",
+     # ::: theorem ... :::, a style of the note's own (styles.py; its own look is in its style="")
+     "  .styled { margin: 16px 0; display: flow-root; } .styled-title { margin: 0 0 6px; font-weight: 700; }",
+     "  .styled > :first-child, .styled-inside > :first-child { margin-top: 0; }",
+     "  .styled > :last-child, .styled-inside > :last-child { margin-bottom: 0; }",
+     "  .styled[style*='text-align'] :is(p, li, dd) { text-align: inherit; }",
+     "  .styled.titled { overflow: hidden; } .styled.titled > .styled-title { margin: 0; }",
+     "  .styled th { background: rgba(128, 128, 128, 0.15); } .styled :is(code, pre) { color: #1f2328; }",
      "  .band { padding: 4px 12px; border: none; border-radius: 4px; }",
      "  .grid { display: flex; flex-wrap: wrap; gap: 4px 1.5em; margin: 8px 0 16px; break-inside: avoid; }",
      "  .grid > div { flex: 0 1 auto; min-width: var(--share); }",
@@ -190,7 +198,7 @@ PAGE = """<!DOCTYPE html>
 <style>
   body {{ --fonts: "Source Sans 3", system-ui, sans-serif; --heading-fonts: Sora, system-ui, sans-serif; }}
   :lang(km) body {{ --fonts: "Kantumruy Pro", system-ui, sans-serif; --heading-fonts: var(--fonts); }}
-  body {{ font-family: var(--fonts); font-size: 17px; max-width: 760px;
+  body {{ --text: 17px; font-family: var(--fonts); font-size: var(--text); max-width: 760px;
          margin: 40px auto; padding: 0 16px; line-height: 1.6; color: #1f2328; }}
   h1, h2, h3, h4 {{ font-family: var(--heading-fonts); font-weight: 700; line-height: 1.25; }}
   /* a note in Khmer: Kantumruy Pro, for its Latin letters too, so they match (above) */
@@ -257,10 +265,12 @@ class HtmlExporter(Exporter):
     def write(self, note: Note, notes_folder: Path, path: Path) -> None:
         settings, title = note.settings, note.title
         words = KHMER_WORDS.set(True)
+        points = TEXT_POINTS.set(font_size(settings) or TEXT_POINTS.get())
         try:
             body = self.fix_image_paths(blocks_html(note.blocks), notes_folder, self.embed)
         finally:
             KHMER_WORDS.reset(words)
+            TEXT_POINTS.reset(points)
         scripts = MERMAID if 'class="mermaid"' in body else ""     # only pages with diagrams
         if 'class="math' in body:                                  # or with formulas
             scripts += KATEX
@@ -385,6 +395,8 @@ def text_css(settings: dict[str, str]) -> str:
         css += f"\n  p {{ margin: 0 0 {said.paragraph_gap.css()}; }}"
     if said.list_indent is not None:
         css += f"\n  ul, ol {{ padding-left: {said.list_indent.css()}; }}"
+    if colour := word_color(settings.get("text-color", "")):
+        css += f"\n  body {{ color: {colour}; }}"
     return css
 
 
@@ -411,7 +423,7 @@ def print_layout(settings: dict[str, str]) -> str:
                      "    .page-break { break-after: page; }\n"
                      "    pre, table, figure, div.math { break-inside: avoid-column; }")
     if size:
-        rules.append(f"    body {{ font-size: {min(max(size, 6), 16):g}pt; }}")
+        rules.append(f"    body {{ --text: {min(max(size, 6), 16):g}pt; }}")
     return "\n  @media print {\n" + "\n".join(rules) + "\n  }" if rules else ""
 
 

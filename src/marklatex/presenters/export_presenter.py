@@ -2,7 +2,9 @@ from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
 from marklatex.markup.font_finder import missing_fonts
+from marklatex.markup.note import read_note
 
+MOST = 8                                       # problems in a style told at once
 NEEDS_FILES = (".pdf", ".tex")                 # these put the fonts' files in: they must be found
 
 
@@ -34,6 +36,15 @@ class ExportPresenter:
         self.window.show_status(f"Exported {document.title} to {path}")
         if exporter.extension in NEEDS_FILES:
             self.tell_missing_fonts(document.text, folder)
+        self.tell_style_problems(document.text, document.name, folder)
+
+    def tell_style_problems(self, text, name, folder):
+        """What the note's style (style: school) says that can't be read, or isn't there."""
+        problems = read_note(text, name, Path(folder)).problems
+        if problems:
+            more = f"\n... and {len(problems) - MOST} more" if len(problems) > MOST else ""
+            self.window.show_info("Style problems", "The note was exported, but some of its style was "
+                                  "left out:\n\n" + "\n".join(problems[:MOST]) + more)
 
     def tell_missing_fonts(self, text, folder):
         """A font the note chooses (font: Moul) that isn't on the computer or in the

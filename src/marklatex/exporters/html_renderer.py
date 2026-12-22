@@ -22,6 +22,7 @@ from marklatex.markup.numbering import CSS_KINDS, style_parts
 from marklatex.markup.parser import Block, every_block, parse, parse_inline, task
 from marklatex.markup.shapes import shape_of
 from marklatex.markup.spacing import css_length, is_thin
+from marklatex.markup.styles import SIDES, Look, look_of
 
 ALSO_TAGS = {"bold": "strong", "italic": "em", "underline": "u", "strike": "del", "mark": "mark"}
 INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup": "sup", "underline": "u"}
@@ -29,8 +30,10 @@ INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup
 
 # [words]{color=red} leaves these as they are.
 UNCOLOURED = ("image", "badge", "shape", "fill", "space", "break", "index")
+HOLDS_WORDS = ("badge", "shape", "styled")              # their text is Markdown: read again
 
 
+TEXT_POINTS: ContextVar[float] = ContextVar("text_points", default=11.5)   # the text's size in print
 KHMER_WORDS: ContextVar[bool] = ContextVar("khmer_words", default=False)   # lines end between words
 ANCHORS: ContextVar[bool] = ContextVar("anchors", default=False)   # headings get ids (blocks_html)
 
@@ -39,7 +42,7 @@ def inline_html(text: str) -> str:
     spans = parse_inline(text)
     for span in spans:
         words = escape(span.text, quote=False)            # so "<" shows as "<", not a tag
-        if KHMER_WORDS.get() and span.kind not in ("math", "code", "kbd", "badge", "shape", "image"):
+        if KHMER_WORDS.get() and span.kind not in ("math", "code", "kbd", "image", *HOLDS_WORDS):
             words = KHMER_RUN.sub(whole_words, words)
         if span.kind == "bold":
             parts.append(f"<strong>{words}</strong>")
@@ -60,6 +63,9 @@ def inline_html(text: str) -> str:
             parts.append(f'<span class="badge badge-{escape(span.target)}">{inline_html(span.text)}</span>')
         elif span.kind == "shape":                        # [1]{.circle .blue}, [words]{.box}
             parts.append(shape_html(span.text, span.target))
+        elif span.kind == "styled":                       # [words]{.key}, as its style says
+            parts.append(f'<span style="{escape(words_css(look_of(span.target)))}">'
+                         f"{inline_html(span.text)}</span>")
         elif span.kind == "font":                         # [សាលា]{font="Moul"}: its font first,
             family = css_name(span.target)                # then the page's for letters it lacks
             parts.append(f'<span class="font" style="font-family: {family}, var(--fonts)">{words}</span>')
@@ -102,6 +108,73 @@ def whole_words(khmer: re.Match[str]) -> str:
     PDF does. Left to itself it cuts the words its own list hasn't got."""
     words = word_breaks(khmer[0])
     return khmer[0] if len(words) < 2 else f'<span class="km">{"<wbr>".join(words)}</span>'
+
+
+def words_css(look: Look) -> str:
+    """A style's words (styles.py) for the browser: "color: #d1242f; font-weight: 700"."""
+    css = [f"color: {look.colour()}"] * bool(look.colour())
+    if look.back():
+        css.append(f"background: {look.back()}; border-radius: 2px; padding: 0 0.15em")
+    return "; ".join(css + letters_css(look))
+
+
+def letters_css(look: Look, font: str = "font") -> list[str]:
+    css = []
+    if look.get(font):
+        css.append(f"font-family: {css_name(look.get(font))}, var(--fonts)")
+    if size := look.get("size"):                          # (--text: the page's own size)
+        css.append(f"font-size: {size}" if size.endswith("em") else
+                   f"font-size: calc(var(--text) * {look.times(TEXT_POINTS.get()):.4g})")
+    for name, yes, no in (("bold", "font-weight: 700", "font-weight: 400"),
+                          ("italic", "font-style: italic", "font-style: normal"),
+                          ("underline", "text-decoration: underline", "text-decoration: none")):
+        if (said := look.yes(name)) is not None:
+            css.append(yes if said else no)
+    return css
+
+
+def box_css(look: Look, usual: tuple[str, str] = ("2mm", "3mm"), padded: bool = True) -> str:
+    """... and a style's box: its background, borders, room and place."""
+    css = [f"{name}: {colour}" for name, colour in (("color", look.colour()), ("background", look.back()))
+           if colour] + letters_css(look)
+    if look.is_box() and padded:
+        css.append("padding: " + " ".join(look.padding(side, usual).css() for side in SIDES))
+    for side, border in look.borders().items():
+        width = max(border.width, 2.25) if border.style == "double" else border.width   # (3px: two lines)
+        css.append(f"border-{side}: {width:g}pt {border.style} {border.paint()}")
+    for name, wanted in (("radius", "border-radius"), ("indent", "margin-left"),
+                         ("space-above", "margin-top"), ("space-below", "margin-bottom")):
+        length = look.length(name)
+        if length is not None:
+            css.append(f"{wanted}: {length.css()}")
+    if look.get("align"):
+        css.append(f"text-align: {look.get('align')}")
+    return "; ".join(css)
+
+
+def heading_css(block: Block, look: Look) -> str:
+    """A heading's style. The line under # and ## is there unless something else is drawn."""
+    line = "" if block.level > 2 or look.usual_line() else "border-bottom: none; padding-bottom: 0; "
+    return line + box_css(look, ("1mm", "2.5mm"))
+
+
+def styled_html(block: Block) -> str:
+    """::: theorem ... :::, a style of the note's own: a <div> as the style says."""
+    look = block.look or Look()
+    inside = "\n".join(block_html(inner) for inner in block.blocks)
+    if not block.title:
+        return f'<div class="styled" style="{escape(box_css(look))}">\n{inside}\n</div>'
+    title, back = inline_html(block.title), look.back(name="title-background")
+    ink = Look((("color", look.get("title-color")), ("background", look.get("title-background")))).colour()
+    css = [f"color: {ink}"] * bool(ink) + letters_css(look.only(("title-font",)), "title-font")
+    if not back:
+        return (f'<div class="styled" style="{escape(box_css(look))}">\n<p class="styled-title" '
+                f'style="{escape("; ".join(css))}">{title}</p>\n{inside}\n</div>')
+    sides = [look.padding(side).css() for side in SIDES]  # its band is as wide as the box
+    css += [f"background: {back}", f"padding: 1.2mm {sides[1]} 1.2mm {sides[3]}"]
+    return (f'<div class="styled titled" style="{escape(box_css(look, padded=False))}">\n'
+            f'<p class="styled-title" style="{escape("; ".join(css))}">{title}</p>\n'
+            f'<div class="styled-inside" style="padding: {" ".join(sides)}">\n{inside}\n</div>\n</div>')
 
 
 def shape_html(text: str, look: str) -> str:
@@ -201,6 +274,8 @@ def block_html(block: Block) -> str:
     if block.kind == "heading":                           # ## Lesson {.band}: class="band"
         classes = f' class="{escape(block.style)}"' if block.style else ""
         anchor = f' id="{escape(heading_id(block.text))}"' if ANCHORS.get() else ""   # for a [TOC]
+        if block.look:                                    # ... or as the note's style says
+            classes += f' style="{escape(heading_css(block, block.look))}"'
         return f"<h{block.level}{anchor}{classes}>{inline_html(block.text)}</h{block.level}>"
     if block.kind == "toc":                               # [TOC]: links to the headings after it
         top = min((int(level) for level, _ in block.rows), default=1)
@@ -208,6 +283,8 @@ def block_html(block: Block) -> str:
                           f"{inline_html(words)}</a></li>" for level, words in block.rows)
         return f'<nav class="toc">\n<p class="toc-title">{CONTENTS}</p>\n<ul>\n{items}\n</ul>\n</nav>'
 
+    if block.kind == "styled":                            # ::: theorem: a style of the note's own
+        return styled_html(block)
     if block.kind == "caption":                           # Figure 1: words (captions.py)
         return f'<p class="caption">{inline_html(block.text)}</p>'
     if block.kind == "rule":

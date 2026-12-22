@@ -20,6 +20,7 @@ from marklatex.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_brea
 from marklatex.markup.parser import Span, fill_length, parse_inline
 from marklatex.markup.shapes import BOX, MIDDLE, Shape, corners, shape_of
 from marklatex.markup.shapes import size as shape_size
+from marklatex.markup.styles import Look, look_of
 
 
 @dataclass
@@ -116,6 +117,22 @@ def narrower(piece: Piece, width: float) -> Piece:
     return dataclasses.replace(piece, width=width, above=piece.above * scale, below=piece.below * scale)
 
 
+def styled_letters(look: Look, style: str) -> str:
+    """The letters' style ("BI") as a look changes it: bold: yes, italic: no ..."""
+    for name, letter in (("bold", "B"), ("italic", "I"), ("underline", "U")):
+        if (said := look.yes(name)) is not None:
+            style = style.replace(letter, "") + letter * said
+    return "".join(sorted(style, key="BIU".index))
+
+
+def resized(piece: Piece, times: float) -> Piece:
+    """A piece of words this many times as big (a number in a shape stays as it is)."""
+    if piece.shape is not None:
+        return piece
+    return dataclasses.replace(piece, **{name: getattr(piece, name) * times for name in
+                                         ("width", "space", "above", "below", "lead", "scale", "rise")})
+
+
 Cut = Callable[[list[Piece], float], "tuple[Piece, Piece] | None"]   # a word, the room -> its parts
 
 
@@ -142,13 +159,14 @@ class Words:
     itself, but gives every line the same height, so a tall formula would run into
     the line above. Here each line is as tall as its tallest piece."""
 
-    def __init__(self, pdf: FPDF, size: float, gap: float, family: str = ""):
+    def __init__(self, pdf: FPDF, size: float, gap: float, family: str = "", own: str = ""):
         self.pdf, self.size, self.gap = pdf, size, gap   # points; mm between two lines
         self.em = size / pdf.k                            # the font's size in mm
         self.fonts = fonts(pdf)
         self.family = family or self.fonts.text           # the words' font (a heading's: Sora)
         # the Khmer letters' font, if they have their own (font: Georgia in a Khmer note)
         self.khmer = self.fonts.khmer_heading if self.family == self.fonts.heading else self.fonts.khmer
+        self.own = own                                    # a style's font: for every letter it has
         self.letters: dict[tuple[str, str], Collection[int]] = {}   # (family, style) -> its letters
         self.scale = 1.0                                  # the size of the letters being measured
         self.fonts_set = 0                                # how many times font() has set one
@@ -160,7 +178,7 @@ class Words:
         font is left as cutting it leaves it (a list's marker, then a space in its font)."""
         pdf = self.pdf
         known = PIECES.setdefault(pdf, {})
-        look = (text, style, color, self.size, self.family, self.khmer)
+        look = (text, style, color, self.size, self.family, self.khmer, self.own)
         if look not in known:
             fonts_set = self.fonts_set
             found = self.cut(text, style, color)
@@ -191,6 +209,9 @@ class Words:
             if span.kind == "badge":                       # [EASY]{.green}: words on its colour
                 found += self.badge_pieces(span, style)
                 continue
+            if span.kind == "styled":                      # [words]{.key}: as its style says
+                found += self.styled_pieces(span, style, color)
+                continue
             if span.kind == "shape" and (shape := shape_of(span.target)) is not None:
                 found.append(self.shaped(span.text, style, color, shape))   # [1]{.circle .blue}
                 continue
@@ -199,6 +220,8 @@ class Words:
                 continue
             own_colour = word_color(span.target if span.kind == "color" else span.color)
             ink = rgb(own_colour) if own_colour else color    # [words]{color=red}
+            if span.kind in ("code", "kbd") and min(ink) > 200:
+                ink = TEXT_COLOR                           # (in a dark band, `code` is still on pale grey)
             if span.kind == "math":
                 drawn = formula.draw(span.text, self.size * self.fonts.math_scale, "#%02x%02x%02x" % ink,
                                      dpi=DPI)
@@ -213,10 +236,10 @@ class Words:
             kind = "code" if span.kind in ("code", "kbd") else "".join(sorted(set(letters), key="BIU".index))
             self.scale = SCRIPT if span.kind in RISES else 1.0
             link = span.target if span.kind == "link" else ""
-            own = ""                                       # [សាលា]{font="Moul"}: its font
+            own = self.own                                 # [សាលា]{font="Moul"}: its font
             if span.kind == "font":
                 chosen = note_font(pdf, span.target)
-                own = (chosen[1] if self.family == self.fonts.heading else chosen[0]) if chosen else ""
+                own = (chosen[1] if self.family == self.fonts.heading else chosen[0]) if chosen else own
             self.font(kind, own)
             words = f"[{span.text}]" if span.kind == "image" else span.text
             first = len(found)
@@ -280,6 +303,20 @@ class Words:
             pieces[-1].space = 0
             pieces = self.filled(pieces, back, BADGE_PAD)
         return pieces
+
+    def styled_pieces(self, span: Span, style: str, color: tuple[int, int, int]) -> list[Piece]:
+        """[words]{.key}: words (Markdown too) in the colour, font, size ... of a style."""
+        look, own = look_of(span.target), self.own
+        chosen = note_font(self.pdf, look.get("font"))
+        if chosen:
+            self.own = chosen[1] if self.family == self.fonts.heading else chosen[0]
+        ink = rgb(look.colour()) if look.colour() else color
+        pieces = self.cut(span.text, styled_letters(look, style), ink)
+        self.own = own
+        times = look.times(self.size * getattr(self.pdf, "scale", 1.0))
+        if times:
+            pieces = [resized(piece, times) for piece in pieces]
+        return self.filled(pieces, rgb(look.back()), CODE_PAD) if look.back() and pieces else pieces
 
     def shaped(self, text: str, style: str, color: tuple[int, int, int], shape: Shape) -> Piece:
         """[1]{.circle .blue}: a number in a shape, or [words]{.box}: any words in a box. It is
@@ -541,7 +578,8 @@ class Words:
     def badge(self, line: list[Piece], x: float, baseline: float) -> None:
         """A pale rounded box behind `code` or a badge, as far as it goes on this line."""
         fill = line[0].fill or CODE_BACKGROUND
-        width, above, below = 0.0, 0.78 * self.em, 0.26 * self.em
+        size = max([1.0] + [piece.scale for piece in line if piece.fill == fill])
+        width, above, below = 0.0, 0.78 * self.em * size, 0.26 * self.em * size
         for number, piece in enumerate(line):
             if piece.fill != fill or (number and piece.lead):
                 break

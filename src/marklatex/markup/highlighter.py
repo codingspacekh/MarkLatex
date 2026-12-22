@@ -9,7 +9,6 @@ from marklatex.markup.front_matter import FRONT_MATTER
 from marklatex.markup.khmer import KHMER_RUN
 from marklatex.markup.numbering import MARKER
 from marklatex.markup.parser import (
-    BADGE,
     FENCED_CODE,
     FILL,
     FONT_SPAN,
@@ -24,6 +23,7 @@ from marklatex.markup.parser import (
     TAG,
     WIKILINK,
 )
+from marklatex.markup.styles import NAMED_WORDS
 
 M = re.MULTILINE
 
@@ -35,7 +35,7 @@ RULES = [
     ("bold", re.compile(r"\*\*(?!\s)[^*\n]+?\*\*")),
     ("link", re.compile(r"!?\[[^\]\n]*\]\([^)\n]*\)")),          # links and ![pictures]
     ("link", re.compile(SHAPED)),                                   # [1]{.circle .blue}
-    ("link", re.compile(BADGE)),                                    # [EASY]{.green}
+    ("link", re.compile(NAMED_WORDS)),                              # [EASY]{.green}, [words]{.key}
     ("link", re.compile(FONT_SPAN)),                                # [words]{font="Moul"}
     ("link", re.compile(FILL)),                                     # {fill}
     ("link", re.compile(SPACE)),                                    # {space}, {space 2cm}

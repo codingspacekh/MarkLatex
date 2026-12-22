@@ -27,6 +27,7 @@ from marklatex.markup.khmer import KHMER_RUN, has_khmer, word_breaks
 from marklatex.markup.list_layout import EDGE, GAP, column
 from marklatex.markup.parser import parse_inline
 from marklatex.markup.rich_text import (
+    BLOCK_LOOK,
     BOX,
     COLOR,
     DOWN,
@@ -34,6 +35,7 @@ from marklatex.markup.rich_text import (
     FONT,
     INSIDE,
     LISTS,
+    LOOK,
     MARKERS_APART,
     ROW,
     SHAPE,
@@ -46,6 +48,7 @@ from marklatex.markup.shapes import BOX as BOXED
 from marklatex.markup.shapes import Shape, corners, shape_of
 from marklatex.markup.shapes import size as shape_size
 from marklatex.markup.spacing import TEXT_SIZE, Length, Spacing, is_thin
+from marklatex.markup.styles import Look, look_of, paint
 from marklatex.markup.table_layout import STOPS, lay_out
 from marklatex.views.fonts import add_app_fonts, tk_family
 from marklatex.views.repaint import quiet_scrollbar
@@ -94,6 +97,9 @@ class Preview(ctk.CTkFrame):
         self.marker_widths = {}              # (marker, size) -> pixels
         self.places_kept = {}                # (lists, size) -> where the words of each list start
         self.margin_tags = set()             # tags that say where a list's lines start
+        self.look_tags = {}                  # (a style's look, font ...) -> a tag that shows it
+        self.own_fonts = set()               # ... the ones with a font of their own, for all letters
+        self.text_color = ""                 # text-color: the note's own colour for its words
         self.color_tags = set()              # [words]{color=red}: "color:red", a tag of that colour
         self.runs = None                     # what is shown now (while filling: the part done)
         self.wanted = None                   # what is to be shown: runs, once filling is done
@@ -153,6 +159,17 @@ class Preview(ctk.CTkFrame):
             self.stop_filling()
             self.runs = None                 # all of it goes in again
 
+    def set_text_color(self, color):
+        """The colour a note's words have (text-color: blue), or "" for the usual one."""
+        if color != self.text_color:
+            self.text_color = color
+            self.text.configure(foreground=self.ink())
+            self.stop_filling()
+            self.runs = None                 # all of it goes in again: formulas are pictures
+
+    def ink(self):
+        return word_color(self.text_color, is_dark()) or PREVIEW[mode()]["text"]
+
     def pixels(self, length, width=0.0, scale=1.0):
         """A length ("10mm+2em") in pixels: 1 cm is as many letters wide as it is in print."""
         length = length if isinstance(length, Length) else Length.read(length)
@@ -202,7 +219,7 @@ class Preview(ctk.CTkFrame):
         if self.heading_family and tags and tags[0] in HEADING_TAGS:
             khmer = None                         # heading-font: is for all of a heading's letters
         if not khmer or khmer == self.font_family() or not has_khmer(text) or \
-                any(tag.startswith("family_") for tag in tags):
+                any(tag.startswith("family_") or tag in self.own_fonts for tag in tags):
             self.text.insert(FILL, text, tags)
             return
         at = 0
@@ -221,6 +238,9 @@ class Preview(ctk.CTkFrame):
             self.text.tag_delete(name)
         self.font_tags = {}
         self.marker_widths, self.places_kept = {}, {}
+        for name in self.look_tags.values():
+            self.text.tag_delete(name)
+        self.look_tags, self.own_fonts = {}, set()
         # Tables are measured in bold: a little too wide is fine, too narrow is not.
         self.table_font = tkfont.Font(family=family, size=-size, weight="bold")
         def font(scale=1.0, **style):
@@ -297,6 +317,7 @@ class Preview(ctk.CTkFrame):
             "plot": dict(justify="center", spacing1=8, spacing3=12),
             "plot_left": dict(justify="left"), "plot_right": dict(justify="right"),   # align: left
             "plot_problem": dict(font=font(0.85), justify="center", spacing3=2),
+            "style_problem": dict(font=font(0.85), spacing3=2),            # style: school has mistakes
             "image": dict(),
             "muted": dict(),
             # ## Lesson {.band}: a heading in a coloured band, as wide as the preview (its
@@ -331,7 +352,7 @@ class Preview(ctk.CTkFrame):
         colors = PREVIEW[mode()]
         for tag in self.color_tags:                      # [words]{color=red}
             self.text.tag_configure(tag, foreground=word_color(tag[len(COLOR):], is_dark()) or colors["text"])
-        self.text.configure(background=colors["background"], foreground=colors["text"])
+        self.text.configure(background=colors["background"], foreground=self.ink())
         self.text.tag_configure("link", foreground=colors["link"])
         self.text.tag_configure("marker", foreground=colors["accent"])
         self.text.tag_configure("quote", foreground=colors["muted"])
@@ -499,6 +520,8 @@ class Preview(ctk.CTkFrame):
     def insert_run(self, run, extra_tags, name):
         """name: a tag of its own, if the run is a link (to find where it goes)."""
         run = self.with_margins(run)
+        if any(tag.startswith((LOOK, BLOCK_LOOK)) for tag in run.tags):    # [words]{.key}, ::: theorem
+            run = Run(run.text, self.with_looks(run.tags), run.target)
         if down := next((tag for tag in run.tags if tag.startswith(DOWN)), None):   # {vspace 1cm}
             self.text.tag_configure(down, font=(self.font_family(), -1),
                                     spacing1=max(0, self.pixels(down[len(DOWN):], self.line_width) - 1))
@@ -547,6 +570,72 @@ class Preview(ctk.CTkFrame):
             self.insert_khmer(run.text, tags)
             return
         self.insert_words(run.text, tags)
+
+    # ---------- a style of the note's own (styles.py) ----------
+    def with_looks(self, tags):
+        """The tags, with one of our own in place of those that say a look: "look:color: red"
+        for words, "block:background: #fff8e1" for a heading or a ::: block. It is one tag for
+        them all: Tk only shows the highest of two, and which one is higher is the same for
+        the whole note."""
+        rest = tuple(tag for tag in tags if not tag.startswith((LOOK, BLOCK_LOOK)))
+        block = words = Look()
+        for tag in tags:                         # (a block's own, then the ones it is in)
+            if tag.startswith(BLOCK_LOOK):
+                block = block.over(look_of(tag[len(BLOCK_LOOK):]))
+            elif tag.startswith(LOOK):
+                words = words.over(look_of(tag[len(LOOK):]))
+        family, size, weight, slant = self.font_of(rest)
+        heading = rest[0] in HEADING_TAGS
+        code = any(tag.endswith("code") or tag == "codeblock" for tag in rest)
+        own = ""
+        for look in (block, words):
+            if times := look.times(TEXT_POINTS):      # (1.2em: of the words around it)
+                near = -size if look is words else self.size
+                size = -round(times * (near if look.get("size").endswith("em") else self.size))
+            weight = {True: "bold", False: "normal", None: weight}[look.yes("bold")]
+            slant = {True: "italic", False: "roman", None: slant}[look.yes("italic")]
+            own = self.usable(look.get("font")) or own
+        font = (family if code else own or family, size, weight, slant)
+        key = (block, words, font, heading, is_dark())
+        if key not in self.look_tags:
+            name = self.look_tags[key] = f"styled_{len(self.look_tags)}_{self.numbered}"
+            self.text.tag_configure(name, font=font, **self.look_options(block, words, heading))
+            if own:
+                self.own_fonts.add(name)
+            self.text.tag_raise("word_break")       # the tiny space between Khmer words stays tiny
+        return (*rest, self.look_tags[key])
+
+    def look_options(self, block, words, heading):
+        """How Tk shows a block's look, and one of some words in it. It has no borders: a block
+        with a line at its side is a pale box."""
+        dark, options = is_dark(), {}
+        back, lines = block.back(dark), block.borders()
+        if not back and (side := lines.get("left") or lines.get("right")):
+            back = paint_pale(side.colour, dark)
+        if back:
+            options.update(background=back, lmargincolor=back, rmargincolor=back)
+            if heading:
+                options.update(lmargin1=10, lmargin2=10)
+        if colour := words.colour(dark) or block.colour(dark):
+            options["foreground"] = colour
+        if words.back(dark):
+            options["background"] = words.back(dark)
+        for look in (block, words):
+            if look.yes("underline") is not None:
+                options["underline"] = look.yes("underline")
+        for length, space in (("space-above", "spacing1"), ("space-below", "spacing3")):
+            if heading and block.get(length) and not back:       # (it would be in its colour)
+                options[space] = self.pixels(block.get(length))
+        return options
+
+    def font_of(self, tags):
+        """The font words with these tags have: (family, size in pixels, below 0, weight, slant)."""
+        order, font = self.text.tag_names(), ""
+        for tag in sorted((tag for tag in tags if tag in order), key=order.index):
+            font = self.text.tag_cget(tag, "font") or font
+        family, size, *looks = self.tk.splitlist(font or self.text.tag_cget("p", "font"))
+        return (family, int(size), "bold" if "bold" in looks else "normal",
+                "italic" if "italic" in looks else "roman")
 
     # ---------- lists ----------
     def with_margins(self, run):
@@ -715,7 +804,10 @@ class Preview(ctk.CTkFrame):
         display = "math_block" in run.tags
         base = run.tags[0]                       # p, li, h1, quote, td, math_block, equation ...
         colors = PREVIEW[mode()]
-        color = colors["muted"] if base in ("quote", "quote_li") else colors["text"]
+        color = colors["muted"] if base in ("quote", "quote_li") else self.ink()
+        for tag in run.tags:                     # in a style of the note's own: its colour
+            if tag.startswith("styled_"):
+                color = self.text.tag_cget(tag, "foreground") or color
         band = next((tag for tag in run.tags if tag.startswith(("band_", "heading_"))), None)
         if band:                                 # in a heading's band, or a coloured heading: its colour
             color = self.text.tag_cget(band, "foreground") or color
@@ -949,6 +1041,20 @@ def all_runs(runs):
 
 
 BADGE_FONT = font_file(TEXT, "B")
+
+
+TEXT_POINTS = 11.5              # points: how big the text is in print
+
+
+def paint_pale(colour, dark):
+    """A pale colour for a box that only has lines round it, in the colour of its lines."""
+    name = colour.removeprefix("pale ")
+    if name in BADGE_COLORS:
+        return badge_colors(name, dark)[1]
+    if name.startswith("#"):
+        light = [round(255 - (255 - int(name[at:at + 2], 16)) * 0.08) for at in (1, 3, 5)]
+        return paint("#%02x%02x%02x" % tuple(light), dark, behind=True)
+    return badge_colors("grey", dark)[1]
 
 
 def shifted(stops, start):

@@ -12,8 +12,9 @@ from marklatex.exporters.pdf.blocks import (
 from marklatex.exporters.pdf.fonts import fonts, load_fonts
 from marklatex.exporters.pdf.margins import TOP_WITH_HEADER, headers_and_footers
 from marklatex.exporters.pdf.page import NotesPDF, layout
-from marklatex.exporters.pdf.style import DPI, SIZE, TEXT_COLOR
+from marklatex.exporters.pdf.style import DPI, SIZE, TEXT_COLOR, rgb
 from marklatex.exporters.pdf.tables import TableWriter
+from marklatex.markup.alerts import word_color
 from marklatex.markup.formulas.batch import Request, draw_ahead
 from marklatex.markup.front_matter import (
     has_header,
@@ -71,6 +72,7 @@ class PdfExporter(Exporter):
         if sheet.margins:
             pdf.set_page_margins(sheet.margins)
         pdf.justify, pdf.hyphenate = justified(settings), hyphenates(settings)
+        pdf.ink = rgb(word_color(settings.get("text-color", "")) or "#%02x%02x%02x" % TEXT_COLOR)
         pdf.spacing = spacing(settings)                    # indent:, paragraph-gap:, line-spacing: ...
         pdf.facing, pdf.first_number = sheet.facing, page_start(settings) or 1   # margin-inside:
         pdf.numbering = lambda page: page_number(settings, page)   # (the contents' page numbers)
@@ -85,7 +87,7 @@ class PdfExporter(Exporter):
             pdf.set_auto_page_break(True, FOOTER_ROOM)
         pdf.add_page()
         pdf.set_font(pdf.typefaces.text, size=SIZE)
-        pdf.set_text_color(*TEXT_COLOR)
+        pdf.set_text_color(*pdf.ink)
         html = HtmlWriter(pdf, notes_folder)
         blocks = note.blocks
         for number, block in enumerate(blocks):

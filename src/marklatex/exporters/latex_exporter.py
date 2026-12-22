@@ -47,6 +47,7 @@ from marklatex.markup.numbering import list_marker, style_parts
 from marklatex.markup.parser import Block, is_web_address, parse_inline, task
 from marklatex.markup.shapes import BOX, shape_of
 from marklatex.markup.spacing import Length, is_thin, latex_width, spacing
+from marklatex.markup.styles import SIDES, Look, look_of
 from marklatex.models.note_store import write_text_file
 
 Strings = list[str]     # (LatexWriter has a list() of its own, for lists in a note)
@@ -165,6 +166,7 @@ class LatexWriter:
         self.mathtools = False                             # dcases, rcases: loaded before unicode-math
         self.index_entries: list[str] = []                 # \\index{} entries, by their marks' numbers
         self.colours: dict[str, str] = {}                  # "#d1242f" -> "colour1"
+        self.styled_boxes = False                          # a ::: theorem, or a heading in a box
         self.drawings = 0
         self.depth = 0                                     # > 0 inside a list
         self.settings: dict[str, str] = {}
@@ -275,6 +277,9 @@ class LatexWriter:
             lines.append(r"\setlength{\mathindent}{1.5em}")
         if facing:
             lines.append(r"\raggedbottom")                 # (twoside would stretch each page's gaps)
+        lines += [r"\tcbuselibrary{skins,breakable}"] if self.styled_boxes else []
+        if colour := word_color(self.settings.get("text-color", "")):
+            lines.append(rf"\AtBeginDocument{{\color{{{self.colour(colour)}}}}}")
         lines += [SHAPE_MACRO] if "tikz" in self.packages else []
         lines += [rf"\definecolor{{{name}}}{{HTML}}{{{colour.lstrip('#').upper()}}}"
                   for colour, name in self.colours.items()]
@@ -520,6 +525,8 @@ class LatexWriter:
         if block.kind == "placed":                         # ::: center, ::: right
             name = "flushright" if block.style == "right" else "center"
             return f"\\begin{{{name}}}\n{self.blocks(block.blocks).rstrip()}\n\\end{{{name}}}\n\n"
+        if block.kind == "styled":                         # ::: theorem: a style of the note's own
+            return self.styled(block, block.look or Look())
         if block.kind == "indented":                       # ::: indent 1cm
             self.packages.add("changepage")
             return (f"\\begin{{adjustwidth}}{{{Length.read(block.style).latex()}}}{{0pt}}\n"
@@ -568,7 +575,111 @@ class LatexWriter:
             return f"{note}\\begin{{verbatim}}\n{code}\n\\end{{verbatim}}\n\n"
         return ""
 
+    # ---------- a style of the note's own (styles.py)
+    def letters(self, look: Look, khmer: bool, font: str = "font") -> str:
+        """The commands that make the words after them look so: their size, font, colour."""
+        commands = ""
+        if times := look.times(11):                        # (\\documentclass[11pt])
+            size = 11 * times
+            commands += rf"\fontsize{{{size:.4g}pt}}{{{size * 1.25:.4g}pt}}\selectfont "
+        if look.get(font) and (command := self.font_command(look.get(font), khmer)):
+            commands += f"{command}face "
+        for name, yes, no in (("bold", r"\bfseries ", r"\mdseries "), ("italic", r"\itshape ", r"\upshape ")):
+            if (said := look.yes(name)) is not None:
+                commands += yes if said else no
+        if look.colour():
+            commands += rf"\color{{{self.colour(look.colour())}}}"
+        return commands
+
+    def styled_words(self, text: str, look: Look) -> str:
+        """[words]{.key}: words (Markdown too) as a style says."""
+        words = self.inline(text)
+        if look.yes("underline"):
+            self.packages.add("ulem")
+            words = rf"\uline{{{words}}}"
+        if commands := self.letters(look, has_khmer(text)):
+            words = f"{{{commands}{words}}}"
+        return rf"\colorbox{{{self.colour(look.back())}}}{{{words}}}" if look.back() else words
+
+    def box(self, look: Look, inside: str, title: str = "", usual: tuple[str, str] = ("2mm", "3mm")) -> str:
+        """What is inside, in a style's box: its background and each of its borders (tcolorbox)."""
+        self.packages.add("tcolorbox")
+        self.styled_boxes = True
+        back = look.back()
+        options = ["enhanced", "breakable", "frame hidden", "boxrule=0pt",
+                   f"colback={self.colour(back)}" if back else "opacityback=0, colback=white",
+                   f"arc={(look.length('radius') or Length()).latex()}"]
+        for side, name in zip(SIDES, ("top", "right", "bottom", "left"), strict=True):
+            border = look.border(side)
+            room = look.padding(side, usual).plus(Length(mm=(border.width if border else 0) * 25.4 / 72))
+            options.append(f"{name}={room.latex()}")
+        borders = look.borders()
+        if len(borders) == 4 and len(set(borders.values())) == 1:
+            line = borders["top"]
+            options.append(f"borderline={{{line.width:g}pt}}{{0pt}}{{{self.pen(line.paint(), line.style)}}}")
+        else:
+            ways = {"top": "north", "right": "east", "bottom": "south", "left": "west"}
+            options += [f"borderline {ways[side]}={{{line.width:g}pt}}{{0pt}}"
+                        f"{{{self.pen(line.paint(), line.style)}}}" for side, line in borders.items()]
+        for name, wanted in (("indent", "left skip"), ("space-above", "before skip"),
+                             ("space-below", "after skip")):
+            length = look.length(name)
+            if length is not None:
+                options.append(f"{wanted}={length.latex()}")
+        if title:                                          # (on a band of its own)
+            options += [f"title={{{title}}}", "toptitle=1mm", "bottomtitle=1mm", "titlerule=0pt",
+                        f"colbacktitle={self.colour(look.back(name='title-background'))}"]
+        return f"\\begin{{tcolorbox}}[{', '.join(options)}]\n{inside.rstrip()}\n\\end{{tcolorbox}}\n\n"
+
+    def pen(self, colour: str, style: str) -> str:
+        return self.colour(colour) + {"dashed": ", dashed", "dotted": ", dotted", "double": ", double"}.get(
+            style, "")
+
+    def styled(self, block: Block, look: Look) -> str:
+        """::: theorem ... :::, a style of the note's own."""
+        place = {"center": r"\centering ", "right": r"\raggedleft ", "left": r"\raggedright "}
+        start = place.get(look.get("align"), "") + self.letters(look, has_khmer(block.title))
+        inside = self.blocks(block.blocks)
+        title = ""
+        if block.title:
+            band = look.back(name="title-background")
+            own = Look((("color", look.get("title-color")), ("background", look.get("title-background"))))
+            title = "{" + self.letters(look.only(("title-font",)), has_khmer(block.title), "title-font") + \
+                r"\bfseries" + (rf"\color{{{self.colour(own.colour())}}}" if own.colour() else "") + \
+                f" {self.inline(block.title)}}}"
+            if not band or not look.is_box():
+                inside, title = f"{title}\\par\n{inside}", ""
+        inside = start + ("\n" if start else "") + inside
+        if look.is_box():
+            return self.box(look, inside, title)
+        above, after = (look.length(name) for name in ("space-above", "space-below"))
+        moved = look.length("indent")
+        if moved is not None:
+            self.packages.add("changepage")
+            inside = (f"\\begin{{adjustwidth}}{{{moved.latex()}}}{{0pt}}\n{inside.rstrip()}\n"
+                      "\\end{adjustwidth}\n")
+        return (rf"\vspace{{{above.latex()}}}" + "\n" if above is not None else "") + \
+            f"{{{inside.rstrip()}\\par}}\n" + \
+            (rf"\vspace{{{after.latex()}}}" + "\n" if after is not None else "") + "\n"
+
+    def styled_heading(self, block: Block, look: Look) -> str:
+        """A heading as the note's style says; in a tcolorbox if it has a background or a line."""
+        words = self.inline(block.text)
+        if look.yes("underline"):
+            words = rf"\underline{{{words}}}"
+        commands = {"center": r"\centering ", "right": r"\raggedleft "}.get(look.get("align"), "") + \
+            self.letters(look, has_khmer(block.text))
+        if look.is_box():
+            size = "" if look.get("size") else {1: r"\LARGE", 2: r"\Large", 3: r"\large"}.get(block.level, "")
+            bold = "" if look.yes("bold") is False else r"\bfseries "
+            return self.box(look, f"{size}{bold}{commands}{words}", usual=("1mm", "2.5mm"))
+        above = look.length("space-above")
+        return (rf"\vspace{{{above.latex()}}}" + "\n" if above is not None else "") + \
+            f"{HEADINGS[block.level]}{{{commands}{words}}}\n\n"
+
     def heading(self, block: Block) -> str:
+        if block.look:
+            return self.styled_heading(block, block.look)
         look = heading_look(block.style)
         words = self.inline(block.text)
         own = self.settings.get("heading-font", "").strip()
@@ -791,6 +902,8 @@ class LatexWriter:
                 parts.append(self.picture(span.text, span.target))
             elif span.kind == "tag":
                 parts.append(rf"\textcolor{{gray}}{{{words}}}")
+            elif span.kind == "styled":                    # [words]{.key}, as its style says
+                parts.append(self.styled_words(span.text, look_of(span.target)))
             elif span.kind == "font":                      # [សាលា]{font="Moul"}
                 command = self.font_command(span.target, has_khmer(span.text))
                 parts.append(f"{command}{{{words}}}" if command else words)

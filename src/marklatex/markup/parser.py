@@ -33,6 +33,7 @@ from marklatex.markup.list_looks import bullet_looks, number_looks
 from marklatex.markup.numbering import NUMBERED, interrupts, list_marker, starts_list, style_and_number
 from marklatex.markup.shapes import CLASSES
 from marklatex.markup.spacing import NO_INDENT, WRITTEN, Length, lengths_in, spacing, with_lengths
+from marklatex.markup.styles import WORDS_LOOK, Look, look_of
 
 # "# Title #" may end with closing marks, but only after a space: "# Learn C#" keeps its "#".
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
@@ -49,7 +50,9 @@ LABEL_COMMAND = re.compile(r"\\label\{([^{}]*)\}")
 NONUMBER_COMMAND = re.compile(r"\\(?:nonumber|notag)\b")
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 # A ``` code block, its fences moved in by up to 3 spaces (is_fence). The highlighter uses it too.
-FENCED_CODE = r"^ {0,3}```.*?^ {0,3}```[ \t]*$"
+# A longer one (````) holds shorter ones as they are written: it ends at one as long as itself.
+FENCED_CODE = "(?:" + "|".join(rf"^ {{0,3}}{ticks}(?!`).*?^ {{0,3}}{ticks}`*[ \t]*$"
+                               for ticks in ("```", "````", "`````")) + ")"
 # A ``` code block, or `code` in a sentence: a comment written there is shown.
 CODE = re.compile(rf"({FENCED_CODE}|`[^`\n]+`)", re.MULTILINE | re.DOTALL)
 # > [!TIP] starts an alert, a coloured box, like on GitHub. A title of your own may follow.
@@ -58,8 +61,9 @@ ALERT = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|QUOTE|EXAMPLE)\][ \
 HEADING_CLASSES = re.compile(r"\s+\{((?:\s*(?:[.#][^\s{}]+|-))+)\s*\}\s*$")   # {.band .blue}, {#name}, {-}
 # ::: grid 5  ...  ::: a list laid out in columns, like a test's answers A to E.
 # ::: center, ::: right and ::: indent 1cm say where what is in them goes.
-# ::: grid 3, ::: frame red, ::: (its end). These four can say more: ::: grid 2 down.
-DIV = re.compile(r"^:::+\s*(?:(grid|frame|list|table)[ \t]+(\S.*?)|(\w*)\s*([\w.%+-]*))\s*$")
+# ::: grid 3, ::: frame red, ::: (its end). These five can say more: ::: grid 2 down.
+# ("::: styled theorem" is what a "::: theorem" becomes, if the note has such a style: styles.py)
+DIV = re.compile(r"^:::+\s*(?:(grid|frame|list|table|styled)[ \t]+(\S.*?)|(\w*)\s*([\w.%+-]*))\s*$")
 VERTICAL_SPACE = re.compile(rf"^[ \t]*\{{vspace ({WRITTEN})\}}[ \t]*$")       # {vspace 1cm}: down the page
 TABLE_LINES = ("no-lines", "all-lines", "box")            # ::: table no-lines, ...
 GRID_ROOM = 90                                     # letters across the page, to choose the columns
@@ -89,6 +93,7 @@ DRESSED = (bracketed("dressed_text") + r'\{\s*(?:\.(?P<underline>underline)'
            r'|colou?r\s*=\s*"?(?P<dressed_color>#[0-9a-fA-F]{3,6}|[a-zA-Z]+)"?)\s*\}')
 FONT_SPAN = (bracketed("font_text") + r'\{\s*font\s*=\s*'          # [សាលារៀន]{font="Moul"}: words
              r'(?:"(?P<font_quoted>[^"\n]+)"|(?P<font_bare>[^}\s]+))\s*\}')   # in a font of their own
+STYLED = bracketed("styled_text") + WORDS_LOOK         # [words]{style="color: red"} (styles.py)
 
 # A line that ends with \ (or two spaces) breaks there: the next one starts a new line in
 # the same paragraph. The parser marks the place with this (Unicode's "line separator").
@@ -129,6 +134,7 @@ INLINE = re.compile(
     rf"|(?P<footnote_ref>{FOOTNOTE_REF})"
     r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
     rf"|(?P<font>{FONT_SPAN})"
+    rf"|(?P<styled>{STYLED})"
     rf"|(?P<dressed>{DRESSED})"
     rf"|(?P<shape>{SHAPED})"
     rf"|(?P<badge>{BADGE})"
@@ -158,7 +164,8 @@ class Block:
                                 # numbers]; items: the heading each mark is under; text: each
                                 # mark's entry as written, a line each), space ({vspace 1cm}: its
                                 # style is how long), placed (::: center: its style is center or
-                                # right), indented (::: indent 1cm: its style is how far)
+                                # right), indented (::: indent 1cm: its style is how far),
+                                # styled (::: theorem: its style is that name, and look how it looks)
     text: str = ""              # the words (for code: the code itself; for math: the LaTeX)
     level: int = 0              # 1 to 6, for headings
     items: list[str] = field(default_factory=list)  # for list and numbered
@@ -191,6 +198,7 @@ class Block:
     mark: str = ""              # for a list: how its markers look, if not as usual (list_looks.py)
     numbered: str = ""          # for a ::: grid of a numbered list: its kind of number
     down: bool = False          # for a ::: grid: its answers go down each column, not across
+    look: Look | None = None    # how it looks, if the note's own style says something about it
 
 
 @dataclass
@@ -198,6 +206,8 @@ class Span:
     kind: str                   # text, bold, italic, code, math, link, image, wikilink, tag, font,
                                 # badge and shape ([1]{.circle}: its target is its look), whose text
                                 # is Markdown (it can hold bold words and formulas),
+                                # styled ([words]{.key}: Markdown too; its target is its look, as
+                                # styles.look_of reads it),
                                 # fill ({fill}: its target is its length, like "4cm", or "" for
                                 # the rest of the line), space (the same, with no dots), strike,
                                 # mark, kbd, sub, sup, footnote (its
@@ -224,6 +234,13 @@ def is_web_address(address: str) -> bool:
 def is_fence(line: str) -> bool:
     """True for ``` (or ```python): it may be moved in by up to 3 spaces, like Markdown's."""
     return len(line) - len(line.lstrip(" ")) <= 3 and line.lstrip(" ").startswith(FENCE)
+
+
+def ends_fence(line: str, opening: str) -> bool:
+    """True if this line ends the code block that the line opening began: a fence with nothing
+    after it, and at least as long."""
+    ticks = len(opening.strip()) - len(opening.strip().lstrip("`"))
+    return is_fence(line) and len(line.strip()) >= ticks and not line.strip().strip("`")
 
 
 def starts_block(line: str) -> bool:
@@ -398,6 +415,9 @@ def parse_div(name: str, count: str, text: str) -> list[Block]:
         return [dataclasses.replace(block, small=True) for block in inside]
     if name in ("center", "centre", "right"):
         return [Block("placed", blocks=inside, style="right" if name == "right" else "center")]
+    if name == "styled":                                   # ::: theorem Pythagoras (styles.py)
+        own, _, title = count.partition(" ")
+        return [Block("styled", blocks=inside, style=own, title=title.strip())]
     if name == "indent":                                   # ::: indent 1cm (alone: 2em)
         return [Block("indented", blocks=inside, style=str(Length.read(count or "2em")))]
     if name == "frame":                                    # ::: frame red: a box with red corners
@@ -640,12 +660,14 @@ def footnotes(body: str) -> tuple[str, list[str]]:
     A footnote nothing points to is left out."""
     texts: dict[str, str] = {}
     kept: list[str] = []
-    lines, i, fenced = body.split("\n"), 0, False
+    lines, i, fenced = body.split("\n"), 0, ""
     while i < len(lines):
         line = lines[i]
-        if is_fence(line):
-            fenced = not fenced
-        if not fenced and (found := FOOTNOTE_TEXT.match(line)):
+        if fenced:
+            fenced = "" if ends_fence(line, fenced) else fenced
+        elif is_fence(line):
+            fenced = line
+        elif (found := FOOTNOTE_TEXT.match(line)):
             words = [found[2].strip()]
             i += 1
             while i < len(lines) and lines[i].strip() and indent(lines[i]) >= 2:
@@ -703,10 +725,10 @@ def parse_blocks(text: str) -> list[Block]:
         line = lines[i]
         if is_fence(line):                                 # ``` code block ```
             moved = len(line) - len(line.lstrip(" "))     # its lines lose as many spaces
-            language = line.lstrip(" ")[len(FENCE):].strip().split(" ")[0]   # ```python -> "python"
+            language = line.strip().lstrip("`").strip().split(" ")[0]   # ```python -> "python"
             i += 1
             code = []
-            while i < len(lines) and not is_fence(lines[i]):
+            while i < len(lines) and not ends_fence(lines[i], line):
                 code.append(lines[i][min(moved, len(lines[i]) - len(lines[i].lstrip(" "))):])
                 i += 1
             if language == "variation":                   # a table of variations: drawn
@@ -887,6 +909,8 @@ def parse_inline(text: str) -> list[Span]:
         elif match["font"]:
             family = match["font_quoted"] or match["font_bare"]
             spans.append(Span("font", match["font_text"], family.strip()))
+        elif match["styled"]:                            # [words]{.key}, its style in it
+            spans.append(Span("styled", match["styled_text"], match["look"]))
         elif match["dressed"]:                           # [words]{.underline}, [words]{color=red}
             if match["underline"]:
                 spans += styled("underline", match["dressed_text"])
@@ -958,6 +982,9 @@ def styled(kind: str, text: str, target: str = "") -> list[Span]:
                 span = dataclasses.replace(span, color=target)
         elif span.kind == "color":                        # **[words]{color=red}**: bold, and red
             span = Span(kind, span.text, color=span.target, also=span.also)
+        elif span.kind == "styled" and kind in ("bold", "italic", "underline"):   # **[words]{.key}**
+            more = look_of(span.target).over(Look(((kind, "yes"),)))
+            span = dataclasses.replace(span, target=more.written())
         elif span.kind in (*LOOKS, "link") and kind not in (span.kind, *span.also):
             span = dataclasses.replace(span, also=(*span.also, kind))
         found.append(span)
@@ -979,5 +1006,17 @@ def block_words(block: Block) -> list[str]:
 def spans_of(blocks: list[Block], kind: str) -> list[Span]:
     """Every span of one kind ("image", "font" ...) in the blocks, at every depth."""
     return [span for block in every_block(blocks) for words in block_words(block)
-            for span in parse_inline(words) if span.kind == kind]
+            for span in spans_in(words) if span.kind == kind]
+
+
+def plain_words(text: str) -> str:
+    """The words without their marks: **so** [it]{.key} is -> so it is."""
+    return "".join(plain_words(span.text) if span.kind == "styled" else span.text
+                   for span in parse_inline(text))
+
+
+def spans_in(words: str) -> list[Span]:
+    """The spans of some words, and the ones inside [words]{.key}."""
+    return [inner for span in parse_inline(words)
+            for inner in ([span, *spans_in(span.text)] if span.kind == "styled" else [span])]
 

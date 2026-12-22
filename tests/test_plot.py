@@ -486,7 +486,7 @@ class ColumnsTest(unittest.TestCase):
             EXPORTERS["html"].export("Long", "---\ncolumns: 2\nfont-size: 9\n---\nwords", folder, path)
             page = path.read_text(encoding="utf-8")
         self.assertIn("column-count: 2", page)
-        self.assertIn("font-size: 9pt", page)
+        self.assertIn("--text: 9pt", page)
 
 
 if __name__ == "__main__":

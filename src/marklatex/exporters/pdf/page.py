@@ -9,7 +9,7 @@ from fpdf import FPDF
 from fpdf.enums import TextDirection
 
 from marklatex.exporters.pdf.fonts import BUILT_IN
-from marklatex.exporters.pdf.style import SIZE
+from marklatex.exporters.pdf.style import SIZE, TEXT_COLOR
 from marklatex.markup.front_matter import (
     columns,
     font_size,
@@ -49,12 +49,14 @@ class NotesPDF(FPDF):
         self.columns, self.column, self.scale = columns, 0, scale
         self.page_left, self.page_right = self.l_margin, self.r_margin
         self.margins_set = (self.l_margin, self.r_margin)   # page 1's (inside and outside)
+        self.inset = 0.0                        # mm: a box's words stop this far short of the right side
         self.facing = False                     # margin-inside: the left and right margins swap
         self.first_number = 1                   # page-start: 2: the first page is a left-hand one
         self.numbering: Callable[[int], str] = str   # how page 1, 2 ... is written (page-start: ...)
         self.ends: dict[tuple[int, int], float] = {}   # (page, column) -> how far down it went
         self.typefaces = BUILT_IN               # (FPDF has a .fonts of its own)
         self.index_pages: dict[int, int] = {}   # an \\index{} mark's number -> the page it is on
+        self.ink = TEXT_COLOR                   # the words' colour (text-color:)
         self.justify = False                    # align: justify (paragraphs and list items)
         self.hyphenate = False                  # hyphenate: yes (or align: justify)
         self.spacing: Spacing | None = None     # indent:, paragraph-gap:, line-spacing: ...
@@ -145,7 +147,12 @@ class NotesPDF(FPDF):
     def use_column(self, column: int) -> None:
         self.column = column
         self.set_left_margin(self.column_left(column))
-        self.set_right_margin(self.w - self.column_left(column) - self.column_width)
+        self.set_right_margin(self.w - self.column_left(column) - self.column_width + self.inset)
+
+    def move_right_side(self, by: float) -> None:
+        """Words stop this much further from the right side, in the next columns too."""
+        self.inset += by
+        self.set_right_margin(self.r_margin + by)
 
     def next_area(self) -> None:
         """Go on in the next column, or on a new page after the last one."""
