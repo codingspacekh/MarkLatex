@@ -65,7 +65,8 @@ class Welcome(ctk.CTkFrame):
         recent = self.part(column, "Recent")
         recent.pack(fill="x", pady=(28, 0))
         if not page.recent:
-            ctk.CTkLabel(recent, text="Projects you open will be listed here.", text_color=MUTED,
+            ctk.CTkLabel(recent, text="No other projects opened lately." if page.project
+                         else "Projects you open will be listed here.", text_color=MUTED,
                          anchor="w").pack(fill="x", padx=6)
         for project in page.recent:
             self.recent_row(recent, project)

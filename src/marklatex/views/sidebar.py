@@ -91,7 +91,7 @@ class Sidebar(ctk.CTkFrame):
         self.switch_mode("Notes")
 
         # the note's buttons, and the project: click it to switch to another
-        actions = ctk.CTkFrame(self.notes_page, fg_color="transparent")
+        self.actions = actions = ctk.CTkFrame(self.notes_page, fg_color="transparent")
         actions.pack(fill="x", padx=10, pady=(2, 12))
         for name, colour, words, does in (
                 ("trash", DANGER, "Delete this note", lambda: self.presenter.delete_note()),
@@ -198,8 +198,10 @@ class Sidebar(ctk.CTkFrame):
             self.tag_menu.pack_forget()                # no notes, so no tags to choose
             self.show_no_project()
             return
-        if not self.tag_menu.winfo_manager():
-            self.tag_menu.pack(fill="x", padx=12, pady=(4, 0), before=self.list)
+        if not self.tag_menu.winfo_manager():   # back again: the menu, the list, then the buttons
+            self.list.pack_forget()            # (a scrollable frame is packed through its outer frame,
+            self.tag_menu.pack(fill="x", padx=12, pady=(4, 0), before=self.actions)   # so it can't
+            self.list.pack(fill="both", expand=True, padx=6, pady=4, before=self.actions)  # be a before=)
         for note in notes:
             label = f"★  {note.name}" if note.name in pinned else note.name
             button = ctk.CTkButton(self.list, text=label, height=32, corner_radius=8, **QUIET,
