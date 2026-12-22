@@ -620,6 +620,24 @@ the preview or an export. Inside code it is just code, so it shows.
 
 All three run on Windows, macOS and Linux for every push (see .github/workflows/tests.yml).
 
+### Benchmark
+
+    python tools/benchmark.py           # how fast, and how much LaTeX (about 4 minutes)
+    python tools/benchmark.py latex     # only how much LaTeX (about 10 seconds)
+    python tools/benchmark.py speed --all   # the time of all 10 samples, not 4
+
+**LaTeX** scores a fixed list (tools/benchmark_cases.py): over 200 formulas drawn in a
+sentence and on their own line; pairs that must look the same (`\lvert` and `|`) or
+different (`\xcancel` and `\cancel`); LaTeX commands and environments in a note's words,
+with none left showing; and whole-document features (references, an index, merged cells,
+paper size ...). **Speed** times sample notes, each in a new Python: the first PDF with an
+empty formula cache, then the PDF, preview, web page and LaTeX file with it full.
+
+Each run is compared with the last (kept in `benchmark/`, not in git, since speed depends on
+the computer): what got slower and what stopped working are listed, and the run ends with
+an error if anything stopped working. Other programs busy on the computer make the times
+longer; the benchmark says so when it starts on a busy computer.
+
 ## Installers and new versions
 
 `python tools/build_installer.py` builds the installer for the computer it runs on, into

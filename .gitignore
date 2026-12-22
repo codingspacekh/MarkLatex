@@ -9,3 +9,5 @@ __pycache__/
 /samples/
 # installers made by tools/build_installer.py
 /release/
+# speed and LaTeX results of tools/benchmark.py (they depend on the computer)
+/benchmark/
