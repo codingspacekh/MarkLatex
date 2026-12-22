@@ -1,4 +1,4 @@
-"""LaTeX mathtext can't read, written so it can (markup/formula_forms.py), and commands
+"""LaTeX mathtext can't read, written so it can (markup/formulas/forms.py), and commands
 from LaTeX's packages written as plain LaTeX (markup/packages.py)."""
 import tempfile
 import unittest
@@ -6,9 +6,9 @@ import warnings
 from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
-from marklatex.markup.formula import draw, ink
-from marklatex.markup.formula_forms import ems, plain_forms
-from marklatex.markup.packages import with_packages
+from marklatex.markup.formulas.forms import ems, plain_forms
+from marklatex.markup.formulas.formula import draw, ink
+from marklatex.markup.formulas.packages import with_packages
 from marklatex.markup.parser import every_block, parse, parse_inline
 
 # Everyday LaTeX the preview and the PDF must draw: none may come out red.

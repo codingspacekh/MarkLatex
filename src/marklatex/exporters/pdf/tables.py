@@ -7,9 +7,9 @@ from marklatex.exporters.pdf.fonts import fonts
 from marklatex.exporters.pdf.page import at_page_top, next_area
 from marklatex.exporters.pdf.style import CODE_BACKGROUND, LINE, RULE_COLOR, SIZE, TEXT_COLOR
 from marklatex.exporters.pdf.words import Lines, Piece, Words
+from marklatex.markup.latex.table_spans import Cell, continuing, has_spans, merged, runs_of
 from marklatex.markup.parser import Block
 from marklatex.markup.table_layout import column_widths, grid_rows, grid_widths
-from marklatex.markup.table_spans import Cell, continuing, has_spans, merged, runs_of
 
 Placed = tuple[Cell, Lines]    # a cell, and its words wrapped to its width
 

@@ -10,8 +10,8 @@ from pathlib import Path
 
 from marklatex import assets
 from marklatex.markup.front_matter import is_khmer_digits, note_title, split_front_matter
-from marklatex.markup.includes import Find, has_includes, with_includes
 from marklatex.markup.khmer import has_khmer
+from marklatex.markup.latex.includes import Find, has_includes, with_includes
 from marklatex.markup.parser import Block, parse_body
 
 

@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from marklatex.markup import formula, plot
+from marklatex.markup import plot
+from marklatex.markup.formulas import formula
 from marklatex.markup.note import read_note
 from marklatex.markup.rich_text import Table, block_runs
 from marklatex.models.note_store import NoteStore

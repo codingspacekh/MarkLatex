@@ -5,11 +5,11 @@ import unittest
 from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
+from marklatex.exporters.html_renderer import to_html
 from marklatex.exporters.pdf.page import NotesPDF, layout
 from marklatex.exporters.pdf.words import Piece, Words
 from marklatex.markup import plot
-from marklatex.markup.formula import mathtext_latex
-from marklatex.markup.html_renderer import to_html
+from marklatex.markup.formulas.formula import mathtext_latex
 from marklatex.markup.plot import drawing, geometry, measure, parts
 from marklatex.markup.rich_text import to_runs
 

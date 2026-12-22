@@ -12,7 +12,7 @@ from PIL import Image, PngImagePlugin
 from marklatex.assets import KHMER as KHMER_FONT
 from marklatex.assets import TEXT as TEXT_FONT
 from marklatex.assets import font_file
-from marklatex.markup import formula
+from marklatex.markup.formulas import formula
 from marklatex.markup.khmer import has_khmer
 from marklatex.markup.plot.measure import TALLEST, bounds, keeps_shape, panel_height, y_scale
 from marklatex.markup.plot.painter import Colours, Painter

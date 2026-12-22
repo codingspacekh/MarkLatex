@@ -1,6 +1,6 @@
 """Turns our blocks and spans into HTML, the language of web pages.
 
-Try it from the project folder:   python -m marklatex.markup.html_renderer
+Try it from the project folder:   python -m marklatex.exporters.html_renderer
 """
 import base64
 import dataclasses
@@ -8,13 +8,14 @@ from contextvars import ContextVar
 from html import escape
 from urllib.parse import quote
 
-from marklatex.markup import equations, plot
+from marklatex.markup import plot
 from marklatex.markup.alerts import word_color
-from marklatex.markup.index import places
+from marklatex.markup.formulas import equations
+from marklatex.markup.latex.index import places
+from marklatex.markup.latex.references import CONTENTS, heading_id
+from marklatex.markup.latex.table_spans import Cell, has_spans, merged
 from marklatex.markup.numbering import CSS_KINDS, style_parts
 from marklatex.markup.parser import Block, every_block, parse, parse_inline, task
-from marklatex.markup.references import CONTENTS, heading_id
-from marklatex.markup.table_spans import Cell, has_spans, merged
 
 INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup": "sup", "underline": "u"}
 

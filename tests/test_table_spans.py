@@ -6,11 +6,11 @@ import warnings
 from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
-from marklatex.markup.html_renderer import table_html
+from marklatex.exporters.html_renderer import table_html
+from marklatex.markup.latex.table_spans import Cell, continuing, merged, read_cell, runs_of
 from marklatex.markup.parser import parse
 from marklatex.markup.rich_text import Table, to_runs
 from marklatex.markup.table_layout import PAD, STOPS, lay_out
-from marklatex.markup.table_spans import Cell, continuing, merged, read_cell, runs_of
 from tests.screen import ROOT
 
 TABLE = r"""| \multicolumn{3}{c}{Results of the experiment} | | |

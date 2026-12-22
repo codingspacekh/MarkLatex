@@ -13,8 +13,8 @@ from fpdf.fonts import TTFFont
 from marklatex.exporters.pdf.fonts import fonts, note_font, safe, width_of
 from marklatex.exporters.pdf.searchable import hidden_latex
 from marklatex.exporters.pdf.style import CODE_BACKGROUND, DPI, LINK_BLUE, MM, TEXT_COLOR, rgb
-from marklatex.markup import formula
 from marklatex.markup.alerts import badge_colors, word_color
+from marklatex.markup.formulas import formula
 from marklatex.markup.hyphenation import places as hyphen_places
 from marklatex.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_breaks
 from marklatex.markup.parser import Span, fill_length, parse_inline

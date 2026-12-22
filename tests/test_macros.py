@@ -1,7 +1,7 @@
-"""A note's own commands, \\newcommand and the like (markup/macros.py)."""
+"""A note's own commands, \\newcommand and the like (markup/formulas/macros.py)."""
 import unittest
 
-from marklatex.markup.macros import with_macros
+from marklatex.markup.formulas.macros import with_macros
 from marklatex.markup.parser import parse
 
 

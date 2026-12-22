@@ -29,7 +29,7 @@ def check() -> int:
     from marklatex import __version__, about
     from marklatex.assets import GUIDES, SAMPLES
     from marklatex.exporters import EXPORTERS
-    from marklatex.markup import formula
+    from marklatex.markup.formulas import formula
     from marklatex.models import updates
 
     done = []
@@ -61,14 +61,14 @@ def check() -> int:
 
 
 def helper_draws(cache: Path) -> None:
-    """The app started again as a formula helper (--draw-formulas, formula_batch.py)
+    """The app started again as a formula helper (--draw-formulas, batch.py)
     draws a formula into the cache folder."""
     import json
     import subprocess
 
-    from marklatex.markup import formula, formula_batch
+    from marklatex.markup.formulas import batch, formula
     request = ("\\int_0^1 x^3 \\, dx = \\tfrac{1}{4}", 12.0, 300, False)
-    args, environment = formula_batch.command(cache)
+    args, environment = batch.command(cache)
     subprocess.run(args, input=(json.dumps(request) + "\n").encode(), env=environment, timeout=180,
                    check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if not formula.is_cached(*request):

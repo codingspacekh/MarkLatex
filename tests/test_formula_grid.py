@@ -3,8 +3,8 @@ import unittest
 
 from PIL import Image
 
-from marklatex.markup.formula import draw
-from marklatex.markup.formula_grid import (
+from marklatex.markup.formulas.formula import draw
+from marklatex.markup.formulas.grid import (
     column_align,
     column_rules,
     grid_parts,

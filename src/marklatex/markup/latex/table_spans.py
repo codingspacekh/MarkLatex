@@ -11,7 +11,7 @@ preview, the PDF, the web page and the LaTeX file all lay tables out from these.
 import re
 from dataclasses import dataclass
 
-from marklatex.markup.formula_base import group_end
+from marklatex.markup.formulas.base import group_end
 
 MULTICOLUMN = re.compile(r"\s*\\multicolumn\s*\{\s*(\d+)\s*\}\s*\{")
 MULTIROW = re.compile(r"\s*\\multirow\s*(?:\[[^\]]*\]\s*)?\{\s*(\d+)\s*\}\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\}"

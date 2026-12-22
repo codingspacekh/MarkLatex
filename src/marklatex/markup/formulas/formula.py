@@ -5,7 +5,7 @@ doesn't need them: KaTeX draws the formulas in the browser.)
 
 mathtext knows most everyday LaTeX: fractions, roots, powers, sums, integrals,
 Greek letters ... but not all of it. It has no rows and columns, so matrices and
-systems of equations go to formula_grid.py, which lays those out itself. A formula
+systems of equations go to grid.py, which lays those out itself. A formula
 that can't be drawn gives None, and the caller shows the LaTeX as text instead.
 
 matplotlib is big and takes a moment to load, so it is loaded the first time a
@@ -30,10 +30,10 @@ from PIL import Image, PngImagePlugin
 
 from marklatex.assets import KHMER as KHMER_FONT
 from marklatex.assets import font_file
-from marklatex.markup import formula_grid
-from marklatex.markup.chemistry import chemistry_latex
-from marklatex.markup.formula_base import FAST, Formula, group_end, sidesets
-from marklatex.markup.formula_forms import plain_forms
+from marklatex.markup.formulas import grid
+from marklatex.markup.formulas.base import FAST, Formula, group_end, sidesets
+from marklatex.markup.formulas.chemistry import chemistry_latex
+from marklatex.markup.formulas.forms import plain_forms
 from marklatex.markup.khmer import KHMER, KHMER_PHRASE
 
 # LaTeX that mathtext doesn't know, and what it does know that means the same.
@@ -550,7 +550,7 @@ def draw(latex: str, size: float, color: str, dpi: int = 72, display: bool = Fal
     so size 15 matches a 15 pixel font. None if it can't be drawn."""
     latex = plain_forms(latex, display)
     if r"\begin{" in latex or r"\boxed" in latex or r"\fbox" in latex:   # a matrix, a system, a box ...
-        return formula_grid.draw(latex, size, color, dpi, display, draw)
+        return grid.draw(latex, size, color, dpi, display, draw)
     found = ink(latex, size, dpi, display)
     if found is None:
         return None

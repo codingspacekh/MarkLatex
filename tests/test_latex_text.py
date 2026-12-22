@@ -1,13 +1,13 @@
-"""LaTeX in a note's words read as Markdown (markup/latex_text.py), and the underlined
+"""LaTeX in a note's words read as Markdown (markup/latex/text.py), and the underlined
 and coloured words it can become."""
 import tempfile
 import unittest
 from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
+from marklatex.exporters.html_renderer import inline_html
 from marklatex.markup.alerts import word_color
-from marklatex.markup.html_renderer import inline_html
-from marklatex.markup.latex_text import with_latex_text
+from marklatex.markup.latex.text import with_latex_text
 from marklatex.markup.parser import every_block, parse, parse_inline
 
 

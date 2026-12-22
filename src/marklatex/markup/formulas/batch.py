@@ -15,7 +15,7 @@ import tempfile
 from collections.abc import Iterable
 from pathlib import Path
 
-from marklatex.markup import formula
+from marklatex.markup.formulas import formula
 
 Request = tuple[str, float, int, bool]   # what formula.draw gets: latex, size, dpi, display
 ENOUGH = 150            # fewer formulas than this to draw: not worth starting helpers (~0.7 s each)

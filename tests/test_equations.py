@@ -8,11 +8,11 @@ from pathlib import Path
 from PIL import Image
 
 from marklatex.exporters import EXPORTERS
-from marklatex.markup import formula
-from marklatex.markup.html_renderer import to_html
+from marklatex.exporters.html_renderer import to_html
+from marklatex.markup.formulas import formula
+from marklatex.markup.formulas.units import with_units
 from marklatex.markup.parser import parse
 from marklatex.markup.rich_text import block_runs
-from marklatex.markup.units import with_units
 
 ALIGN = r"""\begin{align}
 f(x) &= (x+1)^2 \nonumber \\

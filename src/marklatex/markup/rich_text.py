@@ -13,13 +13,14 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from marklatex.markup import equations, plot
+from marklatex.markup import plot
 from marklatex.markup.alerts import heading_look
-from marklatex.markup.index import places as index_places
+from marklatex.markup.formulas import equations
+from marklatex.markup.latex.index import places as index_places
+from marklatex.markup.latex.references import CONTENTS
+from marklatex.markup.latex.table_spans import Cell, has_spans, merged
 from marklatex.markup.numbering import list_marker
 from marklatex.markup.parser import Block, fill_length, parse, parse_inline, task
-from marklatex.markup.references import CONTENTS
-from marklatex.markup.table_spans import Cell, has_spans, merged
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
 FONT = "font:"                  # a tag like "font:Moul": these words in the font Moul

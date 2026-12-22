@@ -59,6 +59,9 @@ class LayersTest(unittest.TestCase):
                           "blocks", "exporter"],
         "markup.plot": ["expressions", "parts", "geometry", "charts", "solids", "reader", "measure", "canvas",
                         "circuits", "painter", "drawing"],
+        "markup.formulas": ["base", "forms", "grid", "chemistry", "macros", "units", "packages", "equations",
+                            "formula", "batch"],
+        "markup.latex": ["text", "table_spans", "captions", "references", "citations", "index", "includes"],
     }
 
     def test_parts_use_only_earlier_ones(self):

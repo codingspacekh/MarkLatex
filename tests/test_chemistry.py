@@ -1,10 +1,10 @@
-"""Chemical equations, \\ce{...} (markup/chemistry.py), and arrows with words over
+"""Chemical equations, \\ce{...} (markup/formulas/chemistry.py), and arrows with words over
 them, \\xrightarrow{...}: in every part of the app."""
 import unittest
 
-from marklatex.markup import formula
-from marklatex.markup.chemistry import chemistry_latex
-from marklatex.markup.html_renderer import to_html
+from marklatex.exporters.html_renderer import to_html
+from marklatex.markup.formulas import formula
+from marklatex.markup.formulas.chemistry import chemistry_latex
 from marklatex.markup.parser import parse, parse_inline
 
 

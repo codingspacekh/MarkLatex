@@ -13,8 +13,8 @@ and the LaTeX file all show the same. Code is left as it is.
 """
 import re
 
-from marklatex.markup.formula_base import group_end
-from marklatex.markup.macros import formula_pieces
+from marklatex.markup.formulas.base import group_end
+from marklatex.markup.formulas.macros import formula_pieces
 
 COMMAND = re.compile(r"\\(SI|qty|si|unit|num|ang|SIrange|qtyrange)(?![a-zA-Z])")
 PREFIXES = {

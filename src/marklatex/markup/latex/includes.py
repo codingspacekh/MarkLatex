@@ -12,8 +12,8 @@ can't be found shows a warning in its place. Code blocks are left as they are.
 import re
 from collections.abc import Callable
 
+from marklatex.markup.formulas.macros import FENCE
 from marklatex.markup.front_matter import split_front_matter
-from marklatex.markup.macros import FENCE
 
 EMBED = re.compile(r"^[ \t]*!\[\[([^\[\]|#\n]+)(?:#[^\[\]|\n]*)?(?:\|[^\[\]\n]*)?\]\][ \t]*$")
 LATEX = re.compile(r"^[ \t]*\\(input|include)\s*\{([^{}\n]+)\}[ \t]*(?:%.*)?$")

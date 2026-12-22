@@ -5,7 +5,7 @@ import warnings
 from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
-from marklatex.markup.includes import with_includes
+from marklatex.markup.latex.includes import with_includes
 from marklatex.markup.note import notes_in, read_note
 
 

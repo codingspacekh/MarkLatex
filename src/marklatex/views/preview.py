@@ -11,7 +11,7 @@ from PIL import Image, ImageTk
 
 from marklatex.assets import KHMER as KHMER_FONT
 from marklatex.assets import TEXT, font_file
-from marklatex.markup import formula, plot
+from marklatex.markup import plot
 from marklatex.markup.alerts import (
     ALERT_COLORS,
     BADGE_COLORS,
@@ -22,6 +22,7 @@ from marklatex.markup.alerts import (
     pale_band_colors,
     word_color,
 )
+from marklatex.markup.formulas import formula
 from marklatex.markup.khmer import KHMER_RUN, has_khmer, word_breaks
 from marklatex.markup.rich_text import COLOR, FONT, ROW, Run, Table
 from marklatex.markup.table_layout import STOPS, lay_out
@@ -567,7 +568,7 @@ class Preview(ctk.CTkFrame):
         return picture.width() + 2               # + padx on both sides
 
     def insert_formula(self, run):
-        """Draw the LaTeX as a picture (markup/formula.py). In a sentence its baseline
+        """Draw the LaTeX as a picture (markup/formulas/formula.py). In a sentence its baseline
         sits on the text's baseline; a formula on its own line is centred."""
         display = "math_block" in run.tags
         base = run.tags[0]

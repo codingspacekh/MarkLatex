@@ -14,7 +14,7 @@ LaTeX as it was written, which they know.
 """
 import re
 
-from marklatex.markup.formula_base import group_end
+from marklatex.markup.formulas.base import group_end
 
 # How many em each of LaTeX's lengths is, with letters 10 points tall.
 EMS = {"em": 1.0, "ex": 0.43, "pt": 0.1, "bp": 0.1004, "pc": 1.2, "mm": 0.2845, "cm": 2.845,

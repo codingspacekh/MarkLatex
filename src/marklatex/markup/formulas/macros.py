@@ -15,7 +15,7 @@ A note may use a command above where it is defined, which LaTeX doesn't allow.
 import re
 from dataclasses import dataclass
 
-from marklatex.markup.formula_base import group_end
+from marklatex.markup.formulas.base import group_end
 
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 # The places formulas are in, and code, which is passed over.

@@ -17,8 +17,8 @@ import re
 from collections.abc import Callable
 from typing import TypeVar
 
+from marklatex.markup.latex.table_spans import Cell
 from marklatex.markup.rich_text import Run, Table
-from marklatex.markup.table_spans import Cell
 
 Measure = Callable[[str], int]
 C = TypeVar("C")                # a cell: its words, or its runs

@@ -16,8 +16,8 @@ from fpdf.outline import OutlineSection
 from marklatex.exporters.pdf.fonts import fonts, safe, width_of
 from marklatex.exporters.pdf.page import NotesPDF
 from marklatex.exporters.pdf.style import LINE, MUTED, SIZE, TEXT_COLOR
+from marklatex.markup.latex.references import CONTENTS, CONTENTS_LEVELS
 from marklatex.markup.parser import parse_inline
-from marklatex.markup.references import CONTENTS, CONTENTS_LEVELS
 
 ENTRY = LINE * 1.25                    # mm from one heading in the contents to the next
 TITLE_SIZE = 16                        # points: as a ## heading

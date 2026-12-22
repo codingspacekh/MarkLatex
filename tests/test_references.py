@@ -1,13 +1,13 @@
 """\\ref{..} and \\eqref{..} to a note's equations, and its table of contents ([TOC]):
-markup/references.py, and how each export writes them."""
+markup/latex/references.py, and how each export writes them."""
 import tempfile
 import unittest
 from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
-from marklatex.markup.html_renderer import to_html
+from marklatex.exporters.html_renderer import to_html
+from marklatex.markup.latex.references import heading_id
 from marklatex.markup.parser import parse
-from marklatex.markup.references import heading_id
 from marklatex.markup.rich_text import block_runs
 
 EQUATIONS = r"""\begin{equation} E = mc^2 \label{energy} \end{equation}

@@ -14,11 +14,11 @@ the web page (KaTeX) and the LaTeX export.
     ->[MnO2]  ->[heat][Fe]    words over the arrow, and under it
 
 It is a useful part of mhchem, not all of it. Try it:
-    python -m marklatex.markup.chemistry "Fe + O2 -> Fe2O3"
+    python -m marklatex.markup.formulas.chemistry "Fe + O2 -> Fe2O3"
 """
 import re
 
-from marklatex.markup.formula_base import group_end
+from marklatex.markup.formulas.base import group_end
 
 CE = re.compile(r"\\ce\s*\{")
 # The arrows, longest first, each with up to two [words]: over it, then under it.

@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
+from marklatex.exporters.html_renderer import to_html
 from marklatex.markup import plot
-from marklatex.markup.html_renderer import to_html
 from marklatex.markup.parser import parse
 from marklatex.markup.rich_text import Table, to_runs
 

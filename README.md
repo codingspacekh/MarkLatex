@@ -287,7 +287,7 @@ across: enough for a table of signs or of variations (with `\nearrow`, `\searrow
 
 The preview and the PDF draw formulas with matplotlib. It knows most everyday LaTeX
 (fractions, roots, powers, sums, integrals, limits, Greek letters) but has no rows and
-columns, so the app lays those out itself (markup/formula_grid.py). A formula that
+columns, so the app lays those out itself (markup/formulas/grid.py). A formula that
 can't be drawn shows as its LaTeX, in red in the preview. Formulas work in tables too:
 a column is made wide enough for its formulas, and a formula is never cut in two.
 The web page draws every formula with KaTeX, loaded from the internet when the page opens.
@@ -466,7 +466,7 @@ space (U+200B) is a place to break too.
 Khmer words can be inside a formula too, like `$I_{\text{ចូល}}$` or
 `$x = 2 \text{ ឬ } x = 3$`. matplotlib's formulas have no Khmer letters, so the app keeps
 an empty space as wide as each word, and writes the word there itself (see `khmer_ink`
-in markup/formula.py). Formulas are drawn a little bigger than the words around them,
+in markup/formulas/formula.py). Formulas are drawn a little bigger than the words around them,
 so their Khmer words are drawn a little smaller again: the same size as the text.
 Words in a drawing can mix the two as well: `text: (2, 4) "ចំណុច $M(2, 4)$"`.
 
@@ -641,8 +641,14 @@ MarkLatex. See [docs/RELEASING.md](docs/RELEASING.md).
             note.py         a note read once (its settings, blocks, fonts) for every export
             plot/           ```plot drawings, in parts: expressions, parts, geometry,
                             reader, measure, painter, drawing (each uses only the ones before)
+            formulas/       LaTeX maths: written out plainly, then drawn, in parts: base,
+                            forms, grid, chemistry, macros, units, packages, equations,
+                            formula (draws one, and keeps it), batch (many at once)
+            latex/          LaTeX in the words: text (\section, \textbf ...), table_spans,
+                            captions, references, citations, index, includes
         exporters/          saving a note as a web page, a PDF, a .tex or a .md file
             base.py         what every exporter does: read the note, then write() it
+            html_renderer.py   a note's blocks as HTML: the web page, and the few blocks the PDF draws from HTML
             pdf/            the PDF, in parts: style, fonts, page, words, tables,
                             margins, blocks, exporter (each uses only the ones before)
         views/              CustomTkinter widgets, no rules

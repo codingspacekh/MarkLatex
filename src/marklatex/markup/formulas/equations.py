@@ -12,12 +12,12 @@ last at the right) with one number. With a * (align*), no numbers. In a row, \\n
 for \\ref{name} and \\eqref{name}. \\intertext{words} puts words between two rows.
 
 Each becomes one formula, drawn as \\begin{aligned} (gathered, multlined) by
-formula_grid.py, which says where its rows are, so each number sits level with its row.
+grid.py, which says where its rows are, so each number sits level with its row.
 """
 import re
 from dataclasses import dataclass
 
-from marklatex.markup.formula_base import group_end
+from marklatex.markup.formulas.base import group_end
 
 # What each is drawn as.
 KINDS = {"align": "aligned", "flalign": "aligned", "alignat": "aligned", "eqnarray": "aligned",

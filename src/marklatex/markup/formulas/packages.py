@@ -18,9 +18,9 @@ packages) all show the same. A note's own \\newcommand of the same name comes fi
 """
 import re
 
-from marklatex.markup.formula_base import group_end
-from marklatex.markup.macros import argument, formula_pieces
-from marklatex.markup.units import number
+from marklatex.markup.formulas.base import group_end
+from marklatex.markup.formulas.macros import argument, formula_pieces
+from marklatex.markup.formulas.units import number
 
 # Commands that become something else with no arguments.
 WORDS = {

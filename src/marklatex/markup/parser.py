@@ -10,22 +10,24 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from marklatex.markup import captions, equations, variation
+from marklatex.markup import variation
 from marklatex.markup.alerts import BADGE_COLORS
-from marklatex.markup.chemistry import chemistry_latex
-from marklatex.markup.citations import MARK as CITATIONS_MARK
-from marklatex.markup.citations import with_citations
-from marklatex.markup.formula_base import sidesets
+from marklatex.markup.formulas import equations
+from marklatex.markup.formulas.base import sidesets
+from marklatex.markup.formulas.chemistry import chemistry_latex
+from marklatex.markup.formulas.macros import with_macros
+from marklatex.markup.formulas.packages import with_packages
+from marklatex.markup.formulas.units import with_units
 from marklatex.markup.front_matter import formulas_left, split_front_matter
-from marklatex.markup.index import TITLE as INDEX_TITLE
-from marklatex.markup.index import rows as index_rows
-from marklatex.markup.index import sections, with_index
-from marklatex.markup.latex_text import with_latex_text
-from marklatex.markup.macros import with_macros
+from marklatex.markup.latex import captions
+from marklatex.markup.latex.citations import MARK as CITATIONS_MARK
+from marklatex.markup.latex.citations import with_citations
+from marklatex.markup.latex.index import TITLE as INDEX_TITLE
+from marklatex.markup.latex.index import rows as index_rows
+from marklatex.markup.latex.index import sections, with_index
+from marklatex.markup.latex.references import CONTENTS_LEVELS, TOC_LINE, has_references, with_references
+from marklatex.markup.latex.text import with_latex_text
 from marklatex.markup.numbering import NUMBERED, interrupts, starts_list, style_and_number
-from marklatex.markup.packages import with_packages
-from marklatex.markup.references import CONTENTS_LEVELS, TOC_LINE, has_references, with_references
-from marklatex.markup.units import with_units
 
 # "# Title #" may end with closing marks, but only after a space: "# Learn C#" keeps its "#".
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")

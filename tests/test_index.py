@@ -5,7 +5,7 @@ import warnings
 from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
-from marklatex.markup.index import rows, shown, with_index
+from marklatex.markup.latex.index import rows, shown, with_index
 from marklatex.markup.parser import parse, parse_inline
 from marklatex.markup.rich_text import Run, to_runs
 
@@ -55,7 +55,7 @@ class ReadingTest(unittest.TestCase):
 
     def test_heading_ids_leave_marks_out(self):
         page_html = parse("## Waves\\index{wave}\n")[0].text
-        from marklatex.markup.references import heading_id
+        from marklatex.markup.latex.references import heading_id
         self.assertEqual(heading_id(page_html), "waves")
 
 

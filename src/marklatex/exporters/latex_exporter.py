@@ -20,9 +20,10 @@ import matplotlib
 from marklatex import assets
 from marklatex.assets import KHMER, font_file
 from marklatex.exporters.base import Exporter
-from marklatex.markup import equations, plot
+from marklatex.markup import plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look, word_color
 from marklatex.markup.font_finder import APP_FONTS, find_font
+from marklatex.markup.formulas import equations
 from marklatex.markup.front_matter import (
     NO,
     fill_in,
@@ -37,11 +38,11 @@ from marklatex.markup.front_matter import (
     three_parts,
 )
 from marklatex.markup.khmer import KHMER_PHRASE, has_khmer
+from marklatex.markup.latex.references import CONTENTS_LEVELS
+from marklatex.markup.latex.table_spans import Cell, continuing, has_spans, merged, runs_of
 from marklatex.markup.note import Note, note_fonts
 from marklatex.markup.numbering import list_marker, style_parts
 from marklatex.markup.parser import Block, is_web_address, parse_inline, task
-from marklatex.markup.references import CONTENTS_LEVELS
-from marklatex.markup.table_spans import Cell, continuing, has_spans, merged, runs_of
 from marklatex.models.note_store import write_text_file
 
 Strings = list[str]     # (LatexWriter has a list() of its own, for lists in a note)

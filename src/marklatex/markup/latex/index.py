@@ -17,8 +17,8 @@ Without \\printindex (or [INDEX]) there is no index, as in LaTeX. Code is left a
 import re
 from dataclasses import dataclass, field
 
-from marklatex.markup.formula_base import group_end
-from marklatex.markup.macros import FENCE
+from marklatex.markup.formulas.base import group_end
+from marklatex.markup.formulas.macros import FENCE
 
 COMMAND = re.compile(r"\\index\s*\{")
 WHERE = re.compile(r"^[ \t]*(?:\\printindex|\[index\])[ \t]*$", re.IGNORECASE | re.MULTILINE)

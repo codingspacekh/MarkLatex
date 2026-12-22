@@ -14,7 +14,7 @@ from marklatex.exporters.pdf.margins import TOP_WITH_HEADER, headers_and_footers
 from marklatex.exporters.pdf.page import NotesPDF, layout
 from marklatex.exporters.pdf.style import DPI, SIZE, TEXT_COLOR
 from marklatex.exporters.pdf.tables import TableWriter
-from marklatex.markup.formula_batch import Request, draw_ahead
+from marklatex.markup.formulas.batch import Request, draw_ahead
 from marklatex.markup.front_matter import (
     has_header,
     hyphenates,

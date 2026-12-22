@@ -5,6 +5,7 @@ from html import escape
 from pathlib import Path
 
 from marklatex.exporters.base import Exporter
+from marklatex.exporters.html_renderer import blocks_html, css_name
 from marklatex.markup.alerts import (
     ALERT_COLORS,
     BADGE_COLORS,
@@ -28,7 +29,6 @@ from marklatex.markup.front_matter import (
     paper,
     three_parts,
 )
-from marklatex.markup.html_renderer import blocks_html, css_name
 from marklatex.markup.note import Note, note_fonts
 from marklatex.markup.numbering import CSS_KINDS, KHMER_LETTERS
 

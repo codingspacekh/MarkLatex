@@ -2,9 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from marklatex.markup import formula
-from marklatex.markup.formula import draw, ink, mathtext_latex
-from marklatex.markup.formula_base import png_size
+from marklatex.markup.formulas import formula
+from marklatex.markup.formulas.base import png_size
+from marklatex.markup.formulas.formula import draw, ink, mathtext_latex
 
 
 class FormulaTest(unittest.TestCase):
@@ -255,6 +255,6 @@ class MoreCommandsTest(unittest.TestCase):
         self.assertTrue(long_rows)                                         # the fraction's line
 
     def test_sideset(self):
-        from marklatex.markup.formula_base import sidesets
+        from marklatex.markup.formulas.base import sidesets
         self.assertEqual(sidesets(r"\sideset{}{'}\sum_{n=1}^{N} a_n"), r"\sum_{n=1}^{N}{}^{\prime } a_n")
         self.assertEqual(sidesets(r"\sideset{_a^b}{_c^d}\prod x"), r"{}_a^b\prod{}_c^d x")

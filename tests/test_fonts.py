@@ -6,9 +6,9 @@ from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
 from marklatex.exporters.html_exporter import font_css
+from marklatex.exporters.html_renderer import inline_html
 from marklatex.markup.completion import suggest
 from marklatex.markup.font_finder import APP_FONTS, find_font, fonts_named, key, missing_fonts, style_of
-from marklatex.markup.html_renderer import inline_html
 from marklatex.markup.note import NoteFonts, note_fonts, read_note
 from marklatex.markup.parser import Span, parse, parse_inline
 from marklatex.markup.rich_text import FONT, inline_runs

@@ -24,9 +24,9 @@ Spacing commands (\\vspace, \\noindent, \\centering ...) and a whole LaTeX file'
 """
 import re
 
-from marklatex.markup.formula_base import group_end
+from marklatex.markup.formulas.base import group_end
+from marklatex.markup.formulas.macros import FENCE, formula_pieces
 from marklatex.markup.front_matter import today
-from marklatex.markup.macros import FENCE, formula_pieces
 
 # A note with any of these, outside formulas and code, has LaTeX in its words.
 LATEX_WORDS = re.compile(

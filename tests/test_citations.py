@@ -5,7 +5,7 @@ import warnings
 from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
-from marklatex.markup.citations import bracket, read_bibtex, with_citations, written_entry
+from marklatex.markup.latex.citations import bracket, read_bibtex, with_citations, written_entry
 from marklatex.markup.note import read_note
 from marklatex.markup.rich_text import Run, to_runs
 

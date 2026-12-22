@@ -30,8 +30,8 @@ import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from marklatex.markup.formula_base import group_end
-from marklatex.markup.macros import FENCE
+from marklatex.markup.formulas.base import group_end
+from marklatex.markup.formulas.macros import FENCE
 
 KEY = r"[A-Za-z0-9_][\w:.\-/+]*"
 DEFINITION = re.compile(rf"^\[@({KEY})\]:[ \t]?(.*)$")             # [@key]: its words

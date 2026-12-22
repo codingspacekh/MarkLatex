@@ -140,13 +140,13 @@ class PhantomTest(unittest.TestCase):
     as the word, since mathtext can't measure Khmer."""
 
     def test_khmer_in_a_phantom_becomes_a_space(self):
-        from marklatex.markup.formula import hidden_khmer
+        from marklatex.markup.formulas.formula import hidden_khmer
         latex = hidden_khmer(r"&\text{គេមាន } x \\ &\phantom{\text{គេមាន }} y")
         self.assertIn(r"&\text{គេមាន } x", latex)                 # the word that is drawn stays
         self.assertRegex(latex, r"\\phantom\{\\hspace\{[1-9][0-9.]*\}\} y")
 
     def test_other_phantoms_are_left_alone(self):
-        from marklatex.markup.formula import hidden_khmer
+        from marklatex.markup.formulas.formula import hidden_khmer
         self.assertEqual(hidden_khmer(r"\phantom{x^{2}} y"), r"\phantom{x^{2}} y")
         self.assertEqual(hidden_khmer(r"\text{ក} \phantom{\{x\}}"), r"\text{ក} \phantom{\{x\}}")
 

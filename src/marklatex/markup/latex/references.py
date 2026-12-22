@@ -12,7 +12,7 @@ written in after the note is read once; code (`...` and ``` blocks) is left as i
 """
 import re
 
-from marklatex.markup.macros import FENCE
+from marklatex.markup.formulas.macros import FENCE
 
 REFERENCE = re.compile(r"\\(eqref|ref)\s*\{([^{}]*)\}")
 TOC_LINE = re.compile(r"^\s*\[toc\]\s*$", re.IGNORECASE)

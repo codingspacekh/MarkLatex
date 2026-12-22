@@ -1,6 +1,6 @@
 import unittest
 
-from marklatex.markup.html_renderer import to_html
+from marklatex.exporters.html_renderer import to_html
 from marklatex.markup.numbering import list_marker, marker, starts_list, style_and_number
 from marklatex.markup.parser import parse
 

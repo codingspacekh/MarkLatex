@@ -1,6 +1,6 @@
 import unittest
 
-from marklatex.markup.html_renderer import to_html
+from marklatex.exporters.html_renderer import to_html
 from marklatex.markup.parser import Block, Span, parse, parse_inline
 
 try:

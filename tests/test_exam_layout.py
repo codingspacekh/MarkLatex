@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
+from marklatex.exporters.html_renderer import to_html
 from marklatex.exporters.pdf.words import Piece, Words
 from marklatex.markup import plot, variation
-from marklatex.markup.html_renderer import to_html
 from marklatex.markup.parser import LINE_BREAK, parse, parse_inline
 from marklatex.markup.plot import drawing, measure
 from marklatex.markup.rich_text import to_runs

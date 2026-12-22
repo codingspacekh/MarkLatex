@@ -10,6 +10,7 @@ from fpdf import FPDF
 from PIL import Image
 
 from marklatex.exporters.base import Exporter
+from marklatex.exporters.html_renderer import block_html
 from marklatex.exporters.pdf.contents import keep_pages, start_section
 from marklatex.exporters.pdf.fonts import fonts, safe, width_of
 from marklatex.exporters.pdf.page import (
@@ -36,10 +37,10 @@ from marklatex.exporters.pdf.style import (
 )
 from marklatex.exporters.pdf.tables import TableWriter
 from marklatex.exporters.pdf.words import CODE_SCALE, Piece, Words, spread
-from marklatex.markup import formula, plot
+from marklatex.markup import plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look
-from marklatex.markup.captions import TABLE_WORDS
-from marklatex.markup.html_renderer import block_html
+from marklatex.markup.formulas import formula
+from marklatex.markup.latex.captions import TABLE_WORDS
 from marklatex.markup.numbering import list_marker
 from marklatex.markup.parser import Block, parse_inline, task
 

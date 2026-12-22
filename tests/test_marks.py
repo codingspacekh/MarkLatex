@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 
 from marklatex.exporters import EXPORTERS
+from marklatex.exporters.html_renderer import to_html
 from marklatex.exporters.latex_exporter import LatexWriter
-from marklatex.markup.html_renderer import to_html
 from marklatex.markup.note import read_note
 from marklatex.markup.numbering import list_marker
 from marklatex.markup.parser import parse, parse_inline, task

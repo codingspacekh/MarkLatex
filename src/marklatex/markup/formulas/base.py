@@ -1,6 +1,6 @@
-"""What formula.py and formula_grid.py both use: a drawn formula, and reading
+"""What formula.py and grid.py both use: a drawn formula, and reading
 LaTeX's {groups}. formula.py draws a formula, and hands one with a grid in it
-(a matrix, a system ...) to formula_grid.py, which draws each cell with it."""
+(a matrix, a system ...) to grid.py, which draws each cell with it."""
 import re
 from dataclasses import dataclass
 

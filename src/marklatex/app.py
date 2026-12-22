@@ -2,7 +2,7 @@
 import customtkinter as ctk
 
 from marklatex.config import APP_NAME, FORMULA_CACHE, NOTES_DIR, SETTINGS_FILE, move_old_folder
-from marklatex.markup import formula
+from marklatex.markup.formulas import formula
 from marklatex.models.history import VersionHistory
 from marklatex.models.note_store import NoteStore
 from marklatex.models.settings import Settings
