@@ -1,4 +1,15 @@
 {
+  "1.1.0": [
+    "LaTeX in your words: \\section, \\textbf, \\emph, itemize, enumerate, tabular, theorem, figure and \\footnote work outside formulas too",
+    "More formulas: the physics package (\\dv, \\pdv, \\abs, \\ket), \\nicefrac, \\pu, CD diagrams, smallmatrix, dcases, alignedat and more",
+    "Tables with merged cells: \\multicolumn{2}{c}{...} and \\multirow{2}{*}{...}",
+    "Citations: \\cite{key} or [@key], with a numbered list of references from a bibtex block or a .bib file",
+    "An index: \\index{word} marks a word, \\printindex lists them with their page numbers",
+    "One note made of others: ![[Chapter 1]] or \\input{Chapter 1} puts that note in its place, for a whole book",
+    "Paper and margins: paper: a5 landscape, margin: 2cm; align: justify makes lines as wide as the page, with hyphens",
+    "The first PDF of a note with many formulas is made faster",
+    "Fixed: °C, ± and ² in formulas, bold words inside \\text{}, and \\left\\lvert brackets"
+  ],
   "1.0.6": [
     "Drawings: curves of t, (cos t, sin t), polar curves, r = 1 + cos θ, and equations like x^2 + y^2 = 4",
     "fill: y >= x^2, x + y <= 4 shades a region, as in linear programming",
