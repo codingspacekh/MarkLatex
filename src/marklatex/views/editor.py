@@ -45,6 +45,7 @@ class Editor(ctk.CTkFrame):
         self.inner.configure(spacing1=2, spacing3=2)        # a little air between the lines
         self.textbox.bind("<Configure>", lambda event: self.draw_numbers_soon())
         self.drawing = None                                # a waiting draw_numbers (after_idle)
+        self.numbered_at = None                            # where the text was when they were drawn
         self.found: completion.Found | None = None         # the suggestions being shown
         self.list = tk.Listbox(self, activestyle="none", borderwidth=1, relief="solid", height=8,
                                exportselection=False, font=(code_family(), 13))
@@ -86,7 +87,8 @@ class Editor(ctk.CTkFrame):
     # ---------- line numbers ----------
     def scrolled(self, first, last):
         self.textbox._y_scrollbar.set(first, last)      # what the scrollbar did before
-        self.draw_numbers_soon()
+        if (float(first), float(last)) != self.numbered_at:     # (scroll_link.py may have drawn them)
+            self.draw_numbers_soon()
         for told in self.on_scroll:                     # the preview, to follow (scroll_link.py)
             told()
 
@@ -98,8 +100,11 @@ class Editor(ctk.CTkFrame):
     def draw_numbers(self):
         """A number beside the first line of each line of the note (a long line wraps
         to more lines on the screen: only its first gets one). The cursor's is brighter."""
-        self.drawing = None
+        if self.drawing is not None:
+            self.after_cancel(self.drawing)
+            self.drawing = None
         canvas, inner = self.numbers, self.inner
+        self.numbered_at = inner.yview()
         canvas.delete("all")
         if not self.show_numbers:
             canvas.pack_forget()
