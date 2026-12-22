@@ -116,15 +116,15 @@ class PackagesTest(unittest.TestCase):
 
     def test_physics(self):
         for latex, written in [
-            (r"\abs{x}", r"{\left|x\right|}"),
-            (r"\norm{v}", r"{\left\|v\right\|}"),
+            (r"\abs{x}", r"{\left\vert x\right\vert }"),
+            (r"\norm{v}", r"{\left\Vert v\right\Vert }"),
             (r"\dv{f}{x}", r"\frac{\mathrm{d} f}{\mathrm{d} x}"),
             (r"\dv[2]{y}{t}", r"\frac{\mathrm{d}^{2} y}{\mathrm{d} t^{2}}"),
             (r"\dv{x}", r"\frac{\mathrm{d}}{\mathrm{d} x}"),
             (r"\pdv{f}{x}{y}", r"\frac{\partial^{2} f}{\partial x\,\partial y}"),
-            (r"\eval{x^2}_0^1", r"\left. x^2 \right|_0^1"),
+            (r"\eval{x^2}_0^1", r"\left. x^2 \right\vert _0^1"),
             (r"\braket{a|b} = \braket{a}{b}",
-             r"{\left\langle a|b\right\rangle} = {\left\langle a|b\right\rangle}"),
+             r"{\left\langle a|b\right\rangle} = {\left\langle a \vert b\right\rangle}"),
             (r"\dd{x} + \grad f", r"\,\mathrm{d}x + \nabla f"),
         ]:
             self.assertEqual(with_packages(f"${latex}$"), f"${written}$", latex)
@@ -135,6 +135,14 @@ class PackagesTest(unittest.TestCase):
         self.assertEqual(with_packages(r"$\nicefrac{1}{2}$"), r"${{}^{1}\!/{}_{2}}$")
         self.assertEqual(with_packages(r"$\prescript{14}{6}{C}$"), r"${{}^{14}_{6}{C}}$")
         self.assertEqual(with_packages(r"$x \coloneqq \llbracket 1, n \rrbracket$"), r"$x := [\![ 1, n ]\!]$")
+
+    def test_a_bar_they_make_leaves_a_table_cell_whole(self):
+        blocks = parse("| a | b |\n|--|--|\n| $\\abs{x}$ | $\\ket{\\psi}$, $\\eval{x}_0^1$ |\n")
+        self.assertEqual(len(blocks[0].rows[-1]), 2)
+        for latex in (r"\abs{x}", r"\norm{v}", r"\bra{a}", r"\ket{b}", r"\mel{a}{H}{b}", r"\eval{x^2}_0^1"):
+            written = with_packages(f"${latex}$")
+            self.assertNotIn("|", written, latex)
+            self.assertIsNotNone(draw(written.strip("$"), 15, "#000000"), latex)
 
     def test_only_in_formulas_and_a_notes_own_command_first(self):
         self.assertEqual(with_packages(r"`\abs{x}` and \abs{x}"), r"`\abs{x}` and \abs{x}")

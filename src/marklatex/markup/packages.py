@@ -32,11 +32,12 @@ WORDS = {
 }
 # Commands with arguments: how many, and what they become (#1, #2 ... their arguments).
 FIXED = {
-    r"\abs": (1, r"\left|#1\right|"), r"\norm": (1, r"\left\|#1\right\|"),
-    r"\bra": (1, r"\left\langle #1\right|"), r"\ket": (1, r"\left|#1\right\rangle"),
+    # \vert, not |: a | would split the cell of a table the formula is in
+    r"\abs": (1, r"\left\vert #1\right\vert "), r"\norm": (1, r"\left\Vert #1\right\Vert "),
+    r"\bra": (1, r"\left\langle #1\right\vert "), r"\ket": (1, r"\left\vert #1\right\rangle"),
     r"\expval": (1, r"\left\langle #1\right\rangle"),
-    r"\ketbra": (2, r"\left|#1\right\rangle\left\langle #2\right|"),
-    r"\mel": (3, r"\left\langle #1\right|#2\left|#3\right\rangle"),
+    r"\ketbra": (2, r"\left\vert #1\right\rangle\left\langle #2\right\vert "),
+    r"\mel": (3, r"\left\langle #1\right\vert #2\left\vert #3\right\rangle"),
     r"\comm": (2, r"\left[#1,#2\right]"), r"\acomm": (2, r"\left\{#1,#2\right\}"),
     r"\vb": (1, r"\mathbf{#1}"), r"\va": (1, r"\vec{\mathbf{#1}}"), r"\vu": (1, r"\hat{\mathbf{#1}}"),
     r"\order": (1, r"\mathcal{O}\left(#1\right)"),
@@ -133,8 +134,8 @@ def evaluated(latex: str, at: int) -> tuple[str, int]:
     """\\eval{f}_0^1: f, then a tall bar with the limits on it."""
     parts, end = groups(latex, at, 1)
     if not parts:
-        return r"\Big|", at
-    return r"\left. " + parts[0] + r" \right|", end
+        return r"\Big\vert ", at
+    return r"\left. " + parts[0] + r" \right\vert ", end
 
 
 def bracket_ket(latex: str, at: int) -> tuple[str, int]:
@@ -142,7 +143,7 @@ def bracket_ket(latex: str, at: int) -> tuple[str, int]:
     parts, end = groups(latex, at, 2)
     if not parts:
         return r"\langle\rangle", at
-    inside = parts[0] + "|" + parts[1] if len(parts) == 2 else parts[0]
+    inside = parts[0] + r" \vert " + parts[1] if len(parts) == 2 else parts[0]
     return r"{\left\langle " + inside + r"\right\rangle}", end
 
 
