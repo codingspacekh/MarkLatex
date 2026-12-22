@@ -19,7 +19,7 @@ MENUS = {
     "File": [("New Project…", "New project"), ("Open Project…", "Open a project"),
              ("Close Project", "Close the project"), SEPARATOR,
              ("New Note", "New note"), ("New Style…", "New style"),
-             ("Open File…", "Open a Markdown file"), SEPARATOR,
+             ("Open File…", "Open a Markdown file"), ("Import LaTeX…", "Import a LaTeX file"), SEPARATOR,
              ("Save", "Save"), ("Close Tab", "Close tab"), SEPARATOR,
              ("Export as PDF…", "Export as a PDF"), ("Export as Web Page…", "Export as a web page"),
              ("Export as LaTeX…", "Export as a LaTeX document (for XeLaTeX)"),

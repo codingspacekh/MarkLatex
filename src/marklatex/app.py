@@ -110,6 +110,7 @@ def build():
         Command("Open a project", project.open_project),
         Command("Close the project", project.close_project),
         Command("Open a Markdown file", files.open_file, key="o"),
+        Command("Import a LaTeX file", files.import_latex),
         Command("Close tab", editor.close_active, key="w"),
         Command("Find a note by its name", notes.search, key="f"),
         Command("Show shortcuts", window.show_shortcuts, key="slash"),

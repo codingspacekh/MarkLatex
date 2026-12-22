@@ -2,6 +2,7 @@
 import unittest
 
 from marklatex.markup.formulas.macros import with_macros
+from marklatex.markup.latex.text import with_latex_text
 from marklatex.markup.parser import parse
 
 
@@ -65,3 +66,13 @@ class WordsTest(unittest.TestCase):
     def test_code_is_left(self):
         note = "\\newcommand{\\a}{b}\n`\\a` \\a\n\n```\n\\newcommand{\\a}{c}\n```\n"
         self.assertEqual(with_macros(note), "`\\a` b\n\n```\n\\newcommand{\\a}{c}\n```\n")
+
+
+class NeverEndingTest(unittest.TestCase):
+    def test_a_command_made_of_itself_twice(self):
+        body = "\\newcommand{\\a}{\\a\\a x}\nWords \\a and $\\a$."
+        self.assertLess(len(with_macros(body)), 300_000)
+
+    def test_latex_with_nothing_in_it(self):
+        self.assertEqual(with_latex_text("A \\hspace{} \\emph{b}"), "A {space 0pt}*b*")
+        parse("\\begin{thebibliography}{9}\n\\end{thebibliography}")

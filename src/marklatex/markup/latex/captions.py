@@ -99,9 +99,11 @@ def numbered(every: list["Block"], settings: dict[str, str]) -> dict[str, Target
 
 
 def number_sections(headings: list["Block"], prefix: str, names: dict[str, Target]) -> None:
-    levels = [block.level for block in headings]
+    levels = [block.level for block in headings if "unnumbered" not in block.style.split()]
+    if not levels:
+        return
     top = min(levels)
-    if levels.count(top) == 1 and levels[0] == top and len(levels) > 1:
+    if levels.count(top) == 1 and headings[0].level == levels[0] == top and len(levels) > 1:
         top += 1                                   # the one # at the top: the note's title
     counters = [0] * SECTION_LEVELS
     for block in headings:

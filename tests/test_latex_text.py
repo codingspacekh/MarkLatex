@@ -141,7 +141,7 @@ class MoreLatexTextTest(unittest.TestCase):
                                "\\title{T}\\author{A \\and B}\\date{May}\n"
                                "\\begin{document}\n\\maketitle\nHi\n"
                                "\\appendix\n\\end{document}\n")
-        self.assertEqual(note.split(), ["#", "T", "*A,", "B*", "May", "Hi"])
+        self.assertEqual(note.split(), ["#", "T", "{-}", "*A,", "B*", "May", "Hi"])
 
     def test_own_theorems_share_a_counter(self):
         note = with_latex_text("\\newtheorem{thm}{Theorem}\n\\newtheorem{lem}[thm]{Lemma}\n"

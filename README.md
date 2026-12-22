@@ -133,6 +133,16 @@ the mouse rests on it.
 Drag the bar between the editor and the preview to give one of them more room;
 double-click it to make them the same width again.
 
+## Import LaTeX
+
+File ▸ Import LaTeX… makes a note of a `.tex` file, in the open project (opening a `.tex` file
+offers it too). The LaTeX file stays as it is. Its preamble becomes the note's settings
+(paper, margins, letters' size, header and footer, spaces, numbered sections); its own
+commands are written out; the files it puts in (`\input`) come with it, and its pictures and
+.bib file are copied into the project. PDF pictures become PNGs on a Mac, or where
+`pdftoppm` is installed. At the end the app lists what to check: pictures not found,
+TikZ drawings (kept as code, which the LaTeX export writes back) and commands it doesn't know.
+
 ## Pictures
 
 ```markdown

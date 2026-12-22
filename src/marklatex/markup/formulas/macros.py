@@ -41,6 +41,7 @@ COLOURED = re.compile(r"(\\(?:textcolor|color|colorbox|cellcolor|rowcolor)\s*)\{
 DEFINES = re.compile(r"\\(?:(?:newcommand|renewcommand|providecommand|DeclareMathOperator|newenvironment"
                      r"|renewenvironment|definecolor)(?![a-zA-Z])|def\s*\\)")
 DEPTH = 50           # a command used inside its own definition stops after this many
+MOST_GROWN = 100_000    # letters: one used twice in its own ({\\a\\a}) would double each time
 
 
 @dataclass(frozen=True)
@@ -229,10 +230,13 @@ def expand(latex: str, commands: dict[str, Command], words: bool = False) -> str
         return latex
     used = re.compile(r"(" + "|".join(re.escape(name) for name in sorted(commands, key=len, reverse=True))
                       + r")(?![a-zA-Z])")
+    asked = latex
     for _ in range(DEPTH):
         found = used.search(latex)
         if found is None:
             return latex
+        if len(latex) > len(asked) + MOST_GROWN:           # never ends: as it was written
+            return asked
         out, at = [], 0
         while found is not None:
             out.append(latex[at:found.start()])

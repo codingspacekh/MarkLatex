@@ -174,6 +174,7 @@ class FakeWindow:
         self.closed = False
         self.image_to_pick = None
         self.file_to_open = None
+        self.latex_to_import = None
         self.export_path = None
         self.counts = ""
         self.folder_to_pick = None
@@ -217,6 +218,9 @@ class FakeWindow:
     def ask_markdown_file(self):
         return self.file_to_open
 
+    def ask_latex_file(self):
+        return self.latex_to_import
+
     def show_preview(self, visible):
         self.preview_visible = visible
 
@@ -238,7 +242,7 @@ class FakeWindow:
             function()
 
     def show_info(self, title, message):
-        self.info = title
+        self.info, self.info_text = title, message
 
     def show_update(self, state):
         self.updates = getattr(self, "updates", []) + [state]

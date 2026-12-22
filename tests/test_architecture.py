@@ -62,7 +62,7 @@ class LayersTest(unittest.TestCase):
         "markup.formulas": ["base", "forms", "grid", "chemistry", "macros", "units", "packages", "equations",
                             "formula", "batch"],
         "markup.latex": ["blocks", "text", "table_spans", "captions", "references", "citations", "index",
-                         "includes"],
+                         "includes", "importer"],
     }
 
     def test_parts_use_only_earlier_ones(self):

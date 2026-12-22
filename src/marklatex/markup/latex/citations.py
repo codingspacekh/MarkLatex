@@ -277,7 +277,7 @@ def definitions(body: str, entries: dict[str, Entry], files: list[str]) -> tuple
         nonlocal place
         inside = found[1]
         items = list(BIBITEM.finditer(inside))
-        for item, after in zip(items, [*items[1:], None], strict=True):
+        for item, after in zip(items, [*items[1:], None], strict=False):    # (none: an empty list)
             words = inside[item.end():after.start() if after else len(inside)]
             entries.setdefault(item[1], written_entry(" ".join(words.split())))
         if place is None:

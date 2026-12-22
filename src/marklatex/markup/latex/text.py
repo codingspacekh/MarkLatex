@@ -38,6 +38,7 @@ follows (\\centering, \\small not in { } ...) and a whole LaTeX file's preamble 
 \\usepackage, \\begin{document}) are left out.
 """
 import re
+from collections.abc import Callable
 
 from marklatex.markup.formulas.base import group_end, plain_colour
 from marklatex.markup.formulas.grid import BRACKETS
@@ -182,16 +183,24 @@ LISTS = {"itemize": ("item", ""), "enumerate": ("item", "1"), "description": ("i
          "checkboxes": ("(?:choice|CorrectChoice)", "")}
 
 
+INNER_LISTS = ("1", "a)", "i.", "A.")            # LaTeX's own numbers for a list, one in it ...
+SAID_KIND = re.compile(r"\\arabic|^\s*\(?1")
+
+
+BEFORE_WORDS = re.compile(r"[ >]*(?:(?:[-*+]|\w{1,9}[.)])[ ]+)?")          # a quote's > and a list's mark
+
+
 def with_latex_text(body: str) -> str:
     """The note with the LaTeX in its words written as Markdown (see above)."""
     own_commands = defines(body)
     if LATEX_WORDS.search(body) is None and not own_commands:
         return body
-    body = CODE_ENV.sub(code_block, body)
+    body = outside_fences(lambda words: CODE_ENV.sub(code_block, words), body)
     if own_commands:
         body = with_macros(body)
     body = DISPLAY_ENV.sub(lambda found: r"\[" if found[1] == "begin" else r"\]", body)
-    body = quotes(DRAWING_ENV.sub(lambda found: f"\n```tikz\n{found[1]}\n```\n", body))
+    body = quotes(outside_fences(
+        lambda words: DRAWING_ENV.sub(lambda found: f"\n```tikz\n{found[1]}\n```\n", words), body))
     pieces = formula_pieces(body)
     kept: list[str] = []
     words = []
@@ -206,8 +215,28 @@ def with_latex_text(body: str) -> str:
     if LATEX_WORDS.search(text) is None and "``" not in text:
         return body
     text = re.sub(r"\n[ \t]*\n(?:[ \t]*\n)+", "\n\n", Reader().read(text))   # (code is taken out)
-    text = PLACE.sub(lambda found: kept[int(found[1])], text).strip("\n")
+
+    def put_back(found: re.Match[str]) -> str:
+        """A formula of more lines: each as far in as its list item's or quote's words."""
+        piece = kept[int(found[1])]
+        before = text[text.rfind("\n", 0, found.start()) + 1:found.start()]
+        if "\n" in piece and BEFORE_WORDS.fullmatch(before):
+            return piece.replace("\n", "\n" + re.sub(r"[^>\s]", " ", before))
+        return piece
+    text = PLACE.sub(put_back, text).strip("\n")
     return text + "\n" if body.endswith("\n") else text
+
+
+FENCED = re.compile(r"^ {0,3}(`{3,}|~{3,})[^\n]*\n(?:.*?\n)??[ \t]*\1[`~]*[ \t]*$", re.MULTILINE | re.DOTALL)
+
+
+def outside_fences(change: Callable[[str], str], body: str) -> str:
+    """The note with a change made to all but its ``` code (which may show LaTeX itself)."""
+    out, at = [], 0
+    for found in FENCED.finditer(body):
+        out += [change(body[at:found.start()]), found[0]]
+        at = found.end()
+    return "".join(out) + change(body[at:])
 
 
 def quotes(body: str) -> str:
@@ -360,7 +389,7 @@ class Reader:
         """\\hspace{2\\answer}: {space 2*answer}; \\vspace: {vspace ...}. One of the whole line's
         \\fill is \\hfill; down the page that has no meaning here."""
         across = "h" in (found[1] or found[3])[:1]
-        length = latex_length(found[2] or found[4])
+        length = latex_length(found[2] or found[4] or "0pt")
         if length in ("fill", "stretch"):
             return "{space}" if across else ""
         return f"{{{'space' if across else 'vspace'} {length}}}"
@@ -391,7 +420,7 @@ class Reader:
                 written = f"**{words}** "
             else:
                 classes = [f"#{label[1]}"] if label else []
-                if found[2]:
+                if found[2] or found[1] == "part":         # (a part doesn't count in 1.2)
                     classes.append("-")
                 written = f"\n{marks} {words}" + (" {" + " ".join(classes) + "}" if classes else "") + "\n\n"
             rest = text[end:].lstrip(" \t") if marks else text[end:].lstrip()
@@ -401,7 +430,7 @@ class Reader:
 
     def titles(self, text: str) -> str:
         """\\title{..}, \\author{..} and \\date{..}: the title as a heading, the others under it."""
-        for command, form in (("title", "# {}\n\n"), ("author", "*{}*\n\n"), ("date", "{}\n\n")):
+        for command, form in (("title", "# {} {{-}}\n\n"), ("author", "*{}*\n\n"), ("date", "{}\n\n")):
             text = self.commands(text, re.compile(r"\\" + command + r"\s*\{"),
                                  lambda inside, rest, form=form: (form.format(names(inside))
                                                                   if inside.strip() else "", rest.lstrip()))
@@ -418,6 +447,8 @@ class Reader:
                 return above + (r"\newpage" * bool(above.strip()) + below if mark else "")
             start, inside_start, inside_end, end, name, star = found
             option, inside = leading_option(text[inside_start:inside_end])
+            if name == "enumerate" and list_kind(option) == "1" and not SAID_KIND.search(option):
+                option = INNER_LISTS[min(text.count(r"\begin{enumerate}", 0, start), 3)]
             for _ in range(SKIPPED.get(name + star, SKIPPED.get(name, 0))):
                 inside = argument(leading_option(inside.lstrip())[1])[1]
             before, after = text[:start], text[end:]
@@ -483,7 +514,9 @@ class Reader:
         command, kind = LISTS[name]
         if name == "enumerate":
             kind = list_kind(option)
-        for number, item in enumerate(re.split(rf"\\{command}(?![a-zA-Z])\s*", inside)[1:], start=1):
+        first_number = re.search(r"(?:^|,)\s*start\s*=\s*(\d{1,4})\s*(?:,|$)", option)
+        for number, item in enumerate(re.split(rf"\\{command}(?![a-zA-Z])\s*", inside)[1:],
+                                      start=int(first_number[1]) if first_number else 1):
             label = ""
             if item.startswith("["):                               # \item[word]
                 end = group_end(item, 0, "[", "]")

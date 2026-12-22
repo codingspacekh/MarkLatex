@@ -301,6 +301,21 @@ Markdown's marks don't reach inside `$ ... $`: there `*`, `_`, `^` and `#` belon
 
 Export ▸ LaTeX document writes a `.tex` file with the preamble filled in: the page size, the fonts, the header and footer from the note's settings, and the packages it needs. Open it in Overleaf, TeXstudio or any LaTeX editor and build it with **XeLaTeX** (it handles Khmer and Unicode letters).
 
+**The other way**, File ▸ Import LaTeX… makes a note of a `.tex` file you already have, in the open project. The `.tex` file stays as it is.
+
+| In the LaTeX file | In the note |
+|:------------------|:------------|
+| `\documentclass[12pt,a5paper]` `\geometry{...}` | `font-size:` `paper:` `margin:` |
+| `\lhead{...}` `\fancyfoot[C]{\thepage}` | `header:` `footer:` |
+| `\newcommand` | written out where it is used |
+| `\input{chapter1}` | that file, in its place |
+| `\includegraphics{cart}` | the picture, copied to `images` |
+| `\bibliography{refs}` | `bibliography: refs.bib`, copied too |
+| `\underline{\hspace{3cm}}` `\hrulefill` | a line to write on: `{fill solid 3cm}` |
+| `\question[5]` `\numpoints` (exam) | (5 points), and their sum |
+
+Then it lists what to check: pictures it could not find, TikZ drawings (kept as code), and commands it does not know, which stay as they were written.
+
 > [!TIP] When a formula shows in red
 > The app couldn't read it. Look for a `{` without its `}`, a command spelled wrong (`\farc` for `\frac`), or `\left(` without its `\right)`.
 

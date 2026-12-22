@@ -294,6 +294,12 @@ def ask_markdown_file(parent):
                    ("All files", "*.*")]) or None
 
 
+def ask_latex_file(parent):
+    return filedialog.askopenfilename(
+        parent=parent, title="Import a LaTeX file",
+        filetypes=[("LaTeX", "*.tex *.ltx"), ("All files", "*.*")]) or None
+
+
 def ask_export_path(parent, name, label, extension):
     return filedialog.asksaveasfilename(
         parent=parent, title="Export", initialfile=f"{name}{extension}",

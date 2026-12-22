@@ -270,6 +270,9 @@ class MainWindow(ctk.CTk):
     def ask_markdown_file(self):
         return dialogs.ask_markdown_file(self)
 
+    def ask_latex_file(self):
+        return dialogs.ask_latex_file(self)
+
     def ask_folder(self):
         return dialogs.ask_folder(self)
 
