@@ -17,7 +17,8 @@ page-border: double blue
 ---
 # Self-check ក
 
-A formula $\\frac{a}{b} = \\sqrt{x^2}$, a reaction $\\ce{2H2 + O2 -> 2H2O}$, H~2~O and a note[^1]. An icon :book:, an emoji 😀.
+A formula $\\frac{a}{b} = \\sqrt{x^2}$, a reaction $\\ce{2H2 + O2 -> 2H2O}$, H~2~O and a note[^1].
+An icon :book:, an emoji 😀.
 
 ```plot
 axes: x "x", y "y", numbers
