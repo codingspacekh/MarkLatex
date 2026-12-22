@@ -113,7 +113,7 @@ def margin_text(settings: dict[str, str], which: str, page: int, pages: int, val
 # ---------- every setting, and what each one means for the page
 
 COLOUR_NAMES = " ".join(BADGE_COLORS)
-RULES = ("line", "double", "thick", "none")
+RULES = ("line", "double", "thick", "bar", "both", "none")
 
 
 @dataclass(frozen=True)
@@ -136,18 +136,23 @@ NOTE_SETTINGS = {
     "section-numbers": NoteSetting("yes", "1, 1.1 ... before ## and ###"),
     "font-size": NoteSetting(help="points: smaller text"),
     "columns": NoteSetting("1 2 3", "columns of text"),
-    "header-rule": NoteSetting(" ".join(RULES), "the line under the header"),
-    "footer-rule": NoteSetting(" ".join(RULES), "the line over the footer"),
+    "header-rule": NoteSetting(" ".join(RULES), "the line under the header; bar: beside its words"),
+    "footer-rule": NoteSetting(" ".join(RULES), "the line over the footer; both: under it too"),
     "header-color": NoteSetting(COLOUR_NAMES, "the header's colour"),
     "footer-color": NoteSetting(COLOUR_NAMES, "the footer's colour"),
     "header-band": NoteSetting(COLOUR_NAMES, "a pale band behind the header"),
     "footer-band": NoteSetting(COLOUR_NAMES, "a pale band behind the footer"),
     "logo": NoteSetting(help="images/logo.png"),
     "font": NoteSetting(help="the words' font: Georgia"),
+    "heading-font": NoteSetting(help="the headings' font: Moul"),
+    "list-numbers": NoteSetting(help="I pink square, ក yellow diamond, ១ blue circle"),
+    "bullets": NoteSetting(help="• red, –: a list's, then an inner list's"),
     "khmer-font": NoteSetting(help="Khmer letters' font: Moul"),
     "paper": NoteSetting("a4 a5 a3 a6 b5 letter legal", "the paper; a5 landscape turns it"),
     "orientation": NoteSetting("portrait landscape", "the paper upright or turned"),
     "margin": NoteSetting(help="2cm, or 2cm 3cm: top and bottom, sides"),
+    "margin-inside": NoteSetting(help="3cm: beside the binding, on facing pages"),
+    "margin-outside": NoteSetting(help="1.5cm: the other side, on facing pages"),
     "align": NoteSetting("justify left", "justify: lines as wide as the column"),
     "indent": NoteSetting(help="1cm: each paragraph's first line moved in"),
     "paragraph-gap": NoteSetting(help="0.8em: the space after a paragraph"),
@@ -156,7 +161,7 @@ NOTE_SETTINGS = {
     "hyphenate": NoteSetting("yes no", "long words broken by hyphens"),
     "bibliography": NoteSetting(help="refs.bib: the sources \\cite points at"),
 }
-FONT_SETTINGS = ("font", "khmer-font")   # their values: the computer's fonts
+FONT_SETTINGS = ("font", "khmer-font", "heading-font")   # their values: the computer's fonts
 
 
 def note_title(settings: dict[str, str], title: str) -> str:
@@ -211,6 +216,7 @@ class Paper:
     landscape: bool
     margins: dict[str, float]                       # top, right, bottom, left (mm): the ones set
     chosen: bool                                    # paper: or a margin is set (else the app's own)
+    facing: bool = False                            # margin-inside: left and right swap on each page
 
 
 def length(text: str) -> float | None:
@@ -224,7 +230,9 @@ def length(text: str) -> float | None:
 def paper(settings: dict[str, str]) -> Paper:
     """paper: a5 landscape; margin: 2cm (every side), 2cm 3cm (top and bottom, left and
     right), 1cm 2cm 3cm (top, the sides, bottom) or 1cm 2cm 3cm 4cm (top, right, bottom,
-    left: as CSS has them); margin-left: 3cm for one side."""
+    left: as CSS has them); margin-left: 3cm for one side; margin-inside: 3cm and
+    margin-outside: 2cm for a book's: inside is at the left of pages 1, 3 ..., where they are
+    bound, and at the right of pages 2, 4 ..."""
     words = f"{settings.get('paper', '')} {settings.get('orientation', '')}".lower().replace(",", " ").split()
     name = next((word for word in words if word in PAPERS), "a4")
     landscape = "landscape" in words
@@ -244,7 +252,14 @@ def paper(settings: dict[str, str]) -> Paper:
         one = length(settings.get(f"margin-{side}", ""))
         if one is not None:
             margins[side] = one
-    return Paper(name, width, height, landscape, margins, bool(margins) or name != "a4" or landscape)
+    inside, outside = (length(settings.get(f"margin-{side}", "")) for side in ("inside", "outside"))
+    facing = inside is not None or outside is not None      # a book's: left is inside, on page 1
+    if inside is not None:
+        margins["left"] = inside
+    if outside is not None:
+        margins["right"] = outside
+    return Paper(name, width, height, landscape, margins, bool(margins) or name != "a4" or landscape,
+                 facing)
 
 
 YES, NO = ("yes", "true", "on", "auto", "1"), ("no", "false", "off", "none", "manual", "0")
@@ -271,7 +286,7 @@ class MarginLook:
     """How a header (or footer) looks: header-color, header-band and header-rule."""
     colour: str                  # a colour's name for its words and line, or ""
     band: str                    # a colour's name for a pale band behind it, or ""
-    rule: str                    # its line: "line", "double", "thick" or "none"
+    rule: str                    # its line: one of RULES
 
 
 def margin_look(settings: dict[str, str], which: str) -> MarginLook:

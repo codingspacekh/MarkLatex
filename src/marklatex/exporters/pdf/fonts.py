@@ -65,6 +65,11 @@ def with_note_fonts(pdf: FPDF, chosen: Fonts, khmer: bool, settings: dict[str, s
     if chosen is BUILT_IN:
         return chosen
     fonts = note_fonts(settings, khmer, lambda name: note_font(pdf, name) is not None)
+    if fonts.own_heading:                                # heading-font: Moul, for all their letters
+        without = {name: value for name, value in settings.items() if name != "heading-font"}
+        _, own = note_font(pdf, fonts.heading) or ("", chosen.heading)
+        words = with_note_fonts(pdf, chosen, khmer, without)
+        return dataclasses.replace(words, heading=own, khmer_heading="")
     if not khmer and not fonts.chosen:
         return chosen                                    # the app's own: Source Sans 3 and Sora
 

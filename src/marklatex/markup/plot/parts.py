@@ -293,7 +293,7 @@ KINDS = {
     "label": (1, 999), "length": (2, 2), "right angle": (3, 3), "ticks": (2, 999),
     "arc": (1, 3), "sector": (1, 3), "squares": (2, 2), "place": (0, 0),
     "ellipse": (1, 1), "width": (0, 0), "height": (0, 0), "font": (0, 0), "axes 3d": (0, 0),
-    "align": (0, 0), "projections": (0, 999),
+    "align": (0, 0), "frame": (0, 0), "projections": (0, 999),
     # charts
     "bars": (0, 0), "histogram": (0, 0), "tree": (0, 0),
     # circuits: on the wire from one point to the other

@@ -145,7 +145,7 @@ class FakePreview:
     def show_runs(self, runs):
         self.runs = runs
 
-    def set_note_fonts(self, font, khmer_font, folder):
+    def set_note_fonts(self, font, khmer_font, folder, heading_font=""):
         self.note_fonts = (font, khmer_font)
 
     def set_spacing(self, spacing):

@@ -70,7 +70,7 @@ class SuggestTest(unittest.TestCase):
         self.assertEqual(set(KINDS), set(PLOT_LINES))
         for kind, start in PLOT_LINES.items():
             with self.subTest(kind):
-                self.assertTrue(start.startswith(kind + ":"))
+                self.assertTrue(start.startswith("frame" if kind == "frame" else kind + ":"))
 
     def test_variation(self):
         self.assertEqual(labels("```variation\nfr"), ["frame"])

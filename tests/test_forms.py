@@ -21,7 +21,7 @@ class FrameTest(unittest.TestCase):
         table = frame.blocks[0]
         self.assertEqual((table.style, table.rows[0]), ("headless", ["Name: ......", "Maths"]))
         self.assertEqual(parse("::: frame\nWords\n:::")[0].style, "blue")      # its colour, or blue
-        self.assertEqual(parse("::: frame pink\nWords\n:::")[0].style, "blue")
+        self.assertEqual(parse("::: frame plum\nWords\n:::")[0].style, "blue")
 
     def test_web_page(self):
         html = to_html(FORM)
@@ -108,7 +108,7 @@ class FillTest(unittest.TestCase):
     def test_suggested(self):
         from marklatex.markup.completion import markdown_suggestions
         found = markdown_suggestions("Name: {fi", 9, False)
-        self.assertEqual([item.label for item in found.items], ["fill", "fill 4cm"])
+        self.assertEqual([item.label for item in found.items], ["fill", "fill 4cm", "fill solid"])
 
 
 if __name__ == "__main__":

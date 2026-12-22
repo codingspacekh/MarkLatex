@@ -242,6 +242,9 @@ def read_part(item: Item, part: str) -> None:
     if item.kind == "axes" and part == "equal":           # axes: ..., equal: x and y to the same scale
         item.words.append("equal")
         return
+    if item.kind == "axes" and part == "exact":           # axes: ..., exact: not past their range
+        item.words.append("exact")
+        return
     if item.kind in ("width", "height"):                   # width: 12 (cm)
         item.numbers.append(value(part.removesuffix("cm")))
         return
@@ -405,6 +408,8 @@ def read(source: str) -> tuple[list[Panel], list[str]]:
     for number, line in enumerate(source.split("\n"), start=1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
+        if line.strip().lower() == "frame":                # a thin box round the drawing
+            line = "frame:"
         try:
             if (found := DEFINITION.match(line)) and ":" not in found[1]:
                 define(found[1], found[2], names, space)   # A = (0, 0)

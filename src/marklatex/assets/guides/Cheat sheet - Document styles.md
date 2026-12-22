@@ -131,22 +131,44 @@ The **Logo** button chooses the picture and writes `logo:` for you. It goes at t
 
 | Setting | Choices | Good for |
 |:--------|:--------|:---------|
-| `header-rule:` `footer-rule:` | `line`, `double`, `thick`, `none` | `double` for exams, `none` for a light page |
+| `header-rule:` `footer-rule:` | `line`, `double`, `thick`, `bar`, `both`, `none` | `double` for exams, `none` for a light page; `bar` is a short thick line beside the words, `both` a line on each side of them |
 | `header-color:` `footer-color:` | a colour | the header's words and line in the school's colour |
 | `header-band:` `footer-band:` | a colour | a pale band behind them, like a printed paper |
 | `columns:` | `1`, `2`, `3` | cheat sheets, summaries |
 | `font-size:` | points: `9`, `10.5`, `12` | small for cheat sheets, big for young readers |
 | `formulas:` | `left` | Khmer textbooks and cheat sheets |
 | `page-digits:` | `khmer` | Khmer documents |
-| `font:` `khmer-font:` | a font's name | a book, a formal letter, a Khmer heading font |
+| `font:` `khmer-font:` | a font's name | a book, a formal letter |
+| `heading-font:` | a font's name: `Moul` | the headings alone |
+| `list-numbers:` | a colour and a shape: `blue circle` | numbers in coloured shapes (below) |
+| `bullets:` | signs or their names, for each level: `•, –` | a textbook's own bullets |
 | `paper:` | `a4`, `a5`, `b5`, `letter` ... and `landscape` | a booklet, a wide table, an American school |
 | `margin:` | `2cm`, `1.5cm 2cm` | more on a page, or room to write notes |
+| `margin-inside:` `margin-outside:` | a length: `3cm` | a bound book: left and right swap on every other page |
 | `align:` `hyphenate:` | `justify`; `yes`, `no` | books and reports |
 | `indent:` `paragraph-gap:` | a length: `1cm`, `0` | novels and essays: first lines moved in, no gaps |
 | `line-spacing:` | `1.15`, `1.5`, `2` | drafts to write corrections on |
 | `list-indent:` | a length: `2em`, `1cm` | lists further in, or closer to the side |
 
-The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey`.
+The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink`, `grey`.
+
+## Lists like a textbook's
+
+`list-numbers:` gives each kind of number its look. Name the kind (`1` `A` `a` `I` `i` `ក` `១`), then a colour and a shape: `circle`, `square`, `diamond` or `rounded`. `solid` fills it with the strong colour, `outline` leaves only its line. A colour alone, or `bold`, changes just the number. With no kind first, it is for every list.
+
+```yaml
+---
+list-numbers: I pink square, ក yellow diamond, ១ blue circle
+bullets: • red, –
+---
+```
+
+`bullets:` has one sign for each level of list, or its name: `dot`, `ring`, `block`, `dash`, `star`, `arrow`, `check`, `triangle`. For one place only, put the list in `::: list`:
+
+::: list green circle
+1. This list has its own look: `::: list green circle`
+2. ... and ends at `:::`
+:::
 
 ## In the text
 
@@ -155,7 +177,9 @@ The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey
 | `# Title {.center}` | a title in the middle of the page |
 | `## Part A {.band}` | a heading in a dark band (`{.band .blue}`, `{.band .pale .orange}`) |
 | `## Answers {.center .underline}` | the answers' page |
-| `::: frame blue` ... `:::` | a front page box, or a box round a key result |
+| `::: frame blue` ... `:::` | a front page box, or a box round a key result (`::: frame plain`: a thin box, no coloured corners) |
+| `[1]{.circle .blue}` `[A]{.square .pink}` | a number in a shape: [1]{.circle .blue} [A]{.square .pink} |
+| `[x = 2]{.box}` | words in a thin box: [x = 2]{.box} |
 | `::: small` ... `:::` | instructions, notes, captions |
 | `> [!IMPORTANT] Theorem` | a theorem, a rule, a key formula |
 | `[3 marks]{.grey}` `[HARD]{.red}` | marks and badges |
@@ -169,7 +193,8 @@ The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey
 | Source Sans 3, Sora, Source Code Pro | the app's own: words, headings, code |
 | Kantumruy Pro | the app's own: every Khmer letter, unless you choose another |
 | Georgia, Times New Roman | on every Mac and Windows computer |
-| Moul, Battambang, Siemreap, Koulen | free Khmer fonts: put their .ttf files in a `fonts` folder next to your notes |
+| Moul, Bokor | the app's own, for Khmer titles: `heading-font: Moul` |
+| Battambang, Siemreap, Koulen | free Khmer fonts: put their .ttf files in a `fonts` folder next to your notes |
 
 A PDF needs the font's own file: .ttf, .otf, or .ttc (one file holding several fonts, like the Mac's Palatino, Baskerville and Khmer MN). If a note asks for a font the app can't find, the export tells you, and the note is written in the app's fonts instead. A web page can't take a .ttc file: it shows the font only on a computer that has it.
 

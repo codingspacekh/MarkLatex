@@ -5,7 +5,7 @@ from html import escape
 from pathlib import Path
 
 from marklatex.exporters.base import Exporter
-from marklatex.exporters.html_renderer import blocks_html, css_name
+from marklatex.exporters.html_renderer import KHMER_WORDS, blocks_html, css_name
 from marklatex.markup.alerts import (
     ALERT_COLORS,
     BADGE_COLORS,
@@ -17,6 +17,7 @@ from marklatex.markup.alerts import (
 )
 from marklatex.markup.font_finder import FontFiles, find_font, fonts_named
 from marklatex.markup.front_matter import (
+    FONT_SETTINGS,
     PLACE,
     columns,
     fill_in,
@@ -47,6 +48,7 @@ MERMAID = """<script type="module">
 KATEX = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.css">
 <style>   /* formulas: left */
   .math.left .katex-display { text-align: left; padding-left: 2em; }
+  li .math.left .katex-display { padding-left: 0; }   /* in a list: under its words */
   .math.left .katex-display > .katex { text-align: left; }
 </style>
 <script type="module">
@@ -58,6 +60,16 @@ KATEX = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16/
                    macros: { "\\\\arc": "\\\\overgroup{#1}", "\\\\overarc": "\\\\overgroup{#1}",
                              "\\\\wideparen": "\\\\overgroup{#1}", "\\\\overparen": "\\\\overgroup{#1}" } });
   }
+  // On screen a formula too wide for the page scrolls. Paper can't: there it is made to fit.
+  const PAPER = 640, wide = () => document.querySelectorAll(".math.display .katex");
+  addEventListener("beforeprint", () => {
+    for (const formula of wide()) {
+      const box = formula.closest(".math"), room = PAPER * box.clientWidth / document.body.clientWidth;
+      const needs = Math.max(...[...formula.querySelectorAll(".katex-html")].map(part => part.scrollWidth));
+      if (needs > room) formula.style.fontSize = 1.21 * room / needs + "em";
+    }
+  });
+  addEventListener("afterprint", () => { for (const formula of wide()) formula.style.fontSize = ""; });
 </script>
 """
 
@@ -88,7 +100,8 @@ FRAME_CSS = ("  .frame { border: 1px solid #d0d7de; padding: 4px 18px; margin: 1
              f"    background-repeat: no-repeat; background-image: {', '.join([BAR] * 8)};\n"
              f"    background-size: {', '.join(['16px 3px', '3px 16px'] * 4)};\n"
              "    background-position: top left, top left, top right, top right,\n"
-             "      bottom left, bottom left, bottom right, bottom right; }")
+             "      bottom left, bottom left, bottom right, bottom right; }\n"
+             "  .frame-plain { background-image: none; border-color: #57606a; }")
 BADGE_CSS = "\n".join(
     ["  .badge { font-size: 0.8em; font-weight: 600; padding: 1px 7px; border-radius: 4px; }",
      "  kbd { font: 0.85em var(--mono, monospace); padding: 1px 5px; border: 1px solid #c9d1d9;"
@@ -111,6 +124,32 @@ BADGE_CSS = "\n".join(
      # {fill}: dots to write on, to the end of the line (a line with one is a flex row)
      "  .fill-line { display: flex; align-items: baseline; gap: 0 0.3em; white-space: pre-wrap; }",
      "  .fill { flex: 1 1 3em; min-width: 3em; border-bottom: 1.5px dotted currentColor; }",
+     "  .fill.solid { border-bottom-style: solid; border-bottom-width: 1px; }",
+     # [1]{.circle .blue}: a number in a shape (shapes.py). A diamond is cut out of two boxes,
+     # its line's colour and then its own over it.
+     "  .shape { display: inline-block; box-sizing: border-box; min-width: 1.6em; padding: 0 0.35em;"
+     " line-height: 1.5; text-align: center; font-weight: 700; text-indent: 0; background: var(--in);"
+     " border: 1px solid var(--edge); }",
+     "  .shape.circle { border-radius: 1em; } .shape.rounded { border-radius: 0.35em; }",
+     "  .shape.diamond { --far: calc(100% - 0.55em); --cut: polygon(0.55em 0, var(--far) 0, 100% 0.55em,"
+     " 100% var(--far), var(--far) 100%, 0.55em 100%, 0 var(--far), 0 0.55em); border: none;"
+     " padding: 1px 0.5em; background: var(--edge); clip-path: var(--cut); position: relative;"
+     " isolation: isolate; }",
+     "  .shape.diamond::before { content: ''; position: absolute; inset: 1.2px; z-index: -1;"
+     " clip-path: var(--cut); background: linear-gradient(var(--in), var(--in)), white; }",
+     "  .shape.box { font-weight: inherit; padding: 2px 0.4em; max-width: 100%; }",
+     "  .marked { list-style: none; } .marked > li { position: relative; }",
+     # (no wider than nothing: it sticks out to the left, on the first line of the item's words)
+     "  .marker { display: inline-flex; justify-content: flex-end; width: 0; white-space: nowrap;"
+     " text-indent: 0; } .marker > span { margin-right: 0.5em; }",
+     "  .marker.alone { position: absolute; left: 0; } .beside { position: relative; }",
+     "  .beside > .marker.alone { top: 50%; transform: translateY(-50%); }"
+     " .beside > div.math { margin: 8px 0; }",
+     "  .marked > li:has(> .marker .shape) { margin: 4px 0; }",
+     "  .grid.down { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), auto);"
+     " grid-auto-columns: 1fr; }",
+     # ::: table no-lines, all-lines (a web page has them all already) and box
+     "  table.no-lines :is(th, td) { border: none; } table.box { border: 1px solid #d0d7de; }",
      "  .fill.fixed { flex: none; display: inline-block; vertical-align: baseline; margin: 0 0.2em; }",
      # {space 2cm}, {space} (what is left of its line), ::: center and ::: right
      "  .space { display: inline-block; } .stretch { flex: 1 1 0; } .fill-line { text-indent: 0; }",
@@ -157,6 +196,7 @@ PAGE = """<!DOCTYPE html>
   /* a note in Khmer: Kantumruy Pro, for its Latin letters too, so they match (above) */
   :lang(km) .math .text {{ font-family: KaTeX_Main, "Kantumruy Pro", serif; }}   /* Khmer in a formula */
   h1, h2 {{ padding-bottom: 0.25em; border-bottom: 1px solid #d0d7de; }}
+  .km {{ white-space: nowrap; }} .km wbr {{ white-space: normal; }}   /* Khmer: lines end between words */
   hr {{ border: none; border-top: 1px solid #d0d7de; margin: 24px 0; }}
   code, pre {{ font-family: "Source Code Pro", Consolas, Menlo, monospace; font-size: 0.9em;
               background: #eaeef2; border-radius: 4px; }}
@@ -216,7 +256,11 @@ class HtmlExporter(Exporter):
 
     def write(self, note: Note, notes_folder: Path, path: Path) -> None:
         settings, title = note.settings, note.title
-        body = self.fix_image_paths(blocks_html(note.blocks), notes_folder, self.embed)
+        words = KHMER_WORDS.set(True)
+        try:
+            body = self.fix_image_paths(blocks_html(note.blocks), notes_folder, self.embed)
+        finally:
+            KHMER_WORDS.reset(words)
         scripts = MERMAID if 'class="mermaid"' in body else ""     # only pages with diagrams
         if 'class="math' in body:                                  # or with formulas
             scripts += KATEX
@@ -265,7 +309,7 @@ def font_css(note: Note, notes_folder: str | Path) -> tuple[str, str]:
         font = find_font(name, notes_folder)
         if font is not None and Path(notes_folder) / "fonts" in font.file("").parents:   # the notes' own
             css += font_faces(name, font)
-    if settings.get("font", "").strip() or settings.get("khmer-font", "").strip():
+    if any(settings.get(name, "").strip() for name in FONT_SETTINGS):
         fonts = note_fonts(settings, note.khmer)       # (a browser finds them itself)
         listed = ", ".join(css_name(name) for name in fonts.names())
         heading = ", ".join(css_name(name) for name in fonts.heading_names())
@@ -357,6 +401,10 @@ def print_layout(settings: dict[str, str]) -> str:
                           for side in ("top", "right", "bottom", "left"))
         rules.append(f"    @page {{ size: {size_words}{' landscape' if sheet.landscape else ''}; "
                      f"margin: {margin}; }}")
+        if sheet.facing:                                   # margin-inside: (page 1 is a right-hand one)
+            inside, outside = (f"{sheet.margins.get(side, 18.0):g}mm" for side in ("left", "right"))
+            rules += [f"    @page :right {{ margin-left: {inside}; margin-right: {outside}; }}",
+                      f"    @page :left {{ margin-left: {outside}; margin-right: {inside}; }}"]
     if count > 1:
         rules.append(f"    body {{ max-width: none; column-count: {count}; column-gap: 8mm; }}\n"
                      "    h1, h2, h3, h4 { break-after: avoid-column; }\n"

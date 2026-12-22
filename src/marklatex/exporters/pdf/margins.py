@@ -37,11 +37,12 @@ class Margin:
     rule: float                                            # its line
     away: float                                            # which way a second line goes: +1 or -1
     band: tuple[float, float]                              # a band's top and bottom
+    other: float                                           # the line on its words' other side (both)
 
 
 def margins(pdf: FPDF) -> list[Margin]:
-    return [Margin("header", 10.0, 15.5, 1, (7.5, 15.5)),
-            Margin("footer", pdf.h - 13.8, pdf.h - 15.5, -1, (pdf.h - 15.5, pdf.h - 7.5))]
+    return [Margin("header", 10.0, 15.5, 1, (7.5, 15.5), 8.5),
+            Margin("footer", pdf.h - 13.8, pdf.h - 15.5, -1, (pdf.h - 15.5, pdf.h - 7.5), pdf.h - 8.5)]
 
 
 def headers_and_footers(pdf: FPDF, settings: dict[str, str], values: dict[str, str],
@@ -60,6 +61,8 @@ def headers_and_footers(pdf: FPDF, settings: dict[str, str], values: dict[str, s
     pages = pdf.pages_count
     for page in range(1, pages + 1):
         pdf.page = page
+        if isinstance(pdf, NotesPDF):                      # (facing pages: each has its own)
+            pdf.turn_to(page)
         pdf.font_family = ""                               # fpdf2 thinks the font and colours are
         pdf.fill_color = pdf.draw_color = pdf.text_color = None   # set: they are on the last page,
         pdf.set_font(fonts(pdf).text, "", HEADER_SIZE)     # not this one
@@ -92,6 +95,7 @@ def margin_line(pdf: FPDF, line: str, margin: Margin, settings: dict[str, str], 
             pass
     inset = 2.0 if band else 0.0                           # (in a band: not at its very edge)
     words = Words(pdf, HEADER_SIZE, gap=0)
+    taken: list[tuple[float, float]] = []                  # where its words are, across the page
     for text, align in zip(three_parts(line), "LCR", strict=True):
         if not text:
             continue
@@ -99,11 +103,35 @@ def margin_line(pdf: FPDF, line: str, margin: Margin, settings: dict[str, str], 
         width = words.width(pieces)
         x = {"L": left + inset, "C": (pdf.l_margin + right - width) / 2, "R": right - inset - width}[align]
         words.draw_line(pieces, x, margin.top)
+        taken.append((x, x + width))
     rule = look.rule
     if rule == "none":
+        return
+    if rule == "bar":
+        bar(pdf, taken, margin, rgb(strong) if strong else TEXT_COLOR)
         return
     pdf.set_draw_color(*(rgb(strong) if strong else RULE_COLOR))
     pdf.set_line_width(0.2 if rule != "thick" else 0.5)
     pdf.line(pdf.l_margin, margin.rule, right, margin.rule)
     if rule == "double":                                   # a second line, a little away
         pdf.line(pdf.l_margin, margin.rule + 0.8 * margin.away, right, margin.rule + 0.8 * margin.away)
+    if rule == "both":                                     # one on the words' other side too
+        pdf.line(pdf.l_margin, margin.other, right, margin.other)
+
+
+BAR = (0.2, 0.9)                                           # of the page's width; mm thick
+
+
+def bar(pdf: FPDF, taken: list[tuple[float, float]], margin: Margin, colour: tuple[int, int, int]) -> None:
+    """header-rule: bar: a short thick line level with the words, beside them: at their left
+    if they are at the page's right, else at their right."""
+    if not taken:
+        return
+    left, right = min(start for start, _ in taken), max(end for _, end in taken)
+    width, middle = BAR[0] * (pdf.w - pdf.l_margin - pdf.r_margin), margin.top + 2.0
+    before = left - pdf.l_margin > pdf.w - pdf.r_margin - right
+    start = max(pdf.l_margin, left - 2.5 - width) if before else right + 2.5
+    end = left - 2.5 if before else min(pdf.w - pdf.r_margin, right + 2.5 + width)
+    if end > start:
+        pdf.set_fill_color(*colour)
+        pdf.rect(start, middle - BAR[1] / 2, end - start, BAR[1], style="F")

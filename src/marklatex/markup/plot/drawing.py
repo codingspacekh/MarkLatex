@@ -95,7 +95,7 @@ TEXT_SIZE = 9.0                                            # points
 WIDTH = 5.0                                                # inches: a graph's width
 
 
-DRAWING_VERSION = 11      # change it when drawings change: old ones in the cache are then not used
+DRAWING_VERSION = 12      # change it when drawings change: old ones in the cache are then not used
 
 
 @lru_cache(maxsize=1)
@@ -295,4 +295,19 @@ def drawn_figure(panels: list[Panel], colours: Colours, chosen: dict[str, float]
     for axes, panel in zip(figure.subplots(1, len(panels), squeeze=False)[0], panels, strict=True):
         Painter(axes, panel, colours).paint()
     khmer_with_maths(figure)
+    if any(item.kind == "frame" for panel in panels for item in panel.items):
+        framed(figure, colours.ink)
     return figure
+
+
+FRAME_ROOM = 0.08               # inches between a drawing and the box round it (frame)
+
+
+def framed(figure, ink: str) -> None:  # type: ignore[no-untyped-def]
+    """A thin box round all that is drawn."""
+    from matplotlib.patches import Rectangle
+    box = figure.get_tightbbox(figure.canvas.get_renderer()).padded(FRAME_ROOM)
+    wide, high = figure.get_size_inches()                 # (its place as a part of the figure: that
+    figure.add_artist(Rectangle(                           # stays right when it is cut to size)
+        (box.x0 / wide, box.y0 / high), box.width / wide, box.height / high, fill=False, edgecolor=ink,
+        linewidth=0.8, transform=figure.transFigure, clip_on=False))

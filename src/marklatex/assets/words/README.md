@@ -5,6 +5,9 @@ gzipped and otherwise unchanged. ICU, the Unicode library that browsers use, bre
 Khmer lines between the words in it; the app does the same in the PDF and the preview
 (markup/khmer.py), because Khmer has no spaces between words.
 
+`khmer-school-words.txt` is our own list of school maths and science words that ICU's hasn't
+got (អាស៊ីមតូត, អរតូណរម៉ាល់ ...), one on each line. Add to it when the app cuts a word in two.
+
 `hyph-en-us.tex` is TeX's hyphenation patterns for American English, unchanged: the PDF
 breaks an English word between two lines where they say it may (hyphenate: yes, or
 align: justify, in a note's settings; markup/hyphenation.py), as LaTeX does.

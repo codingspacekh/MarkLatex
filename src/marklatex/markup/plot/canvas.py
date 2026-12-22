@@ -37,8 +37,9 @@ class Canvas:
         self.index = 0                                          # the item being drawn
         self.captions: list[Item] = []                          # drawn last: under everything
         graph = is_graph(panel)
-        pad_x = (right - left or 1) * (0.08 if graph else 0.04)
-        pad_y = (top - bottom or 1) * (0.12 if graph else 0.06)
+        exact = any(item.kind == "axes" and "exact" in item.words for item in panel.items)
+        pad_x = (right - left or 1) * (0.0 if exact else 0.08 if graph else 0.04)   # axes: ..., exact:
+        pad_y = (top - bottom or 1) * (0.0 if exact else 0.12 if graph else 0.06)   # not past their range
         self.view = (left - pad_x, right + pad_x, bottom - pad_y, top + pad_y)
         axes.set_xlim(self.view[0], self.view[1])
         axes.set_ylim(self.view[2], self.view[3])
@@ -49,16 +50,33 @@ class Canvas:
     def lowest(self, texts: list | None = None) -> float:  # type: ignore[type-arg]
         """Just under the lowest words (in axes units: 0 is the bottom of the drawing), so a
         caption or title written there covers none of them."""
-        figure = self.axes.figure
-        if not hasattr(figure.canvas, "get_renderer"):    # a bare Figure: give it a canvas to measure on
-            from matplotlib.backends.backend_agg import FigureCanvasAgg
-            FigureCanvasAgg(figure)
-        renderer = figure.canvas.get_renderer()
-        self.axes.apply_aspect()
+        renderer = self.measuring()
         to_axes = self.axes.transAxes.inverted()
         bottoms = [to_axes.transform((0, words.get_window_extent(renderer).y0))[1]
                    for words in (self.axes.texts if texts is None else texts) if words.get_text()]
         return min([0.0, *bottoms]) - 0.04
+
+    def measuring(self):  # type: ignore[no-untyped-def]
+        """What measures words: the drawing's place on the page is worked out first."""
+        figure = self.axes.figure
+        if not hasattr(figure.canvas, "get_renderer"):    # a bare Figure: give it a canvas to measure on
+            from matplotlib.backends.backend_agg import FigureCanvasAgg
+            FigureCanvasAgg(figure)
+        self.axes.apply_aspect()
+        return figure.canvas.get_renderer()
+
+    def keep_apart(self, texts: list) -> None:  # type: ignore[type-arg]
+        """Leave out each of these words that would be written over one before it."""
+        renderer = self.measuring()
+        kept: list = []  # type: ignore[type-arg]
+        for words in texts:
+            box = words.get_window_extent(renderer)
+            box = box.padded(0.12 * box.height, -0.12 * box.height)   # (a little room beside them, but
+                                                           # not what a font leaves over and under)
+            if any(box.overlaps(other) for other in kept):
+                words.remove()
+            else:
+                kept.append(box)
 
     # ---------- helpers
     def colour(self, item: Item) -> str:

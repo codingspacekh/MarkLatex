@@ -16,9 +16,6 @@ DPI = 300                       # formulas are drawn this sharp
 MM = 25.4                       # mm in an inch
 
 
-BULLET = "•"
-
-
 # Colours, the same as the preview's light theme.
 TEXT_COLOR = (31, 35, 40)
 

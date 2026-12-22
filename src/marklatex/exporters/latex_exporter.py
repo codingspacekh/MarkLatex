@@ -41,9 +41,11 @@ from marklatex.markup.front_matter import (
 from marklatex.markup.khmer import KHMER_PHRASE, has_khmer
 from marklatex.markup.latex.references import CONTENTS_LEVELS
 from marklatex.markup.latex.table_spans import Cell, continuing, has_spans, merged, runs_of
+from marklatex.markup.list_looks import shown_marker
 from marklatex.markup.note import Note, note_fonts
 from marklatex.markup.numbering import list_marker, style_parts
 from marklatex.markup.parser import Block, is_web_address, parse_inline, task
+from marklatex.markup.shapes import BOX, shape_of
 from marklatex.markup.spacing import Length, is_thin, latex_width, spacing
 from marklatex.models.note_store import write_text_file
 
@@ -72,6 +74,15 @@ KHMER_DIGIT_MACRO = r"""\makeatletter
   \expandafter\khmer@digits\fi}
 \makeatother"""
 
+
+# [1]{.circle}: a shape, its line's colour, its inside's, its words
+SHAPE_MACRO = r"""\usetikzlibrary{shapes.misc}
+\newcommand{\noteshape}[4]{\tikz[baseline=(shape.base)]\node[#1, draw=#2, fill=#3, line width=0.4pt,
+  inner sep=2pt, minimum size=1.5em, font=\bfseries](shape){#4};}"""
+TIKZ_SHAPES = {"circle": "rounded rectangle", "square": "rectangle", "diamond": "chamfered rectangle",
+               "rounded": "rectangle,rounded corners=2pt"}
+
+ALSO_COMMANDS = {"bold": "textbf", "italic": "textit", "underline": "uline", "strike": "sout"}
 
 DEJAVU_FOLDER = Path(matplotlib.get_data_path()) / "fonts" / "ttf"   # (the PDF's fallback too)
 DEJAVU = {"": "DejaVuSans.ttf", "B": "DejaVuSans-Bold.ttf", "I": "DejaVuSans-Oblique.ttf",
@@ -236,13 +247,14 @@ class LatexWriter:
             return r"\usepackage[margin=2cm]{geometry}"
         options = [f"{sheet.name}paper"] + (["landscape"] if sheet.landscape else [])
         sides = {side: sheet.margins.get(side, 20.0) for side in ("top", "right", "bottom", "left")}
-        options += [f"{side}={size:g}mm" for side, size in sides.items()]
+        names = {"left": "inner", "right": "outer"} if sheet.facing else {}      # margin-inside:
+        options += [f"{names.get(side, side)}={size:g}mm" for side, size in sides.items()]
         return rf"\usepackage[{','.join(options)}]{{geometry}}"
 
     def preamble(self, title: str, khmer: bool) -> str:
-        left = formulas_left(self.settings)
+        left, facing = formulas_left(self.settings), paper(self.settings).facing
         lines = ["% Made by MarkLatex. Compile it with XeLaTeX:  xelatex " + self.path.name,
-                 f"\\documentclass[11pt,a4paper{',fleqn' if left else ''}]{{article}}",
+                 f"\\documentclass[11pt,a4paper{',twoside' * facing}{',fleqn' * left}]{{article}}",
                  self.geometry(),
                  r"\usepackage{amsmath}",
                  *([r"\usepackage{mathtools}"] if self.mathtools else []),   # (before unicode-math)
@@ -261,6 +273,9 @@ class LatexWriter:
         lines += self.note_fonts(khmer)
         if left:
             lines.append(r"\setlength{\mathindent}{1.5em}")
+        if facing:
+            lines.append(r"\raggedbottom")                 # (twoside would stretch each page's gaps)
+        lines += [SHAPE_MACRO] if "tikz" in self.packages else []
         lines += [rf"\definecolor{{{name}}}{{HTML}}{{{colour.lstrip('#').upper()}}}"
                   for colour, name in self.colours.items()]
         said = self.settings.get("align", self.settings.get("text-align", "")).strip().lower()
@@ -349,7 +364,8 @@ class LatexWriter:
         whose words chose their font."""
         def wrap(found: re.Match[str]) -> str:
             return found[0] if found[1] else rf"{{\khmerfont {found[0]}}}"
-        return re.sub(rf"(\\notefont[A-Z]+\{{(?:\\.|[^{{}}])*\}})|{KHMER_PHRASE.pattern}", wrap, latex)
+        inside = r"(?:\\.|[^{}]|\{(?:\\.|[^{}]|\{[^{}]*\})*\})*"      # (with { } in it, 2 deep)
+        return re.sub(rf"(\\notefont[A-Z]+\{{{inside}\}})|{KHMER_PHRASE.pattern}", wrap, latex)
 
     def khmer_font(self) -> list[str]:
         """Kantumruy Pro, copied from the app next to the .tex file, for every word
@@ -418,10 +434,16 @@ class LatexWriter:
             else:
                 parts[0] = self.margin_words(parts[0], values)
             parts[1], parts[2] = self.margin_words(parts[1], values), self.margin_words(parts[2], values)
+            shown = [bool(words) for words in parts]
+            if margin_look(self.settings, which).rule == "bar" and any(shown):    # a thick line beside
+                strong = self.colour(badge_colors(colour)[0]) if colour else "black"      # the words
+                bar = rf"\textcolor{{{strong}}}{{\rule[0.35ex]{{0.2\headwidth}}{{2.5pt}}}}"
+                at = shown.index(True) if shown[0] or shown[1] else 2
+                parts[at] = rf"{bar}\ {parts[at]}" if at == 2 else rf"{parts[at]}\ {bar}"
             for place, words in zip("LCR", parts, strict=True):
                 if words:
                     lines.append(f"{command}[{place}]{{{ink}{words}}}")
-            lines.append(self.rule(which, colour))
+            lines.append(self.rule(which, colour, any(shown)))
         return lines
 
     def margin_words(self, text: str, values: dict[str, str]) -> str:
@@ -430,18 +452,26 @@ class LatexWriter:
         words = self.inline(text).replace("\x00page\x00", r"\thepage{}")   # {}: a space after it stays
         return words.replace("\x00pages\x00", r"\pageref*{LastPage}")
 
-    def rule(self, which: str, colour: str) -> str:
-        """The line under a header (or over a footer): header-rule: line, double, thick or none."""
-        kind = margin_look(self.settings, which).rule
+    def rule(self, which: str, colour: str, words: bool = True) -> str:
+        """The line under a header (or over a footer): header-rule: line, double, thick, both
+        (one on the words' other side too) or none. With no words there is none."""
+        kind = margin_look(self.settings, which).rule if words else "none"
         command = r"\headrule" if which == "header" else r"\footrule"
-        width = {"none": "0pt", "thick": "1pt"}.get(kind, "0.4pt")
+        width = {"none": "0pt", "bar": "0pt", "thick": "1pt"}.get(kind, "0.4pt")
         ink = rf"\color{{{self.colour(badge_colors(colour)[0])}}}" if colour else ""
         if kind == "double":
             return (rf"\renewcommand{{{command}}}{{{{{ink}\hrule height 0.8pt\vspace{{1pt}}"
                     r"\hrule height 0.4pt}\vspace{-1.2pt}}")
+        if kind == "both":                                 # (the second one takes no room)
+            away = "-16pt" if which == "header" else "16pt"
+            return (rf"\renewcommand{{{command}}}{{{{{ink}\hrule height 0.4pt\nointerlineskip"
+                    rf"\vbox to 0pt{{\vskip{away}\hrule height 0.4pt\vss}}\vskip-0.4pt}}}}")
         name = "headrulewidth" if which == "header" else "footrulewidth"
         coloured = rf"\renewcommand{{{command}}}{{{{{ink}\hrule height \{name}}}}}"
-        return rf"\renewcommand{{\{name}}}{{{width}}}" + (coloured if ink and kind != "none" else "")
+        plain = rf"\renewcommand{{{command}}}{{\hrule width\headwidth height \{name}\vskip-\{name}}}"
+        said = self.settings.get(f"{which}-rule", "").strip().lower() in ("double", "both")
+        look = coloured if ink and width != "0pt" else plain if said else ""   # (not page 1's, "double")
+        return rf"\renewcommand{{\{name}}}{{{width}}}" + look
 
     def logo(self) -> str:
         """logo: images/logo.png, copied into the files folder; "" if there is none."""
@@ -509,7 +539,7 @@ class LatexWriter:
             return self.quote(block)
         if block.kind == "frame":
             self.packages.add("tcolorbox")
-            colour = self.colour(badge_colors(block.style)[0])
+            colour = self.colour("#57606a" if block.style == "plain" else badge_colors(block.style)[0])
             inside = self.blocks(block.blocks)
             return (f"\\begin{{tcolorbox}}[colback=white, colframe={colour}, sharp corners, "
                     f"boxrule=0.6pt]\n{inside}\\end{{tcolorbox}}\n\n")
@@ -541,6 +571,9 @@ class LatexWriter:
     def heading(self, block: Block) -> str:
         look = heading_look(block.style)
         words = self.inline(block.text)
+        own = self.settings.get("heading-font", "").strip()
+        if own and (command := self.font_command(own, has_khmer(block.text))):    # heading-font: Moul
+            words = f"{command}{{{words}}}"
         if look.underline:
             words = rf"\underline{{{words}}}"
         back, colour = look.colors()
@@ -574,6 +607,8 @@ class LatexWriter:
         for number, item in enumerate(block.items, start=1):
             own = block.kind == "numbered" and (not options or bool(block.numbers))   # Khmer, or 1. 7.
             head = f"\\item[{list_marker(block, number)}]" if own else r"\item"
+            if block.mark:                                 # list-numbers:, bullets:
+                head = f"\\item[{{{self.inline(shown_marker(block, number))}}}]"
             ticked, item = task(item)
             if ticked is not None:                         # - [ ] / - [x]: a box, as the letters
                 head = "\\item[$⊠$]" if ticked else "\\item[$□$]"   # themselves (unicode-math has
@@ -588,9 +623,24 @@ class LatexWriter:
         return "\n".join(lines) + "\n\n"
 
     def table(self, block: Block) -> str:
+        """A table, with the lines ::: table asks for: no-lines, box (all-lines: as usual)."""
+        written = self.table_itself(block)
+        asked = block.style.split()
+        if "no-lines" not in asked or block.plain:
+            return written
+        written = re.sub(r"\n\\hline(?=\n)| ?\\hline| ?\\cline\{[\d-]+\}", "", written)
+        written = re.sub(r"(\\multicolumn\{\d+\})\{\|?([lcr])\|?\}", r"\1{\2}", written)
+        begin = re.compile(r"(\\begin\{tabular[^\n]*\{)([|lcrX]+)(\}\n)")
+        if "box" in asked:                                 # only round it
+            written = begin.sub(lambda found: f"{found[1]}|{found[2].replace('|', '')}|{found[3]}"
+                                "\\hline\n", written)
+            return written.replace("\n\\end{tabular", "\n\\hline\n\\end{tabular")
+        return begin.sub(lambda found: found[1] + found[2].replace("|", "") + found[3], written)
+
+    def table_itself(self, block: Block) -> str:
         """A table. A ::: grid (plain) has no lines; a form (headless) fills the width."""
         count = max(len(row) for row in block.rows)
-        if block.plain or block.style == "headless":
+        if block.plain or block.style.startswith("headless"):
             self.packages.add("tabularx")
             lines = "" if block.plain else "|"
             columns = lines + lines.join("X" for _ in range(count)) + lines
@@ -728,8 +778,9 @@ class LatexWriter:
             elif span.kind == "break":
                 parts.append("\\newline\n")
             elif span.kind == "fill":                      # {fill}, {fill 4cm}
-                parts.append(rf"\makebox[{latex_width(span.target)}]{{\dotfill}}" if span.target
-                             else r"\dotfill{}")
+                line = r"\hrulefill" if "solid" in span.also else r"\dotfill"
+                parts.append(rf"\makebox[{latex_width(span.target)}]{{{line}}}" if span.target
+                             else line + "{}")
             elif span.kind == "space":                     # {space 2cm}, {space} (\hfill)
                 star = "" if is_thin(span.target) else "*"   # (*: at a line's start too)
                 width = latex_width(span.target) if span.target else r"\fill"
@@ -771,12 +822,32 @@ class LatexWriter:
             elif span.kind == "badge":                     # [EASY]{.green}
                 strong, pale = badge_colors(span.target)
                 parts.append(rf"\colorbox{{{self.colour(pale)}}}{{\textcolor{{{self.colour(strong)}}}"
-                             rf"{{\textbf{{{words}}}}}}}")
+                             rf"{{\textbf{{{self.inline(span.text)}}}}}}}")
+            elif span.kind == "shape":                     # [1]{.circle .blue}, [words]{.box}
+                parts.append(self.shape(span.text, span.target))
             else:                                          # text, and links to other notes
                 parts.append(words)
+            for look in span.also:                         # **bold *and italic***
+                command = ALSO_COMMANDS.get(look)
+                if command:
+                    parts[-1] = rf"\{command}{{{parts[-1]}}}"
+                    self.packages |= {"ulem"} if look in ("underline", "strike") else set()
             if span.color and span.kind not in UNCOLOURED and (colour := word_color(span.color)):
                 parts[-1] = rf"\textcolor{{{self.colour(colour)}}}{{{parts[-1]}}}"
         return "".join(parts)
+
+    def shape(self, text: str, look: str) -> str:
+        """A number in a circle, a square ... (\\noteshape, drawn by TikZ), or words in a box."""
+        shape, words = shape_of(look), self.inline(text)
+        if shape is None:
+            return words
+        inside, edge, ink = (self.colour(colour) if colour else "" for colour in shape.colors())
+        words = rf"\textcolor{{{ink}}}{{{words}}}" if shape.colour else words
+        if shape.name == BOX:
+            return (rf"\fcolorbox{{{edge}}}{{{inside}}}{{{words}}}" if inside
+                    else rf"{{\color{{{edge}}}\fbox{{{words}}}}}" if shape.colour else rf"\fbox{{{words}}}")
+        self.packages.add("tikz")
+        return rf"\noteshape{{{TIKZ_SHAPES[shape.name]}}}{{{edge}}}{{{inside or 'none'}}}{{{words}}}"
 
     def picture(self, alt: str, src: str) -> str:
         """![alt](images/cat.png): the picture, copied into the files folder."""

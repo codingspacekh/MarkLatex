@@ -25,6 +25,7 @@ from marklatex.markup.alerts import (
 from marklatex.markup.formulas import formula
 from marklatex.markup.khmer import KHMER_RUN, has_khmer, word_breaks
 from marklatex.markup.list_layout import EDGE, GAP, column
+from marklatex.markup.parser import parse_inline
 from marklatex.markup.rich_text import (
     BOX,
     COLOR,
@@ -35,11 +36,15 @@ from marklatex.markup.rich_text import (
     LISTS,
     MARKERS_APART,
     ROW,
+    SHAPE,
     SPACE,
     SPREAD,
     Run,
     Table,
 )
+from marklatex.markup.shapes import BOX as BOXED
+from marklatex.markup.shapes import Shape, corners, shape_of
+from marklatex.markup.shapes import size as shape_size
 from marklatex.markup.spacing import TEXT_SIZE, Length, Spacing, is_thin
 from marklatex.markup.table_layout import STOPS, lay_out
 from marklatex.views.fonts import add_app_fonts, tk_family
@@ -48,6 +53,7 @@ from marklatex.views.theme import FONTS, PREVIEW, code_family, is_dark, mode, sl
 
 EMPTY_MESSAGE = "The preview shows up here."
 MAX_PICTURE = (480, 360)
+HEADING_TAGS = ("h1", "h2", "h3")
 EM_SPACE = "\u2003"
 BOX_EDGE = 16                   # pixels from the side of a quote or a box to its words
 SMALL = 0.85                    # ::: small
@@ -73,13 +79,15 @@ class Preview(ctk.CTkFrame):
         self.pictures = {}                   # path -> PhotoImage, so they load only once
         self.formulas = {}                   # (latex, size, colour, display) -> PhotoImage
         self.badges = {}                     # (words, size, colours) -> PhotoImage (Khmer notes)
+        self.shapes = {}                     # (words, look, size, dark) -> PhotoImage: [1]{.circle}
+        self.widest = 0                      # the widest formula on a line of its own, in pixels
         self.plots = {}                      # (source, dpi, dark) -> PhotoImage
         self.line_width = 600                # for numbered equations (show_runs)
         self.size = 15                       # text size in pixels
         self.family = ""                     # font family; "" means the system's font
         self.khmer = False                   # True while the note has Khmer in it: then its font
                                              # is Kantumruy Pro, which has Khmer letters
-        self.note_fonts = ("", "")           # the note's own font: and khmer-font:, if any
+        self.note_fonts = ("", "", "")       # the note's own font:, khmer-font: and heading-font:, if any
         self.notes_folder = None             # where its fonts folder may be
         self.spacing = Spacing()             # the note's indent:, paragraph-gap:, line-spacing: ...
         self.font_tags = {}                  # (family, font) -> a tag with that font
@@ -128,11 +136,11 @@ class Preview(ctk.CTkFrame):
         self.make_tags()
         self.redraw()                        # wider letters need wider columns, bigger formulas
 
-    def set_note_fonts(self, font, khmer_font, folder):
+    def set_note_fonts(self, font, khmer_font, folder, heading_font=""):
         """The fonts a note chooses in its settings (font: Georgia, khmer-font: Moul).
         They win over the Settings window's preview font, for this note."""
-        if (font, khmer_font) != self.note_fonts or folder != self.notes_folder:
-            self.note_fonts, self.notes_folder = (font, khmer_font), folder
+        if (font, khmer_font, heading_font) != self.note_fonts or folder != self.notes_folder:
+            self.note_fonts, self.notes_folder = (font, khmer_font, heading_font), folder
             self.make_tags()
             self.stop_filling()
             self.runs = None                 # all of it goes in again: lists and tables were measured
@@ -191,6 +199,8 @@ class Preview(ctk.CTkFrame):
         """Insert words. If the note's Khmer letters have a font of their own (its text is
         in Georgia, its Khmer in Kantumruy Pro), each Khmer piece gets a tag with it."""
         khmer = self.khmer_family() if self.khmer else None
+        if self.heading_family and tags and tags[0] in HEADING_TAGS:
+            khmer = None                         # heading-font: is for all of a heading's letters
         if not khmer or khmer == self.font_family() or not has_khmer(text) or \
                 any(tag.startswith("family_") for tag in tags):
             self.text.insert(FILL, text, tags)
@@ -218,11 +228,14 @@ class Preview(ctk.CTkFrame):
         apart = round((self.spacing.line - 1) * size * 1.5)     # line-spacing: more under each line
         gap = 10 if self.spacing.paragraph_gap is None else self.pixels(self.spacing.paragraph_gap)
         slanted = not self.khmer             # Khmer isn't written slanted: a quote stays upright
+        self.heading_family = self.usable(self.note_fonts[2])           # heading-font: Moul
+        def heading(scale):
+            return (self.heading_family or family, *font(scale, bold=True)[1:])
         tags = {
             "p": dict(font=font(), spacing3=gap),
-            "h1": dict(font=font(1.7, bold=True), spacing1=6, spacing3=10),
-            "h2": dict(font=font(1.35, bold=True), spacing1=6, spacing3=8),
-            "h3": dict(font=font(1.15, bold=True), spacing1=4, spacing3=6),
+            "h1": dict(font=heading(1.7), spacing1=6, spacing3=10),
+            "h2": dict(font=heading(1.35), spacing1=6, spacing3=8),
+            "h3": dict(font=heading(1.15), spacing1=4, spacing3=6),
             "li": dict(font=font(), lmargin1=12, lmargin2=34, spacing3=4),
             "quote": dict(font=font(italic=slanted), lmargin1=BOX_EDGE, lmargin2=BOX_EDGE,
                           spacing1=6, spacing3=10),
@@ -247,6 +260,10 @@ class Preview(ctk.CTkFrame):
             "gap_below": dict(spacing3=12),
             "bold": dict(font=font(bold=True)),
             "italic": dict(font=font(italic=True)),
+            "bold_italic": dict(font=font(bold=True, italic=True)),
+            # [words]{.box}, too long for a picture: a grey behind them (Tk draws a line round
+            # words that go on over two lines right across the page)
+            "boxed": dict(background=badge_colors("grey", is_dark())[1]),
             "strike": dict(overstrike=True),              # ~~gone~~
             "underline": dict(underline=True),            # [words]{.underline}
             "sub": dict(font=font(0.7), offset=-round(size * 0.25)),     # H~2~O
@@ -294,7 +311,7 @@ class Preview(ctk.CTkFrame):
             "underlined": dict(underline=True),                            # ## Title {.underline}
             "badge": dict(font=font(0.8, bold=True)),
             **{f"badge_{name}": dict() for name in BADGE_COLORS},
-            **{f"frame_{name}": dict() for name in BADGE_COLORS},         # ::: frame blue
+            **{f"frame_{name}": dict() for name in (*BADGE_COLORS, "plain")},     # ::: frame blue
         }
         tags["word_break"] = dict(font=(family, -1))     # made last: its tiny font wins
         tags["line_break"] = dict(spacing3=2)            # a line ending in \: the next one close under
@@ -343,6 +360,8 @@ class Preview(ctk.CTkFrame):
                                        (f"band_pale_{name}", pale_band_colors(name, dark))):
                 self.text.tag_configure(tag, background=back, foreground=words, lmargincolor=back,
                                         rmargincolor=back)
+        plain = badge_colors("grey", dark)[1]            # ::: frame plain
+        self.text.tag_configure("frame_plain", background=plain, lmargincolor=plain)
         for name in BADGE_COLORS:
             self.text.tag_configure(f"heading_{name}", foreground=badge_colors(name, dark)[0])
             pale = badge_colors(name, dark)[1]
@@ -493,7 +512,15 @@ class Preview(ctk.CTkFrame):
             self.insert_formula(run)          # not the table's tag: a picture with tab
                                               # stops of its own starts a new line (Tk)
             return
-        if self.khmer and any(tag.startswith("badge_") for tag in run.tags) and not has_khmer(run.text):
+        shape = next((tag for tag in run.tags if tag.startswith(SHAPE)), None)
+        if shape is not None:                    # [1]{.circle .blue}
+            self.insert_shape(run, shape[len(SHAPE):], extra_tags)
+            return
+        if "marker" in run.tags and "]{" in run.text:    # a list's number in a shape, or a colour
+            self.insert_markers(run, extra_tags)
+            return
+        if self.khmer and any(tag.startswith("badge_") for tag in run.tags) and not has_khmer(run.text) \
+                and "badge_piece" not in run.tags:
             self.insert_badge(run, extra_tags)
             return
         tags = run.tags + extra_tags
@@ -509,7 +536,8 @@ class Preview(ctk.CTkFrame):
                 self.text.tag_configure(tag, foreground=word_color(tag[len(COLOR):], is_dark()) or None)
             if tag.startswith(COLOR):
                 self.text.tag_raise(tag)
-        if "code" in run.tags or any(tag.endswith("_code") for tag in run.tags):
+        if {"code", "kbd", "mark", "boxed"} & set(run.tags) or \
+                any(tag.endswith("_code") or tag.startswith("badge_") for tag in run.tags):
             tags = tags + ("code_margin",)
         if run.target:                           # remember where this piece of link goes
             self.targets[name] = run.target
@@ -580,6 +608,10 @@ class Preview(ctk.CTkFrame):
 
     def marker_width(self, marker, scale):
         """How wide a marker (or a space) is, in the font it is shown in."""
+        if "]{" in marker or "**" in marker:     # [IV]{.square .pink}: the shape too
+            return sum(self.shape_picture(span.text, span.target, self.size * scale).width()
+                       if span.kind == "shape" else self.marker_width(span.text, scale)
+                       for span in parse_inline(marker))
         if (marker, scale) not in self.marker_widths:
             family = (self.khmer_family() if has_khmer(marker) else None) or self.font_family()
             self.marker_widths[marker, scale] = \
@@ -663,7 +695,10 @@ class Preview(ctk.CTkFrame):
     def lay_out_again(self):
         self.job = None
         # Tables, numbered equations, drawings and {space} depend on how wide the preview is.
+        too_wide = self.widest and (self.widest > self.width - 2 * PADDING - 50)
+        self.widest = 0                      # (formulas made smaller to fit: again)
         if self.wanted and any(isinstance(run, Table) or "equation" in run.tags or "plot" in run.tags
+                               or too_wide and ("math" in run.tags or "math_block" in run.tags)
                                or any(tag.startswith(SPREAD) or tag.endswith("%") for tag in run.tags)
                                for run in self.wanted):
             self.put_in(self.wanted, everything=True)
@@ -690,13 +725,30 @@ class Preview(ctk.CTkFrame):
         dressed = next((tag for tag in run.tags if tag.startswith(COLOR)), None)
         if dressed:                              # in [words]{color=red}
             color = word_color(dressed[len(COLOR):], is_dark()) or color
+        badge = next((tag for tag in run.tags if tag.startswith("badge_") and tag != "badge_piece"), None)
+        if badge:                                # in a badge: its colour, and its size
+            color = self.text.tag_cget(badge, "foreground") or color
         font = tkfont.Font(font=self.text.tag_cget(base, "font") or self.text.tag_cget("p", "font"))
         # LaTeX's letters are smaller than most fonts' at the same size, so formulas are
         # drawn 1.2 times bigger to match the words (GitHub's KaTeX uses 1.21).
         size = self.size * (1.35 if display else 1.2) * self.font_scale(base)
+        if "badge" in run.tags:
+            size *= 0.8
         row = next((int(tag[len(ROW):]) for tag in run.tags                 # a row of an align
                     if tag.startswith(ROW) and tag[len(ROW):].isdigit()), None)
-        return self.formula_picture(run.text, size, color, display, font, row)
+        picture = self.formula_picture(run.text, size, color, display, font, row)
+        room = self.formula_room(run)
+        if picture is not None and picture.width() > room and not base.startswith("t"):
+            self.widest = max(self.widest, picture.width())     # wider than the preview: made to fit
+            smaller = max(size * room / picture.width() - 0.5, 5)
+            picture = self.formula_picture(run.text, smaller, color, display, font, row)
+        return picture
+
+    def formula_room(self, run):
+        """How wide a formula may be: the line, from where the words of its block start."""
+        margin = next((tag for tag in run.tags if tag.startswith("margin_")), None)
+        inside = float(self.text.tag_cget(margin, "lmargin2") or 0) if margin else 0
+        return max(60, self.line_width - inside - (40 if "equation" in run.tags else 4))
 
     def formula_width(self, latex):
         """How wide a formula in a table cell will be drawn, so the table can make room."""
@@ -734,6 +786,34 @@ class Preview(ctk.CTkFrame):
             self.text.tag_configure(tag, lmargin1=left if "math_left" in run.tags else middle)
             self.text.tag_add(tag, start)
 
+    def insert_markers(self, run, extra_tags):
+        """A list's marker with a look of its own (or two: VI. ក.), each before its tab."""
+        plain = tuple(tag for tag in run.tags if tag != "marker")
+        for piece in re.split("(\t)", run.text):
+            for span in parse_inline(piece) if "{" in piece or "*" in piece else ():
+                look = {"shape": (SHAPE + span.target,), "color": (COLOR + span.target,)}.get(span.kind, ())
+                if span.kind == "bold":
+                    look = ("bold",) + ((COLOR + span.color,) if span.color else ())
+                self.insert_run(Run(span.text, (*plain, *look)), extra_tags, "")
+            if piece == "\t" or "{" not in piece and "*" not in piece:
+                self.text.insert(FILL, piece, run.tags + extra_tags)
+
+    def insert_shape(self, run, look, extra_tags):
+        """[1]{.circle .blue}: a number in a shape, as a small picture (shapes.py)."""
+        scale = self.font_scale(run.tags[0]) * (SMALL if "small" in run.tags else 1.0)
+        start = self.text.index(FILL)
+        self.text.image_create(FILL, image=self.shape_picture(run.text, look, self.size * scale),
+                               align="center", pady=1)
+        for tag in (*(tag for tag in run.tags if not tag.startswith(SHAPE)), *extra_tags):
+            self.text.tag_add(tag, start)
+
+    def shape_picture(self, words, look, size):
+        key = (words, look, round(size), is_dark())
+        if key not in self.shapes:
+            shape = shape_of(look) or Shape("square")
+            self.shapes[key] = ImageTk.PhotoImage(shape_image(words, shape, round(size), is_dark()))
+        return self.shapes[key]
+
     def insert_badge(self, run, extra_tags):
         """A badge in a Khmer note, [EASY]{.green}, as a small picture. Tk paints a tag's
         background over the whole height of its line, and Khmer lines are tall (the
@@ -746,8 +826,9 @@ class Preview(ctk.CTkFrame):
             self.badges[key] = ImageTk.PhotoImage(badge_image(*key))
         start = self.text.index(FILL)
         self.text.image_create(FILL, image=self.badges[key], align="center", padx=2)
-        margins = tuple(tag for tag in run.tags if tag.startswith("margin_"))
-        for tag in run.tags[:1] + margins + extra_tags:    # its block's style (a heading's ...)
+        own = tuple(tag for tag in run.tags[1:] if tag != "badge" and not tag.startswith("badge_"))
+        for tag in run.tags[:1] + own + extra_tags:        # its block's style (a heading's ...), and
+                                                           # where it goes: in the middle, moved in
             self.text.tag_add(tag, start)
 
     def font_scale(self, tag):
@@ -873,6 +954,38 @@ BADGE_FONT = font_file(TEXT, "B")
 def shifted(stops, start):
     """Tab stops, each this much further in (a stop is a number, or how words line up at it)."""
     return [stop + start if isinstance(stop, int) else stop for stop in stops]
+
+
+def shape_image(words: str, shape: Shape, size: int, dark: bool) -> Image.Image:
+    """A number in a shape (shapes.py), drawn four times as big, then made smaller: Pillow's
+    own round corners are jagged."""
+    from PIL import ImageDraw, ImageFont
+    times = 4
+    try:
+        style = "" if shape.name == BOXED else "B"          # (a box's words are as they were)
+        file = font_file(KHMER_FONT if has_khmer(words) else TEXT, style)
+        font = ImageFont.truetype(str(file), size * times)
+    except OSError:
+        font = ImageFont.load_default(size * times)
+    left, _, right, _ = font.getbbox(words or " ")
+    width, height = (round(side) for side in shape_size(shape.name, right - left, size * times))
+    inside, edge, ink = shape.colors(dark)
+    line = times + times // 2
+    image = Image.new("RGBA", (width + 2 * times, height + 2 * times), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    box = (times, times, width + times, height + times)
+    if shape.name == "diamond":
+        points = [(x + times, y + times) for x, y in corners(width, height)]
+        draw.polygon(points, fill=inside or None)
+        draw.line([*points, *points[:2]], fill=edge, width=line, joint="curve")
+    else:
+        radius = {"circle": height / 2, "rounded": height / 4}.get(shape.name, 0)
+        draw.rounded_rectangle(box, radius=radius, fill=inside or None, outline=edge, width=line)
+    # level with the middle of a capital letter, or of ក: not each word's own
+    _, high, _, low = font.getbbox("ក" if has_khmer(words) else "H")
+    at = (times + (width - right + left) / 2 - left, times + (height - low - high) / 2)
+    draw.text(at, words, font=font, fill=ink)
+    return image.resize((image.width // times, image.height // times), Image.Resampling.LANCZOS)
 
 
 def badge_image(words: str, size: int, colour: str, back: str) -> Image.Image:

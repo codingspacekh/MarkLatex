@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from marklatex.markup import variation
+from marklatex.markup import list_looks, variation
 from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.formulas import equations
 from marklatex.markup.formulas.base import sidesets
@@ -20,6 +20,7 @@ from marklatex.markup.formulas.macros import formula_pieces, with_macros
 from marklatex.markup.formulas.packages import with_packages
 from marklatex.markup.formulas.units import with_units
 from marklatex.markup.front_matter import formulas_left, split_front_matter
+from marklatex.markup.grid import arrange
 from marklatex.markup.latex import captions
 from marklatex.markup.latex.citations import MARK as CITATIONS_MARK
 from marklatex.markup.latex.citations import with_citations
@@ -28,7 +29,9 @@ from marklatex.markup.latex.index import rows as index_rows
 from marklatex.markup.latex.index import sections, with_index
 from marklatex.markup.latex.references import CONTENTS_LEVELS, TOC_LINE, has_references, with_references
 from marklatex.markup.latex.text import with_latex_text
+from marklatex.markup.list_looks import bullet_looks, number_looks
 from marklatex.markup.numbering import NUMBERED, interrupts, list_marker, starts_list, style_and_number
+from marklatex.markup.shapes import CLASSES
 from marklatex.markup.spacing import NO_INDENT, WRITTEN, Length, lengths_in, spacing, with_lengths
 
 # "# Title #" may end with closing marks, but only after a space: "# Learn C#" keeps its "#".
@@ -55,8 +58,10 @@ ALERT = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|QUOTE|EXAMPLE)\][ \
 HEADING_CLASSES = re.compile(r"\s+\{((?:\s*(?:[.#][^\s{}]+|-))+)\s*\}\s*$")   # {.band .blue}, {#name}, {-}
 # ::: grid 5  ...  ::: a list laid out in columns, like a test's answers A to E.
 # ::: center, ::: right and ::: indent 1cm say where what is in them goes.
-DIV = re.compile(r"^:::+\s*(\w*)\s*([\w.%+-]*)\s*$")   # ::: grid 3, ::: frame red, :::
+# ::: grid 3, ::: frame red, ::: (its end). These four can say more: ::: grid 2 down.
+DIV = re.compile(r"^:::+\s*(?:(grid|frame|list|table)[ \t]+(\S.*?)|(\w*)\s*([\w.%+-]*))\s*$")
 VERTICAL_SPACE = re.compile(rf"^[ \t]*\{{vspace ({WRITTEN})\}}[ \t]*$")       # {vspace 1cm}: down the page
+TABLE_LINES = ("no-lines", "all-lines", "box")            # ::: table no-lines, ...
 GRID_ROOM = 90                                     # letters across the page, to choose the columns
 # One cell of the line under a table's header: dashes, with a : at the side to line up to.
 DELIMITER_CELL = re.compile(r"^\s*:?-+:?\s*$")
@@ -77,6 +82,7 @@ def bracketed(name: str) -> str:
     return rf"\[(?P<{name}>(?>\$[^\s$](?:[^$\n]*?[^\s\\$])?\$(?![\d$])|[^\]\n])+)\]"
 
 
+SHAPED = bracketed("shape_text") + CLASSES             # [1]{.circle .blue}, [words]{.box} (shapes.py)
 BADGE = bracketed("badge_text") + r"\{\.(?P<badge_color>[\w-]+)\}"   # [EASY]{.green}
 # [words]{.underline} (Pandoc's way) and [words]{color=red}: underlined, and coloured words.
 DRESSED = (bracketed("dressed_text") + r'\{\s*(?:\.(?P<underline>underline)'
@@ -90,7 +96,8 @@ LINE_BREAK = "\u2028"
 
 # {fill}: a dotted line to write on, to the end of the line (several on one line share
 # what is left of it, like LaTeX's \\dotfill). {fill 4cm}: one 4 cm long (cm, mm or em).
-FILL = rf"\{{fill(?:\s+(?P<fill_width>{WRITTEN}))?\}}"
+# {fill solid}, {fill solid 4cm}: a line instead of the dots.
+FILL = rf"\{{fill(?P<fill_solid>\s+solid)?(?:\s+(?P<fill_width>{WRITTEN}))?\}}"
 # {space 2cm}: a space that long; {space}: all that is left of the line (LaTeX's \\hfill).
 SPACE = rf"\{{space(?:\s+(?P<space_width>{WRITTEN}))?\}}"
 
@@ -123,6 +130,7 @@ INLINE = re.compile(
     r"|(?P<image>!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)\))"
     rf"|(?P<font>{FONT_SPAN})"
     rf"|(?P<dressed>{DRESSED})"
+    rf"|(?P<shape>{SHAPED})"
     rf"|(?P<badge>{BADGE})"
     rf"|(?P<fill>{FILL})"
     rf"|(?P<space>{SPACE})"
@@ -132,7 +140,7 @@ INLINE = re.compile(
     rf"|(?P<kbd>{KBD})"
     rf"|(?P<sub>{SUB})"
     rf"|(?P<sup>{SUP})"
-    r"|(?P<bold>\*\*(?P<bold_text>[^*]+?)\*\*)"
+    r"|(?P<bold>\*\*(?P<bold_text>(?:[^*]|\*(?![*\s])[^*]+\*(?!\*(?!\*)))+?)\*\*)"   # (*italic* in it too)
     r"|(?P<italic>(?<![*\w])\*(?P<italic_text>[^*\s][^*]*?)\*(?!\*))"
     rf"|(?P<tag>{TAG})"
 )
@@ -171,19 +179,25 @@ class Block:
     style: str = ""             # for a heading: its classes, like "band blue" (## Lesson {.band .blue});
                                 # for a numbered list, its kind of number: I A a i ក ១ ("" for 1 2 3);
                                 # for a formula, "left" (formulas: left in the note's settings);
-                                # for a table, "headless" (its header row was empty); for a
-                                # frame, its colour
+                                # for a table, "headless" (its header row was empty), with the
+                                # lines ::: table asks for: "headless no-lines"; for a frame, its
+                                # colour, or "plain" for none
     start: int = 1              # for a numbered list: its first number (II. starts at 2)
     numbers: list[int] = field(default_factory=list)   # for a numbered list whose numbers skip,
                                 # like an answer key's 1. 7. 12.: each item's own number
     plain: bool = False         # for a table: no header and no lines (a ::: grid)
     first: str = ""             # for a paragraph: how far its first line is moved in (indent: 1cm)
     small: bool = False         # inside ::: small: small grey words, like a note under a figure
+    mark: str = ""              # for a list: how its markers look, if not as usual (list_looks.py)
+    numbered: str = ""          # for a ::: grid of a numbered list: its kind of number
+    down: bool = False          # for a ::: grid: its answers go down each column, not across
 
 
 @dataclass
 class Span:
-    kind: str                   # text, bold, italic, code, math, link, image, wikilink, tag, badge, font,
+    kind: str                   # text, bold, italic, code, math, link, image, wikilink, tag, font,
+                                # badge and shape ([1]{.circle}: its target is its look), whose text
+                                # is Markdown (it can hold bold words and formulas),
                                 # fill ({fill}: its target is its length, like "4cm", or "" for
                                 # the rest of the line), space (the same, with no dots), strike,
                                 # mark, kbd, sub, sup, footnote (its
@@ -192,6 +206,8 @@ class Span:
     target: str = ""            # where a link goes, or the image file, a badge's colour, a font
     color: str = ""             # inside [words]{color=red}: the colour of its bold words, formulas ...
                                 # (its plain words are of the kind "color", with it as their target)
+    also: tuple[str, ...] = ()  # the other looks it has: **bold *and italic* words**; for a fill,
+                                # "solid" (a line, not dots)
 
 
 def fill_length(length: str, em: float, width: float = 170.0, mm: float = 1.0) -> float | None:
@@ -364,11 +380,19 @@ def parse_quote(lines: list[str]) -> Block:
     return Block("quote", text, blocks=parse_blocks("\n".join(lines)), alert=alert, title=title)
 
 
+def div(line: str) -> tuple[str, str] | None:
+    """What a ::: line says: "::: frame red" -> ("frame", "red"); ("", "") for one that ends
+    it; None for any other line."""
+    found = DIV.match(line)
+    return (found[1] or found[3], found[2] or found[4] or "") if found else None
+
+
 def parse_div(name: str, count: str, text: str) -> list[Block]:
     """::: grid (or ::: grid 3): the items of the list inside, in columns, as a
     table with no header or lines (a 1. or ក. list keeps its numbers). Without a
-    count, as many columns as fit. Any other ::: just holds its blocks; ::: small makes
-    them small and grey."""
+    count, as many columns as fit; ::: grid 2 down fills each column first. Any other :::
+    just holds its blocks; ::: small makes them small and grey, ::: list blue circle says how
+    its lists look and ::: table no-lines which lines its tables have."""
     inside = parse_blocks(text)
     if name in ("small", "note"):
         return [dataclasses.replace(block, small=True) for block in inside]
@@ -377,16 +401,31 @@ def parse_div(name: str, count: str, text: str) -> list[Block]:
     if name == "indent":                                   # ::: indent 1cm (alone: 2em)
         return [Block("indented", blocks=inside, style=str(Length.read(count or "2em")))]
     if name == "frame":                                    # ::: frame red: a box with red corners
-        colour = count.lower() if count.lower() in BADGE_COLORS else "blue"
+        said = count.lower().split()                       # (plain: a thin box, no corners)
+        colour = next((word for word in said if word in BADGE_COLORS), "plain" if "plain" in said else "blue")
         return [Block("frame", blocks=inside, style=colour)]
+    if name == "list":                                     # ::: list blue circle, ::: list dash
+        kinds = number_looks(count)
+        list_looks.dress_lists(inside, kinds, [] if kinds else bullet_looks(count))
+        return inside
+    if name == "table":                                    # ::: table no-lines (or all-lines, box)
+        lines = [word for word in count.lower().split() if word in TABLE_LINES]
+        for block in inside:
+            if block.kind == "table" and not block.plain:
+                block.style = " ".join(filter(None, (block.style, *lines)))
+        return inside
     items = grid_items(inside)
     if name != "grid" or not items:
         return inside
-    columns = int(count) if count.isdigit() else grid_columns(items)
-    columns = max(1, min(columns, len(items)))
-    rows = [items[start:start + columns] for start in range(0, len(items), columns)]
-    rows[-1] += [""] * (columns - len(rows[-1]))
-    return [Block("table", rows=rows, align=[""] * columns, plain=True)]
+    said = count.lower().split()
+    number = next((int(word) for word in said if word.isdigit()), 0)
+    down = "down" in said
+    columns = max(1, min(number or grid_columns(items, down), len(items)))
+    lists = [block for block in inside if block.kind in ("list", "numbered")]
+    styles = {block.style or "1" if block.kind == "numbered" else "" for block in lists}
+    rows = arrange(items, columns, "", down)
+    return [Block("table", rows=rows, align=[""] * len(rows[0]), plain=True, down=down,
+                  numbered=styles.pop() if len(styles) == 1 else "")]
 
 
 def grid_items(inside: list[Block]) -> list[str]:
@@ -412,11 +451,11 @@ def shown_length(item: str) -> int:
     return len(re.sub(r"\\[a-z]+|[*$\\{}]", "", item))
 
 
-def grid_columns(items: list[str]) -> int:
+def grid_columns(items: list[str], down: bool = False) -> int:
     """The most columns (up to 6) whose widest items fit across the page."""
     sizes = [shown_length(item) for item in items]
     for columns in range(min(len(items), 6), 1, -1):
-        widest = [max(sizes[column::columns]) for column in range(columns)]
+        widest = [max(column) for column in zip(*arrange(sizes, columns, 0, down), strict=True)]
         if sum(widest) + 4 * columns <= GRID_ROOM:
             return columns
     return 1
@@ -565,6 +604,7 @@ def parse_body(settings: dict[str, str], body: str,
                             rows=[[str(row.level), row.words, row.see, " ".join(map(str, row.marks))]
                                   for row in index_rows(entries.raw)]))
     first_lines(blocks, settings)
+    list_looks.dress(blocks, settings)
     if formulas_left(settings):
         for block in every_block(blocks):
             if block.kind == "math":
@@ -700,18 +740,18 @@ def parse_blocks(text: str) -> list[Block]:
             text, called = captions.named(text) if "\\label" in text else (text, "")
             blocks.append(Block("heading", text, level=len(match[1]), style=style, label=name or called))
             i += 1
-        elif match := DIV.match(line):                     # ::: grid ... :::
+        elif (opening_div := div(line)) is not None:       # ::: grid ... :::
             inside, depth = [], 1
             i += 1
             while i < len(lines):                          # (one may be inside another)
-                if other := DIV.match(lines[i]):
-                    depth += 1 if other[1] else -1
+                if (other := div(lines[i])) is not None:
+                    depth += 1 if other[0] else -1
                     if not depth:
                         break
                 inside.append(lines[i])
                 i += 1
             i += 1                                         # skip the closing :::
-            blocks += parse_div(match[1].lower(), match[2], "\n".join(inside))
+            blocks += parse_div(opening_div[0].lower(), opening_div[1], "\n".join(inside))
         elif RULE.match(line):
             blocks.append(Block("rule"))
             i += 1
@@ -852,10 +892,13 @@ def parse_inline(text: str) -> list[Span]:
                 spans += styled("underline", match["dressed_text"])
             else:
                 spans += styled("color", match["dressed_text"], match["dressed_color"].lower())
+        elif match["shape"]:                             # [1]{.circle .blue}, [so $x = 2$]{.box}
+            spans.append(Span("shape", match["shape_text"], match["shape_look"]))
         elif match["badge"]:
             spans.append(Span("badge", match["badge_text"], match["badge_color"].lower()))
         elif match["fill"]:
-            spans.append(Span("fill", "", match["fill_width"] or ""))
+            spans.append(Span("fill", "", match["fill_width"] or "",
+                              also=("solid",) if match["fill_solid"] else ()))
         elif match["space"]:
             spans.append(Span("space", "", match["space_width"] or ""))
         elif match["footnote_ref"]:                       # [^2]: its number (see footnotes)
@@ -899,15 +942,26 @@ def as_written(text: str) -> str:
     return MARKS.sub(r"\\\g<0>", text)
 
 
+LOOKS = ("bold", "italic", "underline", "strike", "mark")   # words can have several of these at once
+
+
 def styled(kind: str, text: str, target: str = "") -> list[Span]:
     """Bold or italic words, which may hold a formula or a link: **so $x = 2$**. Their
-    words are bold (or italic); a formula stays a formula. In coloured words, all of it
-    has the colour (unless it has one of its own)."""
-    if kind == "color":
-        return [Span(kind, span.text, target) if span.kind == "text"
-                else span if span.kind == "color" or span.color else dataclasses.replace(span, color=target)
-                for span in parse_inline(text)]
-    return [Span(kind, span.text, target) if span.kind == "text" else span for span in parse_inline(text)]
+    words are bold (or italic); a formula stays a formula, and words with a look of their own
+    have both (also). In coloured words, all of it has the colour (unless it has one of its own)."""
+    found = []
+    for span in parse_inline(text):
+        if span.kind == "text":
+            span = Span(kind, span.text, target)
+        elif kind == "color":
+            if span.kind != "color" and not span.color:
+                span = dataclasses.replace(span, color=target)
+        elif span.kind == "color":                        # **[words]{color=red}**: bold, and red
+            span = Span(kind, span.text, color=span.target, also=span.also)
+        elif span.kind in (*LOOKS, "link") and kind not in (span.kind, *span.also):
+            span = dataclasses.replace(span, also=(*span.also, kind))
+        found.append(span)
+    return found
 
 
 def block_words(block: Block) -> list[str]:

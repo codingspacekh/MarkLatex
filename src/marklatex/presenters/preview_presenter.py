@@ -64,7 +64,8 @@ class PreviewPresenter:
         folder = document.path.parent if document.path else self.store.folder
         note = read_note(document.text, document.name, folder)      # (read once)
         self.preview.set_note_fonts(note.settings.get("font", "").strip(),
-                                    note.settings.get("khmer-font", "").strip(), folder)
+                                    note.settings.get("khmer-font", "").strip(), folder,
+                                    note.settings.get("heading-font", "").strip())
         self.preview.set_spacing(spacing(note.settings))
         runs = [self.with_full_path(run, folder) for run in block_runs(note.blocks)]
         self.preview.show_runs(runs + backlink_runs(self.backlinks))

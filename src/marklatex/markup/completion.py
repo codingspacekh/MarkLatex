@@ -15,11 +15,12 @@ inside the first { } of \\frac{}{}.
 import re
 from dataclasses import dataclass
 
-from marklatex.markup import plot
+from marklatex.markup import list_looks, plot
 from marklatex.markup.alerts import BADGE_COLORS
 from marklatex.markup.format import Change
 from marklatex.markup.front_matter import ALERT_KINDS, FONT_SETTINGS, NOTE_SETTINGS
-from marklatex.markup.parser import MATH_FENCES, is_fence
+from marklatex.markup.parser import MATH_FENCES, TABLE_LINES, is_fence
+from marklatex.markup.shapes import BOX, SHAPES
 
 CURSOR = "‸"
 MOST = 12                                                  # at most this many in the list
@@ -104,15 +105,19 @@ FENCES = [Suggestion("plot", "plot\n‸\n```", "a graph or drawing"),
           Suggestion("variation", "variation\nx: ‸\nf'(x): \nf(x): \n```", "a table of variations"),
           Suggestion("mermaid", "mermaid\n‸\n```", "a diagram"),
           Suggestion("python", "python\n‸\n```", "Python code")]
-DIVS = [Suggestion("frame", "frame ‸", "a frame with coloured corners"),
+DIVS = [Suggestion("frame", "frame ‸", "a frame with coloured corners (plain: only a thin box)"),
+        Suggestion("list", "list ‸circle blue\n\n:::", "the lists inside: their numbers' shape and colour"),
+        Suggestion("table", "table ‸no-lines\n\n:::", "the tables inside: no-lines, all-lines or box"),
         Suggestion("small", "small\n‸\n:::", "small grey words"),
         Suggestion("center", "center\n‸\n:::", "in the middle"),
         Suggestion("right", "right\n‸\n:::", "at the right side"),
         Suggestion("indent", "indent ‸1cm\n\n:::", "moved in, by a length or a name"),
-        Suggestion("grid", "grid\n‸\n:::", "the list inside in columns")]
+        Suggestion("grid", "grid\n‸\n:::", "the list inside in columns"),
+        Suggestion("grid down", "grid ‸2 down\n\n:::", "in columns, down each one first")]
 ALERTS = [Suggestion(kind.upper(), f"{kind.upper()}]\n> ‸", "a box") for kind in ALERT_KINDS]
 FILLS = [Suggestion("fill", "fill}‸", "dots to write on, to the end of the line"),
          Suggestion("fill 4cm", "fill ‸4cm}", "dots to write on, 4 cm long"),
+         Suggestion("fill solid", "fill solid}‸", "a line to write on, not dots"),
          Suggestion("space", "space}‸", "an empty space, to the end of the line"),
          Suggestion("space 2cm", "space ‸2cm}", "an empty space: a length, or a name set at the top"),
          Suggestion("vspace 1cm", "vspace ‸1cm}", "an empty space down the page"),
@@ -138,7 +143,7 @@ PLOT_LINES = {
     "panel": 'panel: "‸"', "marks": "marks: (‸0, 0) (1, 0)",
     "wire": "wire: (‸0, 0) (1, 0)", "resistor": "resistor: (‸0, 0) (1, 0)", "cell": "cell: (‸0, 0) (1, 0)",
     "arrows": "arrows: (‸0, 0) (4, 0), 5, down", "ring": "ring: (‸0, 0), 6",
-    "panels": "panels:‸",
+    "panels": "panels:‸", "frame": "frame‸",
     "bars": "bars: ‸Mon 3, Tue 5, Wed 2", "histogram": "histogram: ‸0 to 10: 4, 10 to 20: 7",
     "tree": "tree: ‸A 0.3 (B 0.6, B' 0.4), A' 0.7 (B 0.2, B' 0.8)",
     "lamp": "lamp: (‸0, 0) (1, 0)", "diode": "diode: (‸0, 0) (1, 0)", "led": "led: (‸0, 0) (1, 0)",
@@ -154,7 +159,7 @@ PLOT_LINES = {
     "sphere": "sphere: (‸0, 0) radius 1",
     "surface": "surface: z = ‸ for x from -2 to 2, y from -2 to 2",
 }
-PLOT_WORDS = (sorted(plot.FLAGS) + ["numbers", "equal", "both ends", *sorted(plot.SIDES)]
+PLOT_WORDS = (sorted(plot.FLAGS) + ["numbers", "equal", "exact", "both ends", *sorted(plot.SIDES)]
               + [name for name in plot.COLORS if name not in ("gray", "pale gray")])
 PLOT_PHRASES = {"label": 'label "‸"', "x from": "x from ‸ to ", "y from": "y from ‸ to ",
                 "radius": "radius ‸", "every": "every ‸", "side": "side ‸", "height": "height ‸"}
@@ -162,6 +167,7 @@ VARIATION_LINES = [Suggestion("x", "x: ‸", "the values of x"),
                    Suggestion("f'(x)", "f'(x): ‸", "signs: +, 0, -"),
                    Suggestion("f(x)", "f(x): ‸", "values: high or low"),
                    Suggestion("frame", "frame‸", "a line all round"),
+                   Suggestion("ends", "ends: close‸", "the first and last values at the table's sides"),
                    Suggestion("align", "align: left‸", "at the left"),
                    Suggestion("width", "width: ‸", "cm"), Suggestion("height", "height: ‸", "cm"),
                    Suggestion("font", "font: ‸", "points"),
@@ -299,8 +305,16 @@ def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str,
     if div := re.fullmatch(r"\s*:::+\s*(\w*)", line):
         return found(offset - len(div[1]), offset, div[1], DIVS, forced or bool(div[1]))
     if frame := re.fullmatch(r"\s*:::+\s*frame\s+(\w*)", line):
-        colours = [Suggestion(colour, colour) for colour in COLOURS]
+        colours = [Suggestion(colour, colour) for colour in [*COLOURS, "plain"]]
         return found(offset - len(frame[1]), offset, frame[1], colours, True)
+    if said := re.fullmatch(r"\s*:::+\s*(list|table)\s+(?:[\w-]+\s+)*([\w-]*)", line):
+        words = [*list_looks.LOOKS, *COLOURS, *list_looks.BULLET_NAMES] if said[1] == "list" else TABLE_LINES
+        choices = [Suggestion(word, word) for word in words if word[0].isalpha()]
+        return found(offset - len(said[2]), offset, said[2], choices, True)
+    if shaped := re.search(r"(?<!^)\]\{(?:[^{}]*\s)?\.([\w-]*)$", line):     # [1]{.cir, [EASY]{.gr
+        looks = (*SHAPES, BOX, "solid", "outline", *COLOURS, "underline")
+        choices = [Suggestion(look, look) for look in looks]
+        return found(offset - len(shaped[1]), offset, shaped[1], choices, True)
     if alert := re.fullmatch(r"\s*>\s*\[!(\w*)", line):
         return found(offset - len(alert[1]), offset, alert[1], ALERTS, True)
     if look := re.search(r"^#{1,6}\s.*\{[^}]*\.([\w-]*)$", line):

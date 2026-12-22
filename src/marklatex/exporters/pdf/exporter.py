@@ -21,6 +21,7 @@ from marklatex.markup.front_matter import (
     justified,
     margin_values,
     page_number,
+    page_start,
     paper,
 )
 from marklatex.markup.note import Note
@@ -71,6 +72,7 @@ class PdfExporter(Exporter):
             pdf.set_page_margins(sheet.margins)
         pdf.justify, pdf.hyphenate = justified(settings), hyphenates(settings)
         pdf.spacing = spacing(settings)                    # indent:, paragraph-gap:, line-spacing: ...
+        pdf.facing, pdf.first_number = sheet.facing, page_start(settings) or 1   # margin-inside:
         pdf.numbering = lambda page: page_number(settings, page)   # (the contents' page numbers)
         pdf.notes_folder = notes_folder                    # (its fonts folder: note_font)
         pdf.typefaces = load_fonts(pdf, note.khmer, settings)   # (a Khmer header or page numbers too)

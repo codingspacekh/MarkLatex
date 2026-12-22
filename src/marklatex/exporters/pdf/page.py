@@ -48,6 +48,9 @@ class NotesPDF(FPDF):
         super().__init__(format=(width / scale, height / scale))
         self.columns, self.column, self.scale = columns, 0, scale
         self.page_left, self.page_right = self.l_margin, self.r_margin
+        self.margins_set = (self.l_margin, self.r_margin)   # page 1's (inside and outside)
+        self.facing = False                     # margin-inside: the left and right margins swap
+        self.first_number = 1                   # page-start: 2: the first page is a left-hand one
         self.numbering: Callable[[int], str] = str   # how page 1, 2 ... is written (page-start: ...)
         self.ends: dict[tuple[int, int], float] = {}   # (page, column) -> how far down it went
         self.typefaces = BUILT_IN               # (FPDF has a .fonts of its own)
@@ -82,6 +85,7 @@ class NotesPDF(FPDF):
         self.set_margins(left, top, right)
         self.set_auto_page_break(True, bottom)
         self.page_left, self.page_right = self.l_margin, self.r_margin
+        self.margins_set = (self.l_margin, self.r_margin)
 
     def make_room(self, side: str, width: float, bottom: float) -> None:
         """Words go beside a drawing, width wide, until they get below bottom."""
@@ -91,6 +95,20 @@ class NotesPDF(FPDF):
         else:
             self.set_left_margin(self.l_margin + width + self.GAP / 2)
         self.set_x(self.l_margin)
+
+    def sides(self, page: int) -> tuple[float, float]:
+        """A page's left and right margins. In a book (margin-inside:) the pages with an odd
+        number are at the right, bound at their left; the others are the other way round."""
+        inside, outside = self.margins_set
+        return (outside, inside) if self.facing and (page + self.first_number) % 2 else (inside, outside)
+
+    def turn_to(self, page: int) -> None:
+        """Move the margins to where this page has them (what is moved in stays moved in)."""
+        left, right = self.sides(page)
+        if (left, right) != (self.page_left, self.page_right):
+            self.set_left_margin(self.l_margin + left - self.page_left)
+            self.set_right_margin(self.r_margin + right - self.page_right)
+            self.page_left, self.page_right = left, right
 
     def end_beside(self, below: bool = True) -> None:
         """The full width again; below: also go under the drawing."""
@@ -104,6 +122,11 @@ class NotesPDF(FPDF):
             self.set_y(max(self.get_y(), bottom))
         self.set_x(self.l_margin)
 
+    @property
+    def full_width(self) -> float:
+        """How wide the words are where there is no drawing beside them."""
+        return self.epw if self.beside is None else self.w - self.beside[3] - self.beside[4]
+
     def past_beside(self) -> None:
         """If the words have gone below the drawing (or to the next page), the full width again."""
         if self.beside is not None:
@@ -115,8 +138,9 @@ class NotesPDF(FPDF):
     def column_width(self) -> float:
         return (self.w - self.page_left - self.page_right - self.GAP * (self.columns - 1)) / self.columns
 
-    def column_left(self, column: int) -> float:
-        return self.page_left + column * (self.column_width + self.GAP)
+    def column_left(self, column: int, page: int = 0) -> float:
+        """Where a column starts (page: on that page, not this one)."""
+        return (self.sides(page)[0] if page else self.page_left) + column * (self.column_width + self.GAP)
 
     def use_column(self, column: int) -> None:
         self.column = column
@@ -146,6 +170,8 @@ class NotesPDF(FPDF):
         if self.page:
             self.ends[(self.page, self.column)] = self.get_y()
         self.end_beside(below=False)                      # a new page has its full width
+        if self.facing:
+            self.turn_to(self.page + 1)
         if self.columns > 1:
             self.use_column(0)
         super().add_page(*args, **kwargs)

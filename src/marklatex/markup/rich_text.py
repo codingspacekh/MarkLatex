@@ -19,8 +19,10 @@ from marklatex.markup.formulas import equations
 from marklatex.markup.latex.index import places as index_places
 from marklatex.markup.latex.references import CONTENTS
 from marklatex.markup.latex.table_spans import Cell, has_spans, merged
-from marklatex.markup.numbering import list_marker
-from marklatex.markup.parser import Block, fill_length, parse, parse_inline, task
+from marklatex.markup.list_looks import BULLETS, shown_marker
+from marklatex.markup.parser import Block, Span, fill_length, parse, parse_inline, task
+from marklatex.markup.shapes import BOX as BOXED
+from marklatex.markup.shapes import shape_of
 
 NOTE_LINK = "note:"             # a target like "note:Welcome" means a note, not a web page
 FONT = "font:"                  # a tag like "font:Moul": these words in the font Moul
@@ -32,6 +34,7 @@ STRETCH = "stretch"             # ... or one that takes what is left of its line
 SPREAD = "spread:"              # a tag on all of such a line: "spread:2", it has two of them
 FIRST = "first:"                # a tag like "first:10mm": this line starts further in (indent: 1cm)
 INSIDE = "inside:"              # ... or this one and all its other lines (::: indent 1cm)
+SHAPE = "shape:"                # a tag like "shape:.circle .blue": in a shape (shapes.py)
 DOWN = "down:"                  # a tag like "down:10mm": an empty line that tall ({vspace 1cm})
 PLACES = {"center": "centered", "right": "at_right"}   # ::: center, ::: right -> their tags
 MARKERS_APART = "  "            # after each marker in a marker's run: "VI.  ក.  "
@@ -58,6 +61,8 @@ class Table:
     places: list[list[Cell]] | None = None
     inside: str = ""            # ::: indent 1cm: how far in it goes
     align_all: str = ""         # ::: center: the whole table in the middle (or at the right)
+    down: bool = False          # a ::: grid whose answers go down each column
+    lines: str = ""             # ::: table no-lines (or all-lines, box)
 
     def map_runs(self, change: Callable[[Run], Run]) -> "Table":
         """The same table with change() done to every run in it."""
@@ -82,7 +87,9 @@ def inline_runs(text: str, base: str) -> list[Run]:
         elif span.kind == "tag":
             runs.append(Run(span.text, (base, "tag")))
         elif span.kind == "badge":                       # [EASY]{.green}: a coloured badge
-            runs.append(Run(f" {span.text} ", (base, "badge", f"badge_{span.target}")))
+            runs += badge_runs(span, base, "badge")
+        elif span.kind == "shape":                       # [1]{.circle .blue}, [words]{.box}
+            runs += shape_runs(span, base)
         elif span.kind == "font":                        # [សាលា]{font="Moul"}: the view finds
             runs.append(Run(span.text, (base, FONT + span.target)))   # the font (FONT in front)
         elif span.kind == "color":                       # [words]{color=red}: the view colours
@@ -94,12 +101,52 @@ def inline_runs(text: str, base: str) -> list[Run]:
         elif span.kind == "space":                       # {space 2cm}: the view makes it so wide
             runs.append(space_run(span.target, base))
         elif span.kind == "fill":                        # {fill}: dots. The preview can't stretch
-            runs.append(Run(fill_dots(span.target), (base, "muted")))   # them to the line's end
+            dots = fill_dots(span.target)                # them to the line's end
+            runs.append(Run(dots.replace(".", "_") if "solid" in span.also else dots, (base, "muted")))
         else:                                            # bold, italic, code, link
-            runs.append(Run(span.text, (base, span.kind), span.target))
+            runs.append(Run(span.text, (base, *looks_of(span)), span.target))
         colour = (COLOR + span.color,) if span.color else ()   # bold, a formula ... in [ ]{color=red}
         runs[first:] = [Run(run.text, run.tags + colour, run.target) for run in runs[first:]]
     return whole_lines(glue_punctuation(runs))
+
+
+def looks_of(span: Span) -> tuple[str, ...]:
+    """The tags for bold, italic ... words. Both at once need a font of their own."""
+    looks = (span.kind, *span.also)
+    if "bold" in looks and "italic" in looks:
+        looks = tuple(look for look in looks if look not in ("bold", "italic")) + ("bold_italic",)
+    return looks
+
+
+def badge_runs(span: Span, base: str, *own: str) -> list[Run]:
+    """A badge: its words with a space at each end, all in its colour. One that holds more
+    than plain words (**bold**, a $formula$) is in several pieces (badge_piece)."""
+    tags = (base, *own, f"badge_{span.target}")
+    inside = inline_runs(span.text, base)
+    if len(inside) == 1 and inside[0].tags == (base,):
+        return [Run(f" {inside[0].text} ", tags)]
+    edge = Run(" ", (*tags, "badge_piece"))
+    return [edge, *(Run(run.text, (*tags, "badge_piece", *run.tags[1:]), run.target) for run in inside), edge]
+
+
+SHORT_BOX = 24          # letters: a box round so few plain words is a picture, never on two lines
+
+
+def shape_runs(span: Span, base: str) -> list[Run]:
+    """A number in a circle, a square ... is a picture (its words, and SHAPE). A box is a line
+    round its words, which may be bold, formulas ..."""
+    shape = shape_of(span.target)
+    inside = parse_inline(span.text)
+    short = len(inside) == 1 and inside[0].kind == "text" and len(span.text) <= SHORT_BOX
+    if shape is not None and (shape.name != BOXED or short):
+        return [Run(plain_words(span.text), (base, SHAPE + span.target))]
+    edge = Run(" ", (base, "boxed"))        # (not \u00a0: Tk starts a new line at one on its own)
+    return [edge, *(Run(run.text, (base, "boxed", *run.tags[1:]), run.target)
+                    for run in inline_runs(span.text, base)), edge]
+
+
+def plain_words(text: str) -> str:
+    return "".join(span.text for span in parse_inline(text))
 
 
 def space_run(length: str, base: str) -> Run:
@@ -160,11 +207,13 @@ def heading_runs(text: str, tag: str) -> list[Run]:
     runs: list[Run] = []
     words = ""
     for span in parse_inline(text):
-        if span.kind in ("math", "code", "badge", "font", "space", "break"):
+        if span.kind in ("math", "code", "badge", "shape", "font", "space", "break"):
             if words:
                 runs.append(Run(words, (tag,)))
             if span.kind == "badge":                     # in a heading: the heading's size
-                runs.append(Run(f" {span.text} ", (tag, f"badge_{span.target}")))
+                runs += badge_runs(span, tag)
+            elif span.kind == "shape":
+                runs += shape_runs(span, tag)
             elif span.kind == "font":
                 runs.append(Run(span.text, (tag, FONT + span.target)))
             elif span.kind == "space":
@@ -282,14 +331,16 @@ def block_runs(blocks: list[Block]) -> list[Run | Table]:
             runs.append(Run(block.text, ("math_block", *left)))
             runs.append(Run("\n", ("math_block", *left)))
         elif block.kind == "table":
-            header = not block.plain and block.style != "headless"   # a ::: grid or a form has none
+            # a ::: grid or a form has no header
+            header = not block.plain and not block.style.startswith("headless")
             spans = has_spans(block.rows) and not block.plain            # \\multicolumn, \\multirow
             places = merged(block.rows, len(block.align)) if spans else None
             written = [[cell.text for cell in row] for row in places] if places else block.rows
             rows = [[inline_runs(cell.replace("\t", " "), "th" if number == 0 and header else "td")
                      for cell in row] for number, row in enumerate(written)]      # row 0 is the header
             rows = [[in_cell(cell) for cell in row] for row in rows]
-            runs.append(Table(rows, block.align, block.plain, header, places))
+            runs.append(Table(rows, block.align, block.plain, header, places, down=block.down,
+                              lines=block.style.removeprefix("headless").strip()))
             # A short empty line after the table. (Space below its last row would be shaded too.)
             runs.append(Run("\n", ("gap",)))
         elif block.kind == "rule":
@@ -395,14 +446,11 @@ def moved_in(run: Run | Table, length: str) -> Run | Table:
     return Run(run.text, (*(tag for tag in run.tags if tag != inner), INSIDE + lengths), run.target)
 
 
-BULLETS = ["•", "◦", "▪"]                               # one for each level of a list
-
-
 def item_markers(block: Block) -> list[str]:
     """What goes before each item of a list: "•", "IV.", or a box for - [ ] and - [x]."""
     markers = []
     for number, item in enumerate(block.items, start=1):
-        marker = BULLETS[0] if block.kind == "list" else list_marker(block, number)
+        marker = shown_marker(block, number)
         ticked = task(item)[0]
         if ticked is not None:                           # a box, ticked or not
             box = "☑" if ticked else "☐"
@@ -429,7 +477,8 @@ def marked(marker: str, words: str) -> list[Run]:
 def level_of(markers: list[str]) -> str:
     """The markers a list has, for in_list: each kind once (all digits are as wide as 0, so
     another item seldom changes it, and the preview needn't put the whole list in again)."""
-    return "|".join(dict.fromkeys(re.sub("[0-9]", "0", marker) for marker in markers))
+    return "|".join(dict.fromkeys(marker if "{" in marker else re.sub("[0-9]", "0", marker)
+                                  for marker in markers))
 
 
 def in_list(run: Run | Table, level: str) -> Run | Table:
@@ -448,7 +497,8 @@ def small(run: Run | Table) -> Run | Table:
     they would make it full size again."""
     if isinstance(run, Table):
         return run
-    tags = tuple({"bold": "small_bold", "italic": "small_italic"}.get(tag, tag) for tag in run.tags)
+    tags = tuple({"bold": "small_bold", "italic": "small_italic", "bold_italic": "small_bold"}.get(tag, tag)
+                 for tag in run.tags)
     return Run(run.text, (*tags, "small"), run.target)
 
 

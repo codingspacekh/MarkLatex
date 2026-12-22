@@ -145,7 +145,7 @@ in brackets (x, y), then words that say how it looks:
 
 | Line | Draws |
 |:-----|:------|
-| `axes: x "name", y "name"` | the two axes of a graph, with their names (add `numbers`, or `numbers 2`, for numbers along them; `equal` keeps x and y to the same scale, so a circle stays round; `x from -3 to 3`, `y from -2 to 2` shows just that much) |
+| `axes: x "name", y "name"` | the two axes of a graph, with their names (add `numbers`, or `numbers 2`, for numbers along them; `equal` keeps x and y to the same scale, so a circle stays round; `x from -3 to 3`, `y from -2 to 2` shows just that much, and `exact` stops the axes there) |
 | `squares: (corner) (corner)` | squared paper, a line every 1 (`every 2` ...); write it first, so it goes under the rest. Graph paper for results has a step of its own up y: `every 0.1 by 0.5` (0.1 across, 0.5 up), and its squares stay square |
 | `place: right` | the drawing at the right (or `left`) of the words after it, in the PDF and web page; `place: right 50%` makes it half the width (if it doesn't say, up to 40%; 70% at most) |
 | `curve: y = ... for x from a to b` | a graph of a formula: `x^2`, `3 sin(2x)`, `e^(-x)`, `sqrt(x)`, `ln(x)` ... (without `for x ...`, across the whole graph) |
@@ -209,7 +209,9 @@ empty (`||, -, 0, +,`). It can leave out the first and last place (`+, 0, -, 0, 
 A function's row has one value at each x; the signs above it say where it rises, so
 each value goes high or low by itself. A row can say its arrows instead:
 `f(x): 3, ↘, 1, ↗, 4`. At two bars, `-\infty || +\infty` is a value on each side.
-A line `frame` draws a line all round the table. `width:`, `font:`, `align: left` and
+`0|` is a 0 on a dotted line, and `through 2` a value one arrow goes through. A line
+`frame` draws a line all round the table, and `ends: close` puts the first and last
+values at its sides. `width:`, `font:`, `align: left` and
 `place: right` work as in a drawing.
 
 ### Named points
@@ -453,18 +455,22 @@ other Markdown tools show them as plain words.
 
 | Write | What you get |
 |-------|--------------|
-| `[EASY]{.green}` | the word in a small coloured badge: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple` or `grey` |
+| `[EASY]{.green}` | the word in a small coloured badge: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink` or `grey`; `**bold**` words and `$formulas$` work in it |
+| `[1]{.circle .blue}` | a number in a coloured shape: `.circle`, `.square`, `.diamond` or `.rounded` (`.solid`, `.outline`; `color=#8ed6fb`) |
+| `[so $x = 2$]{.box}` | words in a thin box |
+| `::: list blue circle` … `:::` | the numbers of the lists inside in shapes (`list-numbers:` and `bullets:` at the top do it for the whole note) |
+| `::: table no-lines` … `:::` | the table inside without lines (or `all-lines`, `box`, `no-lines box`) |
 | `## Lesson {.band}` | the heading in a dark band across the page; `{.band .blue}` makes it blue |
 | `## Title {.band .pale .orange}` | a pale band with dark words |
 | `#### Part A {.blue}` | the heading's words in a colour (the badges' colours) |
 | `## Answer {.center .underline}` | the heading in the middle of the page, underlined (either one alone too) |
 | `::: grid` … `:::` | the list inside laid out in equal columns, as many as fit, like a test's answers A to E (a `1.` or `ក.` list keeps its numbers) |
-| `::: grid 2` | the same, in 2 columns |
+| `::: grid 2` | the same, in 2 columns (`::: grid 2 down`: down each column first) |
 | `::: small` … `:::` | the words inside small and grey, like a note under a figure |
-| `::: frame` … `:::` | a thin box around what's inside, its corners in a colour (`::: frame red`): an exam's front page |
+| `::: frame` … `:::` | a thin box around what's inside, its corners in a colour (`::: frame red`; `plain`: only the box): an exam's front page |
 | `Name: {fill}` | a dotted line to write on, to the end of the line or table cell; two on one line share it, like LaTeX's `\dotfill` |
 | `1\.` `\*` `\_` `\#` | the mark itself, not a list, *slanted* words or a tag |
-| `force = {fill 4cm} N` | a dotted line 4 cm long (`cm`, `mm` or `em`) |
+| `force = {fill 4cm} N` | a dotted line 4 cm long (`cm`, `mm` or `em`); `{fill solid 4cm}` and `{fill solid}` draw a line |
 
 A table whose header row is empty (`| | |` on top) is a form: no header row, as wide
 as the page. With `{fill}` in its cells (`Name: {fill}`), it is a candidate box. The
@@ -511,6 +517,7 @@ a font of their own:
 ---
 font: Georgia               the words and headings (in place of Source Sans 3 and Sora)
 khmer-font: Battambang      the Khmer letters (in place of Kantumruy Pro)
+heading-font: Moul          the headings alone, whatever the others say
 ---
 [សាលាបង្រៀនគួរតិចប៊ុក្ស]{font="Moul"}  and  [Sok Dara]{font="Times New Roman"}
 ```
@@ -526,10 +533,11 @@ computer's fonts after `font:`, `khmer-font:` and `{font="`.
 The PDF and the LaTeX file need a font's file. The app looks for it, by the name
 written inside the file (markup/font_finder.py), in this order:
 
-1. a `fonts` folder next to the notes (`notes/fonts/Moul-Regular.ttf`): put a font
-   there that isn't installed (.ttf, .otf, or a .ttc collection of several); free Khmer fonts like Moul, Battambang, Siemreap and
+1. a `fonts` folder next to the notes (`notes/fonts/Battambang-Regular.ttf`): put a font
+   there that isn't installed (.ttf, .otf, or a .ttc collection of several); free Khmer fonts like Battambang, Siemreap and
    Koulen come from Google Fonts;
-2. the fonts that come with the app (Kantumruy Pro, Source Sans 3, Sora, Source Code Pro);
+2. the fonts that come with the app (Kantumruy Pro, Moul, Bokor, Source Sans 3, Sora,
+   Source Code Pro);
 3. the computer's installed fonts.
 
 A font that can't be found changes nothing: its words keep the usual font, and the
@@ -572,7 +580,7 @@ A header and a footer can hold **bold**, *italic* and $formulas$. More settings:
     page-digits: khmer                              page numbers in Khmer digits: ១ ២ ៣
     header-color: red                               its words and line in a colour (footer-color: too)
     header-band: red                                a pale band of the colour behind it (footer-band: too)
-    header-rule: double                             two lines under it; none, or thick (footer-rule: too)
+    header-rule: double                             two lines under it; none, thick, bar (beside its words), both (footer-rule: too)
     logo: images/logo.png                           a picture at the left of the header
 
 The **Logo** button above the editor adds a logo: choose a picture, and it is copied into
@@ -583,7 +591,7 @@ last page its own footer: an exam's "Turn over" is not wanted there.
 
 The web page's printed header and footer use first-header, page-digits and the colours
 (a browser can't tell which page is the last, so last-header and last-footer are not in it);
-the logo, bands, double lines and page-start are only in the PDF.
+the logo, bands, lines (double, bar, both) and page-start are only in the PDF.
 
 `\newpage` on a line of its own starts a new page (`\pagebreak` works too).
 
@@ -592,6 +600,8 @@ The paper and its margins:
     paper: a5 landscape          A3, A4 (normal), A5, A6, B5, letter or legal; landscape turns it
     margin: 2cm                  all four; 2cm 3cm (top and bottom, sides); or 4 values, as in CSS
     margin-left: 3cm             one side (margin-top:, margin-right:, margin-bottom: too)
+    margin-inside: 3cm           a bound book: at the left of pages 1, 3 ..., at the right of 2, 4 ...
+    margin-outside: 2cm          the other side
 
 A length is in cm, mm, in or pt (a number alone is cm). The PDF, the LaTeX export
 (`geometry`) and the printed web page (`@page`) all use them.

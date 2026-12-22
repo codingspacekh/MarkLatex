@@ -18,6 +18,8 @@ from marklatex.markup.formulas import formula
 from marklatex.markup.hyphenation import places as hyphen_places
 from marklatex.markup.khmer import KHMER, ZERO_WIDTH_SPACE, has_khmer, word_breaks
 from marklatex.markup.parser import Span, fill_length, parse_inline
+from marklatex.markup.shapes import BOX, MIDDLE, Shape, corners, shape_of
+from marklatex.markup.shapes import size as shape_size
 
 
 @dataclass
@@ -46,6 +48,9 @@ class Piece:
     stretch: bool = False                                 # ... taking what is left of its line
     latex: str = ""                                       # a formula's LaTeX (searchable.py)
     mark: int = -1                                        # an \\index{} mark: its number (no width)
+    solid: bool = False                                   # {fill solid}: a line, not dots
+    shape: Shape | None = None                            # [1]{.circle}: a shape round what is
+    inside: "tuple[Piece, ...]" = ()                      # inside it
 
 
 EM_SPACE = "\u2003"                                        # &emsp;, \\quad
@@ -60,6 +65,9 @@ CODE_PAD = 0.8                                            # mm of badge on each 
 
 
 CODE_SCALE = 0.88                                         # code letters are big: a little smaller
+
+
+BOX_PAD = 1.4                                              # mm between [words]{.box} and its line
 
 
 BADGE_PAD = 1.2                                           # mm of colour on each side of a badge
@@ -92,6 +100,20 @@ def stretched(line: list[Piece], width: float) -> list[Piece]:
     more = left / len(fills)
     return [dataclasses.replace(piece, width=piece.width + more) if piece.stretch else piece
             for piece in line]
+
+
+def unstretched(pieces: list[Piece]) -> list[Piece]:
+    """Pieces of lines already laid out, to be laid out again in another width."""
+    return [dataclasses.replace(piece, width=FILL_LEAST if piece.dots else 0.0) if piece.stretch else piece
+            for piece in pieces]
+
+
+def narrower(piece: Piece, width: float) -> Piece:
+    """A formula wider than a whole line, made as small as the line (it can't be cut)."""
+    if not piece.png or piece.width <= width or width <= 0:
+        return piece
+    scale = width / piece.width
+    return dataclasses.replace(piece, width=width, above=piece.above * scale, below=piece.below * scale)
 
 
 Cut = Callable[[list[Piece], float], "tuple[Piece, Piece] | None"]   # a word, the room -> its parts
@@ -161,10 +183,16 @@ class Words:
             if span.kind == "fill":                        # {fill}, {fill 4cm}
                 length = self.length(span.target)
                 found.append(Piece(length or FILL_LEAST, 0, 0.75 * self.em, 0.25 * self.em, color=color,
-                                   dots=True, stretch=length is None))
+                                   dots=True, stretch=length is None, solid="solid" in span.also))
                 continue
             if span.kind == "space":                       # {space 2cm}, {space}
                 self.add_space(found, self.length(span.target))
+                continue
+            if span.kind == "badge":                       # [EASY]{.green}: words on its colour
+                found += self.badge_pieces(span, style)
+                continue
+            if span.kind == "shape" and (shape := shape_of(span.target)) is not None:
+                found.append(self.shaped(span.text, style, color, shape))   # [1]{.circle .blue}
                 continue
             if span.kind == "index":                       # \\index{wave}: drawn as nothing, but
                 found.append(Piece(0, 0, 0, 0, color=color, mark=int(span.target)))   # its page is kept
@@ -180,8 +208,8 @@ class Words:
                     found.append(Piece(width, 0, height - depth, depth, png=drawn.png, latex=span.text))
                     continue
                 span = Span("code", f"${span.text}$")      # can't be drawn: its LaTeX
-            letters = style + {"bold": "B", "italic": "I", "link": "U", "badge": "B",
-                               "underline": "U"}.get(span.kind, "")
+            looks = {"bold": "B", "italic": "I", "link": "U", "underline": "U"}
+            letters = style + "".join(looks.get(look, "") for look in (span.kind, *span.also))
             kind = "code" if span.kind in ("code", "kbd") else "".join(sorted(set(letters), key="BIU".index))
             self.scale = SCRIPT if span.kind in RISES else 1.0
             link = span.target if span.kind == "link" else ""
@@ -216,29 +244,94 @@ class Words:
                                            0.25 * self.em * self.scale + max(-rise, 0),
                                            part, part_style, b"", LINK_BLUE if link else ink, link,
                                            family=family, scale=self.scale, rise=rise,
-                                           strike=span.kind == "strike"))
+                                           strike="strike" in (span.kind, *span.also)))
                     found[-1].soft = True
                 found[-1].soft = False
                 found[-1].space = space
                 self.font(kind, own)
             self.scale = 1.0
-            if span.kind in ("code", "kbd", "badge", "mark") and len(found) > first:   # a box behind it
-                words_color, back = ((color, CODE_BACKGROUND) if span.kind in ("code", "kbd")
-                                     else (color, MARK_COLOR) if span.kind == "mark"
-                                     else tuple(rgb(c) for c in badge_colors(span.target)))
-                pad = BADGE_PAD if span.kind == "badge" else CODE_PAD
-                for piece in found[first:]:
-                    piece.fill = back
-                    piece.color = words_color if span.kind == "badge" else piece.color
-                found[first].lead = pad                    # room for the box at both ends
-                found[first].width += pad
-                found[-1].width += pad
+            if span.kind in ("code", "kbd") and len(found) > first:   # a box behind it
+                found[first:] = self.filled(found[first:], CODE_BACKGROUND, CODE_PAD)
+            elif "mark" in (span.kind, *span.also) and len(found) > first:
+                found[first:] = self.filled(found[first:], MARK_COLOR, CODE_PAD)
         return found
+
+    def filled(self, pieces: list[Piece], back: tuple[int, int, int], pad: float) -> list[Piece]:
+        """The pieces with a colour behind them, and room for it at both ends (a formula at an
+        end stays its size: the room is a piece of its own)."""
+        empty = Piece(0, 0, 0.75 * self.em, 0.25 * self.em)
+        if pieces[0].png or pieces[0].shape:
+            pieces = [dataclasses.replace(empty), *pieces]
+        if pieces[-1].png or pieces[-1].shape:
+            pieces = [*pieces, dataclasses.replace(empty)]
+        for piece in pieces:
+            piece.fill = back
+        pieces[0].lead = pad
+        pieces[0].width += pad
+        pieces[-1].width += pad
+        return pieces
+
+    def badge_pieces(self, span: Span, style: str) -> list[Piece]:
+        """[EASY]{.green}: its words, bold and in its colour (**bold** words and $formulas$
+        are fine in it), on a pale box."""
+        words, back = (rgb(colour) for colour in badge_colors(span.target))
+        pieces = self.cut(span.text, "".join(sorted({*style, "B"}, key="BIU".index)), words)
+        if pieces:
+            pieces[-1].space = 0
+            pieces = self.filled(pieces, back, BADGE_PAD)
+        return pieces
+
+    def shaped(self, text: str, style: str, color: tuple[int, int, int], shape: Shape) -> Piece:
+        """[1]{.circle .blue}: a number in a shape, or [words]{.box}: any words in a box. It is
+        one piece: what is inside it is drawn with it (draw_shape)."""
+        _, _, ink = shape.colors()
+        own = rgb(ink) if shape.colour else color
+        if shape.name == BOX:
+            inside = self.cut(text, style, own)
+            width = self.width(inside) + 2 * BOX_PAD
+            above = max([0.75 * self.em, *(piece.above for piece in inside)]) + 0.8
+            below = max([0.25 * self.em, *(piece.below for piece in inside)]) + 0.8
+        else:
+            inside = self.cut(text, "B", own)
+            width, height = shape_size(shape.name, self.width(inside), self.em)
+            near = min(self.gap / 2, 0.2 * self.em)        # (the gap between lines is room too)
+            above = height / 2 + MIDDLE * self.em - near
+            below = height / 2 - MIDDLE * self.em - near
+        return Piece(width, 0, above, max(0.0, below), shape=shape, inside=tuple(inside))
 
     def length(self, target: str) -> float | None:
         """{space 2cm}'s length in mm; None if it takes what is left of its line. (With
         font-size: 9 the page is shrunk later, so 2 cm is more than 20 mm till then.)"""
         return fill_length(target, self.em, self.pdf.epw, 1 / getattr(self.pdf, "scale", 1.0))
+
+    def draw_shape(self, piece: Piece, x: float, baseline: float) -> None:
+        """A piece in a shape: the shape, then its words in its middle."""
+        assert piece.shape is not None
+        pdf, shape = self.pdf, piece.shape
+        inside, edge, _ = shape.colors()
+        saved = pdf.line_width
+        pdf.set_line_width(0.3)
+        pdf.set_draw_color(*rgb(edge))
+        if inside:
+            pdf.set_fill_color(*rgb(inside))
+        style = "DF" if inside else "D"
+        if shape.name == BOX:
+            top, height = baseline - piece.above, piece.above + piece.below
+        else:
+            height = shape_size(shape.name, 0, self.em)[1]
+            top = baseline - MIDDLE * self.em - height / 2
+        if shape.name == "circle" and piece.width <= height + 0.01:
+            pdf.ellipse(x, top, piece.width, height, style=style)
+        elif shape.name == "diamond":
+            points = corners(piece.width, height)
+            pdf.polygon([(x + across, top + down) for across, down in points], style=style)
+        else:                                              # (a wide circle: round at both ends)
+            radius = {"circle": height / 2 - 0.01, "rounded": 0.25 * height}.get(shape.name, 0)
+            pdf.rect(x, top, piece.width, height, style=style, round_corners=radius > 0, corner_radius=radius)
+        pdf.set_line_width(saved)
+        words = list(piece.inside)
+        left = x + (piece.width - self.width(words)) / 2
+        self.draw_line(words, left, baseline - self.gap / 2 - self.above(words))
 
     def add_space(self, found: list[Piece], length: float | None) -> None:
         """A {space 2cm} after the pieces found. It is the space after the last word, so a
@@ -294,14 +387,18 @@ class Words:
         return sum(p.width + p.space for p in pieces) - (pieces[-1].space if pieces else 0)
 
     @staticmethod
-    def wrap(pieces: list[Piece], width: float, cut: "Cut | None" = None) -> list[list[Piece]]:
+    def wrap(pieces: list[Piece], width: float, cut: "Cut | None" = None,
+             full: float = 0.0) -> list[list[Piece]]:
         """The pieces as lines no wider than width. A line only breaks at a space:
         pieces with none between them, like "m" and the formula in m$^2$, stay
         together (unless together they are wider than a whole line). A formula is
         never cut. With cut (hyphenate: yes: Words.cutter), an English word that doesn't
-        fit at a line's end is broken where TeX would (hy-phen-ation), if a part of it fits."""
+        fit at a line's end is broken where TeX would (hy-phen-ation), if a part of it fits.
+        full: how wide a line is under the drawing these are beside, if they are beside one: a
+        formula too wide for that is made smaller (narrower)."""
         words: list[list[Piece]] = [[]]                   # pieces with no space between them
         for piece in pieces:
+            piece = narrower(piece, max(width, full))
             words[-1].append(piece)
             if piece.space or piece.soft or piece.breaks:  # (or between two Khmer words)
                 words.append([])
@@ -357,7 +454,9 @@ class Words:
                 continue
             if piece.fill and (number == 0 or line[number - 1].fill != piece.fill or piece.lead):
                 self.badge(line[number:], x, baseline)
-            if piece.dots:
+            if piece.shape is not None:
+                self.draw_shape(piece, x, baseline)
+            elif piece.dots:
                 self.dots(piece, x, baseline)
             elif piece.png:
                 pdf.image(io.BytesIO(piece.png), x=x, y=baseline - piece.above, w=piece.width,
@@ -383,12 +482,14 @@ class Words:
             x += piece.width + piece.space
 
     def dots(self, piece: Piece, x: float, baseline: float) -> None:
-        """A {fill}: dots along the line the words sit on, a little in from its ends."""
+        """A {fill}: dots along the line the words sit on, a little in from its ends ({fill
+        solid}: a line)."""
         pdf = self.pdf
         width = pdf.line_width
         pdf.set_draw_color(*piece.color)
         pdf.set_line_width(0.25)
-        pdf.set_dash_pattern(dash=0.25, gap=0.85)
+        if not piece.solid:
+            pdf.set_dash_pattern(dash=0.25, gap=0.85)
         pdf.line(x + 0.6, baseline + 0.4, x + piece.width - 0.6, baseline + 0.4)
         pdf.set_dash_pattern()
         pdf.set_line_width(width)
@@ -440,15 +541,17 @@ class Words:
     def badge(self, line: list[Piece], x: float, baseline: float) -> None:
         """A pale rounded box behind `code` or a badge, as far as it goes on this line."""
         fill = line[0].fill or CODE_BACKGROUND
-        width = 0.0
+        width, above, below = 0.0, 0.78 * self.em, 0.26 * self.em
         for number, piece in enumerate(line):
             if piece.fill != fill or (number and piece.lead):
                 break
             width += piece.width
+            if piece.png:                                  # (as tall as the formula in it)
+                above, below = max(above, piece.above), max(below, piece.below)
             if number + 1 < len(line) and line[number + 1].fill == fill and not line[number + 1].lead:
                 width += piece.space                       # the space between two of its words
         self.pdf.set_fill_color(*fill)
-        self.pdf.rect(x, baseline - 0.78 * self.em, width, 1.04 * self.em, style="F",
+        self.pdf.rect(x, baseline - above, width, above + below, style="F",
                       round_corners=True, corner_radius=0.7)
 
 

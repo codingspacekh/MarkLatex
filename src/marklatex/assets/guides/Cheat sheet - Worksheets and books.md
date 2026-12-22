@@ -122,7 +122,18 @@ A length is a number with `cm`, `mm`, `in`, `pt`, `em` (as wide as the letters a
 | **Class:** {fill} **Mark:** {fill 1.5cm} / 30 | **Time:** 90 minutes |
 :::
 
-An answer line: `force = {fill 4cm} N`, or a whole line of dots: `{fill}` on a line of its own.
+An answer line: `force = {fill 4cm} N`, or a whole line of dots: `{fill}` on a line of its own. `{fill solid}` and `{fill solid 4cm}` draw a line instead of dots.
+
+A form with no lines goes in `::: table no-lines`; `[ {space 2cm} ]{.box}` boxes one cell, and `\multicolumn{2}{c}{...}` joins two:
+
+::: table no-lines
+| | |
+|:--|:--|
+| Name {fill solid} | Seat [ {space 2cm} ]{.box} |
+| \multicolumn{2}{c}{**Do not write below this line**} |
+:::
+
+(`::: table all-lines` draws every line, `::: table box` one round the table, and `::: table no-lines box` only that one.)
 
 force = {fill 4cm} N
 
@@ -140,7 +151,7 @@ II. Factorise:
     a) $x^2 - 9$
     b) $x^2 + 5x + 6$
 
-**Answers to choose from**: a `::: grid` lays its list out in columns (`::: grid 2` for 2).
+**Answers to choose from**: a `::: grid` lays its list out in columns (`::: grid 2` for 2). `::: grid 2 down` goes down the first column, then the second.
 
 ```markdown
 ::: grid
@@ -169,7 +180,7 @@ II. Factorise:
 | `::: small` ... `:::` | small grey words, for notes |
 | `::: frame red` ... `:::` | a box with coloured corners |
 
-The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey`.
+The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink`, `grey`. Numbers in coloured shapes, and a list's own bullets: see [[Cheat sheet - Document styles]].
 
 ## A book or course notes
 
@@ -181,7 +192,8 @@ The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey
 - Numbered sections: `section-numbers: 3` in the settings numbers `##` 3.1, 3.2 ... and `###` 3.1.1 ... (the one `#` at the top is the title). `## Exercises {-}` has no number.
 - A caption: a line `Figure: words` under a picture or drawing gives "Figure 3.1: words"; `Table: words` above or under a table gives "Table 3.1: words". They are counted down the note.
 - Pointing at them: give a heading, figure or table a name, `## Limits {#limits}` or `Figure: The graph {#fig:graph}`, and `\ref{limits}` writes its number, as in "section 3.4" or "Figure 3.1". A name nothing has shows `??`, as in LaTeX.
-- `font: Georgia` gives the classic look of a printed book.
+- `font: Georgia` gives the classic look of a printed book; `heading-font:` is for the headings alone.
+- A book to be bound: `margin-inside: 3cm` and `margin-outside: 1.5cm` swap left and right on every other page.
 - A whole book from its chapters: a note with `![[Chapter 1]]`, `![[Chapter 2]]` ... on lines of their own puts each chapter in its place (`\input{Chapter 1}` too, and `\include{...}` starts it on a new page). Export that one note.
 - Citations: `\cite{key}` or `[@key]` gives [1], and a numbered References list goes at the end (see [[Cheat sheet - LaTeX in Markdown]]).
 - An index: `\index{wave}` after a word marks it, `\index{wave!sound}` puts sound under wave; `\printindex` at the end lists them with their page numbers.

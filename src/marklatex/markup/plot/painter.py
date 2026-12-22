@@ -122,25 +122,28 @@ class Painter(CircuitPainter):
         left, right, bottom, top = bounds(self.panel.items)
         small = {"fontsize": self.text_size * 0.85, "color": self.colours.ink, "textcoords": "offset points"}
         mark = {"color": self.colours.ink, "lw": 0.8, "zorder": self.z("mark")}
-        # A mark's size, up (x's marks) and across (y's): a little of the bigger span, but
-        # no more than a little of its own, so on a graph 50 across and 0.7 up, x's marks
-        # aren't as tall as the graph.
-        tall = min(0.012 * self.span, 0.025 * (self.view[3] - self.view[2]))
-        wide = min(0.012 * self.span, 0.025 * (self.view[1] - self.view[0]))
+        # A mark's size is in points: as short on a big graph as on a small one, so it
+        # ends before the numbers.
+        mark |= {"markersize": 5.2, "markeredgewidth": 0.8}
+        numbers = [(0, self.axes.annotate("0", (0, 0), xytext=(-3, -3), ha="right", va="top", **small))]
         x_step = item.numbers[0] if item.numbers else nice_step(right - left)
         y_step = item.numbers[0] if item.numbers else nice_step(top - bottom)
+        if "exact" in item.words:                            # not under the arrows' heads
+            right, top = right - 0.03 * (right - left), top - 0.03 * (top - bottom)
         named = any(item.kind == "bars" for item in self.panel.items)   # bars: their names go along x
         for k in range(math.ceil(left / x_step - 1e-9), math.floor(right / x_step + 1e-9) + 1):
             if k and not named:
-                self.axes.plot([k * x_step] * 2, [-tall, tall], **mark)
-                self.axes.annotate(number_text(k * x_step), (k * x_step, 0), xytext=(0, -3), ha="center",
-                                   va="top", **small)
+                self.axes.plot([k * x_step], [0], marker="|", **mark)
+                numbers.append((abs(k), self.axes.annotate(
+                    number_text(k * x_step), (k * x_step, 0), xytext=(0, -4), ha="center", va="top",
+                    **small)))
         for k in range(math.ceil(bottom / y_step - 1e-9), math.floor(top / y_step + 1e-9) + 1):
             if k:
-                self.axes.plot([-wide, wide], [k * y_step] * 2, **mark)
-                self.axes.annotate(number_text(k * y_step), (0, k * y_step), xytext=(-3, 0), ha="right",
-                                   va="center", **small)
-        self.axes.annotate("0", (0, 0), xytext=(-3, -3), ha="right", va="top", **small)
+                self.axes.plot([0], [k * y_step], marker="_", **mark)
+                numbers.append((abs(k), self.axes.annotate(
+                    number_text(k * y_step), (0, k * y_step), xytext=(-4, 0), ha="right", va="center",
+                    **small)))
+        self.keep_apart([words for _, words in sorted(numbers, key=lambda number: number[0])])
 
     def draw_squares(self, item: Item) -> None:
         """Squared paper: thin lines every step (every 2 ...), under what is written after it."""

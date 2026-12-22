@@ -16,6 +16,7 @@ TEXT = "Source Sans 3"                    # the words
 HEADING = "Sora"                          # the headings
 CODE = "Source Code Pro"                  # `code`
 KHMER = "Kantumruy Pro"                   # a note in Khmer: its words and headings
+MOUL, BOKOR = "Moul", "Bokor"             # Khmer titles: only where a note asks for them
 
 # Each font's files, by style: "" regular, "B" bold, "I" italic, "BI" both.
 FONT_FILES: dict[str, dict[str, str]] = {
@@ -25,6 +26,8 @@ FONT_FILES: dict[str, dict[str, str]] = {
     CODE: {"": "SourceCodePro-Regular.ttf"},
     KHMER: {"": "KantumruyPro-Regular.ttf", "I": "KantumruyPro-Italic.ttf", "B": "KantumruyPro-Bold.ttf",
             "BI": "KantumruyPro-BoldItalic.ttf"},
+    MOUL: {"": "Moul-Regular.ttf"},
+    BOKOR: {"": "Bokor-Regular.ttf"},
 }
 
 

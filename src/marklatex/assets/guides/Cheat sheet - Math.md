@@ -227,7 +227,15 @@ f'(x): +, 0, -
 f(x): -\infty, 2, -\infty
 ```
 
-In a sign row, `||` (two bars) means no value there, and `frame` on a line of its own draws a box round the table.
+In a sign row, `||` (two bars) means no value there, and `0|` is a 0 on a dotted line. `through 2` in the function's row is a value on the way: one arrow goes through it. On lines of their own, `frame` draws a box round the table and `ends: close` puts the first and last values at its sides.
+
+```variation
+x: -\infty, 0, +\infty
+f'(x): +, 0|, +
+f(x): -\infty, through 2, +\infty
+frame
+ends: close
+```
 
 ## Words, boxes and spaces
 

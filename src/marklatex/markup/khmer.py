@@ -87,6 +87,7 @@ def syllables(word: str) -> list[str]:
 
 
 WORD_LIST = WORDS / "khmer-words.txt.gz"
+SCHOOL_WORDS = WORDS / "khmer-school-words.txt"         # maths and science words it hasn't got
 NOT_LETTERS = re.compile(r"^[^\u1780-\u17d3\u17dd]+|[^\u1780-\u17d3\u17dd]+$")   # ( ) ។ ៗ 1 2 ... at its ends
 
 
@@ -97,6 +98,10 @@ def dictionary() -> tuple[frozenset[str], int]:
         text = gzip.decompress(WORD_LIST.read_bytes()).decode("utf-8")
     except (OSError, EOFError, UnicodeDecodeError):
         return frozenset(), 0
+    try:
+        text += "\n" + SCHOOL_WORDS.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        pass
     lines = (line.strip() for line in text.splitlines() if not line.lstrip().startswith("#"))   # (# notes)
     found = frozenset(line for line in lines if line)
     return found, most_clusters(found)

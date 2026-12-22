@@ -98,7 +98,7 @@ width: 7
 
 ## A function and its inverse
 
-`equal` keeps x and y to the same scale, so the two curves mirror each other in y = x.
+`equal` keeps x and y to the same scale, so the two curves mirror each other in y = x. (`exact` stops the axes right at the numbers you give, and `frame`, on a line of its own, draws a thin box round any drawing.)
 
 ```text
 axes: x "x", y "y", equal, x from -2 to 4, y from -2 to 4

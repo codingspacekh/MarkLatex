@@ -182,7 +182,7 @@ def spacing(settings: Mapping[str, str]) -> Spacing:
 
 
 # {space ...}, {fill ...} and {vspace ...} with a length, wherever they are in the words.
-COMMAND = re.compile(r"\{(space|fill|vspace)[ \t]+([^{}\n|]+?)[ \t]*\}")
+COMMAND = re.compile(r"\{(space|fill(?:[ \t]+solid)?|vspace)[ \t]+([^{}\n|]+?)[ \t]*\}")
 INDENT_BLOCK = re.compile(r"^([ \t]*:::+[ \t]*indent)[ \t]+(.+?)[ \t]*$", re.MULTILINE)
 NO_INDENT = "{noindent}"
 VERTICAL = re.compile(rf"[ \t]*(\{{vspace (?:{WRITTEN})\}})[ \t]*")

@@ -27,6 +27,7 @@ BADGE_COLORS = {
     "yellow": ALERT_COLORS["warning"], "red": ALERT_COLORS["caution"], "grey": ALERT_COLORS["quote"],
     "gray": ALERT_COLORS["quote"], "teal": ALERT_COLORS["example"],
     "orange": ("#bc4c00", "#fff1e5", "#f0883e", "#2d1f12"),
+    "pink": ("#bf3989", "#fde7f2", "#e275ad", "#361a29"),
 }
 # A heading in a band, ## Lesson {.band}: (light background, light words, dark background, dark words)
 BAND_COLORS = {"ink": ("#24292f", "#ffffff", "#d1d9e0", "#0d1117"),

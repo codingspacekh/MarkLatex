@@ -17,8 +17,9 @@ import re
 from collections.abc import Callable
 from typing import TypeVar
 
+from marklatex.markup.grid import arrange, in_order
 from marklatex.markup.latex.table_spans import Cell
-from marklatex.markup.rich_text import Run, Table
+from marklatex.markup.rich_text import SHAPE, Run, Table
 
 Measure = Callable[[str], int]
 C = TypeVar("C")                # a cell: its words, or its runs
@@ -33,9 +34,9 @@ def lay_out(table: Table, room: int | None, measure: Measure,
     room is how many pixels wide it may be; None means as wide as it likes."""
     size = run_size(measure, measure_math)
     if table.plain and room:                             # a ::: grid: fewer columns, if need be
-        answers = [cell for row in table.rows for cell in row]
+        answers = in_order(table.rows, table.down)
         rows = grid_rows(answers, [cell_width(cell, size) for cell in answers], room - 2 * PAD, GAP,
-                         len(table.align), [])
+                         len(table.align), [], table.down)
         table = Table(rows, [""] * len(rows[0]), plain=True)
     places = table.places or [[Cell("", column) for column in range(len(row))] for row in table.rows]
     natural, least = [0] * len(table.align), [0] * len(table.align)
@@ -77,17 +78,18 @@ def lay_out(table: Table, room: int | None, measure: Measure,
     return runs, tab_stops(widths, table.align)
 
 
-def grid_rows(cells: list[C], sizes: list[int], room: int, gap: int, columns: int, blank: C) -> list[list[C]]:
-    """A grid's answers (cells, row by row, and how wide each is) in as many columns,
-    up to columns, as fit in room: on a narrow page, 5 answers may go 3 and 2."""
+def grid_rows(cells: list[C], sizes: list[int], room: int, gap: int, columns: int, blank: C,
+              down: bool = False) -> list[list[C]]:
+    """A grid's answers (cells, one after another, and how wide each is) in as many columns,
+    up to columns, as fit in room: on a narrow page, 5 answers may go 3 and 2. down: they
+    go down each column."""
     while cells and not cells[-1]:                     # the blanks that filled the last row
         cells, sizes = cells[:-1], sizes[:-1]
     count = max(1, min(columns, len(cells)))
-    while count > 1 and sum(max(sizes[c::count]) for c in range(count)) + gap * (count - 1) > room:
+    while count > 1 and sum(map(max, zip(*arrange(sizes, count, 0, down), strict=True))) \
+            + gap * (count - 1) > room:
         count -= 1
-    rows = [cells[start:start + count] for start in range(0, len(cells), count)] or [[blank]]
-    rows[-1] += [blank] * (count - len(rows[-1]))
-    return rows
+    return arrange(cells, count, blank, down) or [[blank]]
 
 
 def grid_widths(natural: list[int], space: int) -> list[int] | None:
@@ -189,6 +191,8 @@ def run_size(measure: Measure, measure_math: Measure | None = None) -> Size:
     def size(run: Run) -> int:
         if is_formula(run) and measure_math is not None:
             return measure_math(run.text)
+        if any(tag.startswith(SHAPE) for tag in run.tags):     # (a circle round it: about so much more)
+            return measure(run.text) + 2 * measure("0")
         return measure(run.text)
     return size
 
@@ -198,8 +202,9 @@ def is_formula(run: Run) -> bool:
 
 
 def stripped(run: Run, side: str = "both") -> Run:
-    """The run without spaces at its end, its start, or both. A formula has none."""
-    if is_formula(run):
+    """The run without spaces at its end, its start, or both. A formula has none, and those in
+    a [box]{.box} are part of it."""
+    if is_formula(run) or "boxed" in run.tags:
         return run
     text = {"end": run.text.rstrip, "start": run.text.lstrip}.get(side, run.text.strip)()
     return Run(text, run.tags, run.target)
@@ -216,13 +221,18 @@ def words(cell: list[Run]) -> list[Run]:
     return pieces
 
 
+def is_blank(piece: Run) -> bool:
+    """True for spaces, which don't show at a line's ends (in a [box]{.box} they do)."""
+    return not piece.text.strip() and not is_formula(piece) and "boxed" not in piece.tags
+
+
 def cell_width(cell: list[Run], size: Size) -> int:
     """How wide the cell is on one line, without the spaces at its two ends. It adds
     up its words one by one, just as wrap() does, so that wrap() agrees it fits."""
     pieces = words(cell)
-    while pieces and not (pieces[0].text.strip() or is_formula(pieces[0])):
+    while pieces and is_blank(pieces[0]):
         pieces = pieces[1:]                              # no spaces at the start
-    while pieces and not (pieces[-1].text.strip() or is_formula(pieces[-1])):
+    while pieces and is_blank(pieces[-1]):
         pieces = pieces[:-1]                             # nor at the end
     if not pieces:
         return 0
@@ -240,7 +250,7 @@ def wrap(cell: list[Run], width: int, size: Size) -> list[list[Run]]:
     lines: list[list[Run]] = [[]]
     used = 0
     for word in words(cell):
-        if not lines[-1] and not word.text.strip():
+        if not lines[-1] and is_blank(word):
             continue                                     # no spaces at the start of a line
         if lines[-1] and used + size(stripped(word, "end")) > width:
             lines.append([])                             # it doesn't fit: a new line

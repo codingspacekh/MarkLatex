@@ -69,6 +69,7 @@ def draw_contents(pdf: FPDF, sections: list[OutlineSection], numbering: Callable
     columns = pdf.columns if isinstance(pdf, NotesPDF) else 1
     if isinstance(pdf, NotesPDF):
         pdf.columns, pdf.column = 1, 0
+        pdf.turn_to(pdf.page)
         pdf.set_left_margin(pdf.page_left)
         pdf.set_right_margin(pdf.page_right)
     try:

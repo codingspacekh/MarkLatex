@@ -254,7 +254,7 @@ class SpaceTest(unittest.TestCase):
 
 class EveryKindTest(unittest.TestCase):
 
-    NOT_DRAWN = {"legend", "panels", "panel", "place", "width", "height", "font", "align"}
+    NOT_DRAWN = {"legend", "panels", "panel", "place", "width", "height", "font", "align", "frame"}
 
     def test_every_kind_is_drawn(self):
         for kind in KINDS:
@@ -278,11 +278,37 @@ class EveryKindTest(unittest.TestCase):
 class MarksTest(unittest.TestCase):
 
     def test_marks_stay_small_on_a_flat_graph(self):
-        """A graph 50 across and 0.7 up: x's marks aren't as tall as the graph."""
+        """A mark's size is in points: the same on a graph 50 across and 0.7 up as on any other."""
         painter = painted("axes: x, y, numbers\ncurve: y = 0.7 x / 50 for x from 0 to 50")
-        tallest = max(abs(line.get_ydata()[1] - line.get_ydata()[0]) for line in painter.axes.lines[1:]
-                      if line.get_xdata()[0] == line.get_xdata()[1])
-        self.assertLess(tallest, 0.1)
+        marks = [line for line in painter.axes.lines if line.get_marker() in ("|", "_")]
+        self.assertGreater(len(marks), 5)
+        self.assertEqual({line.get_markersize() for line in marks}, {5.2})
+
+    def test_numbers_never_cover_each_other(self):
+        for width in (2.5, 4, 9):
+            with self.subTest(width):
+                source = f"axes: x, y, numbers 1\ncurve: y = x for x from -8 to 8\nwidth: {width}"
+                painter = painted(source)
+                painter.axes.figure.set_size_inches(width / 2.54, width / 2.54)
+                numbers = [text for text in painter.axes.texts if text.get_text().strip("−-").isdigit()]
+                painter.keep_apart(numbers)
+                left = [text for text in numbers if text.axes is not None]
+                boxes = [text.get_window_extent(painter.measuring()).padded(-1) for text in left]
+                self.assertIn("0", [text.get_text() for text in left])
+                for number, box in enumerate(boxes):
+                    self.assertFalse(any(box.overlaps(other) for other in boxes[:number]))
+
+    def test_exact_axes_stop_at_their_range(self):
+        asked = "axes: x, y, x from -8 to 8, y from -4 to 9"
+        self.assertEqual(painted(asked + ", exact").view, (-8, 8, -4, 9))
+        self.assertGreater(painted(asked).view[1], 8.5)
+
+    def test_frame_is_as_wide_as_asked(self):
+        source = "axes: x, y\ncurve: y = x for x from 0 to 5\nwidth: 8\n"
+        self.assertEqual(plot.problems(source + "frame"), [])
+        plain, boxed = plot.draw(source, dpi=100), plot.draw(source + "frame", dpi=100)
+        self.assertAlmostEqual(boxed.width, plain.width, delta=4)
+        self.assertNotEqual(boxed.data, plain.data)
 
 
 if __name__ == "__main__":

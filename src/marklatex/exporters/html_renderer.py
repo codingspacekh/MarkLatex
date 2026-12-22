@@ -4,6 +4,7 @@ Try it from the project folder:   python -m marklatex.exporters.html_renderer
 """
 import base64
 import dataclasses
+import re
 from contextvars import ContextVar
 from html import escape
 from urllib.parse import quote
@@ -11,19 +12,26 @@ from urllib.parse import quote
 from marklatex.markup import plot
 from marklatex.markup.alerts import word_color
 from marklatex.markup.formulas import equations
+from marklatex.markup.grid import in_order
+from marklatex.markup.khmer import KHMER_RUN, word_breaks
 from marklatex.markup.latex.index import places
 from marklatex.markup.latex.references import CONTENTS, heading_id
 from marklatex.markup.latex.table_spans import Cell, has_spans, merged
+from marklatex.markup.list_looks import shown_marker
 from marklatex.markup.numbering import CSS_KINDS, style_parts
 from marklatex.markup.parser import Block, every_block, parse, parse_inline, task
+from marklatex.markup.shapes import shape_of
 from marklatex.markup.spacing import css_length, is_thin
 
+ALSO_TAGS = {"bold": "strong", "italic": "em", "underline": "u", "strike": "del", "mark": "mark"}
 INLINE_TAGS = {"strike": "del", "mark": "mark", "kbd": "kbd", "sub": "sub", "sup": "sup", "underline": "u"}
 
 
-UNCOLOURED = ("image", "badge", "fill", "space", "break", "index")   # [words]{color=red} leaves these
+# [words]{color=red} leaves these as they are.
+UNCOLOURED = ("image", "badge", "shape", "fill", "space", "break", "index")
 
 
+KHMER_WORDS: ContextVar[bool] = ContextVar("khmer_words", default=False)   # lines end between words
 ANCHORS: ContextVar[bool] = ContextVar("anchors", default=False)   # headings get ids (blocks_html)
 
 def inline_html(text: str) -> str:
@@ -31,6 +39,8 @@ def inline_html(text: str) -> str:
     spans = parse_inline(text)
     for span in spans:
         words = escape(span.text, quote=False)            # so "<" shows as "<", not a tag
+        if KHMER_WORDS.get() and span.kind not in ("math", "code", "kbd", "badge", "shape", "image"):
+            words = KHMER_RUN.sub(whole_words, words)
         if span.kind == "bold":
             parts.append(f"<strong>{words}</strong>")
         elif span.kind == "italic":
@@ -47,7 +57,9 @@ def inline_html(text: str) -> str:
         elif span.kind == "tag":
             parts.append(f'<span class="tag">{words}</span>')
         elif span.kind == "badge":                        # [EASY]{.green}
-            parts.append(f'<span class="badge badge-{escape(span.target)}">{words}</span>')
+            parts.append(f'<span class="badge badge-{escape(span.target)}">{inline_html(span.text)}</span>')
+        elif span.kind == "shape":                        # [1]{.circle .blue}, [words]{.box}
+            parts.append(shape_html(span.text, span.target))
         elif span.kind == "font":                         # [សាលា]{font="Moul"}: its font first,
             family = css_name(span.target)                # then the page's for letters it lacks
             parts.append(f'<span class="font" style="font-family: {family}, var(--fonts)">{words}</span>')
@@ -65,7 +77,8 @@ def inline_html(text: str) -> str:
             parts.append(f'<span id="idx-{escape(span.target)}"></span>')
         elif span.kind == "fill":                         # {fill}: a dotted line to write on
             length = f' style="width: {css_length(span.target)}"' if span.target else ""
-            parts.append(f'<span class="fill{" fixed" if span.target else ""}"{length}></span>')
+            classes = "fill" + " fixed" * bool(span.target) + " solid" * ("solid" in span.also)
+            parts.append(f'<span class="{classes}"{length}></span>')
         elif span.kind == "space" and is_thin(span.target):   # \\,: the line doesn't break there
             parts.append(f'<span style="padding-left: {css_length(span.target)}"></span>')
         elif span.kind == "space":                        # {space 2cm}, or what is left of the line
@@ -74,11 +87,31 @@ def inline_html(text: str) -> str:
             parts.append("<br />\n")
         else:
             parts.append(words)
+        for look in span.also:                            # **bold and *italic***: both
+            if look in ALSO_TAGS:
+                parts[-1] = f"<{ALSO_TAGS[look]}>{parts[-1]}</{ALSO_TAGS[look]}>"
         if span.color and span.kind not in UNCOLOURED and (colour := word_color(span.color)):
             parts[-1] = f'<span style="color: {colour}">{parts[-1]}</span>'   # in [words]{color=red}
     if any(span.kind in ("fill", "space") and not span.target for span in spans):
         return fill_lines(parts)
     return "".join(parts)
+
+
+def whole_words(khmer: re.Match[str]) -> str:
+    """Khmer words for the web page: a browser may only end a line between two (<wbr>), as the
+    PDF does. Left to itself it cuts the words its own list hasn't got."""
+    words = word_breaks(khmer[0])
+    return khmer[0] if len(words) < 2 else f'<span class="km">{"<wbr>".join(words)}</span>'
+
+
+def shape_html(text: str, look: str) -> str:
+    """A number in a circle, a square ..., or words in a box, in the colours of its look."""
+    shape = shape_of(look)
+    if shape is None:
+        return inline_html(text)
+    inside, edge, ink = shape.colors()
+    paint = f"--in: {inside or 'transparent'}; --edge: {edge}; color: {ink}"
+    return f'<span class="shape {shape.name}" style="{paint}"><span>{inline_html(text)}</span></span>'
 
 
 def space_html(length: str) -> str:
@@ -104,7 +137,8 @@ def fill_lines(parts: list[str]) -> str:
         else:
             lines[-1].append(part)
     def stretches(line: list[str]) -> bool:
-        return any('class="fill"' in part or 'class="stretch"' in part for part in line)
+        whole = ('<span class="fill"', '<span class="fill solid"', '<span class="stretch"')
+        return any(part.startswith(whole) for part in line)
     return "\n".join(f'<span class="fill-line">{"".join(line)}</span>' if stretches(line)
                      else "".join(line) + "<br />" for line in lines).removesuffix("<br />")
 
@@ -132,19 +166,24 @@ def table_html(block: Block) -> str:
         cells = merged(block.rows, len(block.align))
     else:
         cells = [[Cell(text, column) for column, text in enumerate(row)] for row in block.rows]
-    if block.style == "headless":                         # a form: no header row, page-wide
+    lines = "".join(f" {name}" for name in block.style.split() if name != "headless")   # ::: table box
+    if block.style.startswith("headless"):                         # a form: no header row, page-wide
         rows = "".join(row(written, "td") + "\n" for written in cells)
-        return f'<table class="headless">\n<tbody>\n{rows}</tbody>\n</table>'
+        return f'<table class="headless{lines}">\n<tbody>\n{rows}</tbody>\n</table>'
     header, *body = cells
     rows = "".join(row(written, "td") + "\n" for written in body)
-    return f"<table>\n<thead>\n{row(header, 'th')}\n</thead>\n<tbody>\n{rows}</tbody>\n</table>"
+    kind = f' class="{lines.strip()}"' if lines else ""
+    return f"<table{kind}>\n<thead>\n{row(header, 'th')}\n</thead>\n<tbody>\n{rows}</tbody>\n</table>"
 
 
 def grid_html(block: Block) -> str:
     """A ::: grid: its answers in a row that wraps. Each gets an equal share of the
     line, or more if it needs it; on a narrow page they go on to the next line."""
-    items = [cell for row in block.rows for cell in row if cell]
+    items = [cell for cell in in_order(block.rows, block.down) if cell]
     count = len(block.align)
+    if block.down:                                        # down each column: rows of a CSS grid
+        cells = "".join(f"<div>{inline_html(item)}</div>\n" for item in items)
+        return f'<div class="grid down" style="--rows: {len(block.rows)}">\n{cells}</div>'
     style = f"--share: calc((100% - {count} * 1.5em) / {count});"
     cells = "".join(f"<div>{inline_html(item)}</div>\n" for item in items)
     return f'<div class="grid" style="{style}">\n{cells}</div>'
@@ -223,6 +262,8 @@ def block_html(block: Block) -> str:
         tag = "ul" if block.kind == "list" else "ol"
         items = "\n".join(item_html(block, number, item) for number, item in enumerate(block.items))
         tasks = any(task(item)[0] is not None for item in block.items)
+        if block.mark:                                    # markers of its own: list-numbers:, bullets:
+            return f'<{tag} class="marked">\n{items}\n</{tag}>'
         classes = ' class="contains-task-list"' if tasks else ""
         return f"<{tag}{list_attributes(block)}{classes}>\n{items}\n</{tag}>"
     if block.kind == "definitions":                       # Catalyst / : speeds up a reaction
@@ -260,7 +301,14 @@ def item_html(block: Block, number: int, item: str) -> str:
                + (" checked" if ticked else "") + " /> ")
         kind = ' class="task-list-item"'
     value = f' value="{block.numbers[number]}"' if number < len(block.numbers) else ""
-    return f"<li{kind}{value}>{box}{inline_html(words)}{nested_html(block.nested.get(number, []))}</li>"
+    under = block.nested.get(number, [])
+    if block.mark:                                        # its marker is words of the page's own
+        value, alone = "", " alone" * (not words and bool(under))   # (VI. ក.: beside what is under it)
+        marker = inline_html(shown_marker(block, number + 1))
+        box = f'<span class="marker{alone}"><span>{marker}</span></span>{box}'
+        if alone and under[0].kind == "math":             # level with the formula's middle
+            box, under = f'<div class="beside">{box}{block_html(under[0])}</div>\n', under[1:]
+    return f"<li{kind}{value}>{box}{inline_html(words)}{nested_html(under)}</li>"
 
 
 def list_attributes(block: Block) -> str:

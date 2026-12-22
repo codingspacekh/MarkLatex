@@ -4,6 +4,7 @@ Each exporter (web page, PDF, LaTeX) used to split off the settings, parse the t
 and work out the fonts by itself, a little differently each time. Now read_note()
 does it, and the exporters only write what it found in their own way.
 """
+import dataclasses
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -85,13 +86,14 @@ class NoteFonts:
     khmer: str                   # its Khmer letters, when they have a font of their own (split)
     split: bool = False          # True: Khmer letters in khmer, the others in text
     chosen: bool = False         # True: the note chose text (font:); not one of the app's
+    own_heading: bool = False    # True: the headings have a font of their own (heading-font:)
 
     def names(self) -> list[str]:
         """The fonts to look along for a letter, the way a browser does (text first)."""
         return [self.text, self.khmer] if self.split else [self.text]
 
     def heading_names(self) -> list[str]:
-        return [self.heading, self.khmer] if self.split else [self.heading]
+        return [self.heading, self.khmer] if self.split or self.own_heading and self.khmer else [self.heading]
 
 
 def note_fonts(settings: dict[str, str], khmer: bool,
@@ -101,8 +103,18 @@ def note_fonts(settings: dict[str, str], khmer: bool,
     - no settings: Source Sans 3 and Sora; a note in Khmer: Kantumruy Pro for all;
     - font: Georgia: the words and headings in Georgia. In a Khmer note, the Khmer
       letters keep their own font (split): Kantumruy Pro, or khmer-font:;
-    - khmer-font: Moul alone, in a Khmer note: Moul for all, as Kantumruy Pro would be.
+    - khmer-font: Moul alone, in a Khmer note: Moul for all, as Kantumruy Pro would be;
+    - heading-font: Moul: the headings, Khmer or not, in Moul, whatever the others say.
     """
+    chosen = words_fonts(settings, khmer, found)
+    heading = settings.get("heading-font", "").strip()
+    if heading and found(heading):
+        return dataclasses.replace(chosen, heading=heading, own_heading=True)
+    return chosen
+
+
+def words_fonts(settings: dict[str, str], khmer: bool, found: Callable[[str], bool]) -> NoteFonts:
+    """note_fonts, before heading-font:."""
     text = settings.get("font", "").strip()
     text = text if text and found(text) else ""
     if not khmer:

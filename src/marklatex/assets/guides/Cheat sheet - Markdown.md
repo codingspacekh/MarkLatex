@@ -41,6 +41,8 @@ With no note open, the welcome page offers new and recent projects.
 | `**bold**` | **bold** |
 | `*italic*` | *italic* |
 | `[OK]{.green}` | a badge: [OK]{.green} |
+| `[1]{.circle .blue}` | a number in a shape: [1]{.circle .blue} (or `.square`, `.diamond`, `.rounded`) |
+| `[x = 2]{.box}` | words in a box: [x = 2]{.box} |
 | `$x^2$` | a formula: $x^2$ |
 | `\$5` | a dollar sign: \$5 |
 | `\*` `\_` `\#` `1\.` | the mark itself: \* \_ \# 1\. |

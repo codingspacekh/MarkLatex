@@ -18,6 +18,7 @@ from marklatex.markup.parser import (
     MATH,
     PAGE_BREAK,
     PAREN_MATH,
+    SHAPED,
     SPACE,
     STRIKE,
     TAG,
@@ -33,6 +34,7 @@ RULES = [
     ("italic", re.compile(r"(?<![*\w])\*(?!\s)[^*\n]+?\*(?!\*)")),
     ("bold", re.compile(r"\*\*(?!\s)[^*\n]+?\*\*")),
     ("link", re.compile(r"!?\[[^\]\n]*\]\([^)\n]*\)")),          # links and ![pictures]
+    ("link", re.compile(SHAPED)),                                   # [1]{.circle .blue}
     ("link", re.compile(BADGE)),                                    # [EASY]{.green}
     ("link", re.compile(FONT_SPAN)),                                # [words]{font="Moul"}
     ("link", re.compile(FILL)),                                     # {fill}
