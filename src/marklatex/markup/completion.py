@@ -95,6 +95,9 @@ iint=iint_{‸}|double integral  oint=oint_{‸}|loop integral  nearrow|↗  sea
 # In plain words, after a \.
 TEXT_COMMANDS = _latex(r"""
 newpage|start a new page  pagebreak|start a new page  frac=frac{‸}{}|(in a formula)
+cite=cite{‸}|cite a source: [1]  index=index{‸}|a word for the index  printindex|the index here
+printbibliography|the references here  input=input{‸}|another note here  include=include{‸}|it, on a new page
+multicolumn=multicolumn{2}{c}{‸}|a cell 2 columns wide  multirow=multirow{2}{*}{‸}|a cell 2 rows high
 """)
 
 FENCES = [Suggestion("plot", "plot\n‸\n```", "a graph or drawing"),

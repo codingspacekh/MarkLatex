@@ -86,6 +86,11 @@ diagrams: it loads the Mermaid library from the internet when you open it. Every
 else a diagram shows as its text. The preview's font can be changed in Settings.
 A table wider than the preview wraps its long cells onto more lines, like a web page.
 
+A cell can take more than one column or row, the LaTeX way: `\multicolumn{2}{c}{Gas}`
+spans two columns (the `|` cells it covers stay empty), and `\multirow{2}{*}{Gas}` two rows
+(the cell under it is left empty). The preview, the PDF, the web page and the LaTeX
+export all merge them.
+
 The sidebar button (`Ctrl+\`) folds the list of notes into a narrow strip, for more room to write; the
 strip keeps the logo and the New note, Open and Search buttons. Every icon button names what it does when
 the mouse rests on it.
@@ -294,7 +299,9 @@ choose for themselves.
 
 Reading LaTeX is slow, so each formula is read once and kept, ready to paint in any
 colour, in `MarkLatex/cache/formulas`. A note opened again shows at once. The
-folder can be deleted at any time; it tidies itself when it gets big.
+folder can be deleted at any time; it tidies itself when it gets big. The first PDF of a note
+with many new formulas (150 or more) is made faster: the app starts a few helpers
+(itself again, with `--draw-formulas`) that draw them at the same time, into that folder.
 
 ## Lists
 
@@ -351,6 +358,30 @@ their names (`[^source]` works too), and come together at the end of the note: i
 preview, the web page (with links both ways) and the PDF. The LaTeX export makes each a
 real `\footnote`, at the foot of its page. Lines under a footnote moved in by 2 spaces
 go on with it.
+
+### Citations and an index
+
+`\cite{knuth}` or `[@knuth]` cites a source: [1]. `\cite[p. 5]{knuth}` and
+`[@knuth, p. 5]` add a page, `\citet{knuth}` and `@knuth` give "Knuth [1]", and
+`\nocite{key}` lists a source without citing it. The sources are BibTeX entries in a
+code block marked `bibtex` (not shown), `\bibitem`s, lines like
+`[@knuth]: D. E. Knuth, The TeXbook, 1984.`, or a `.bib` file in the notes folder named
+by `bibliography: refs.bib` or `\bibliography{refs}`. The list is numbered in the order
+the sources are first cited, and goes where `\printbibliography` (or `[REFERENCES]`) is,
+or at the end. A key nothing has shows [?].
+
+`\index{wave}` marks a word for the index (`\index{wave!sound}` puts it under wave,
+`\index{Euler@\textit{Euler}}` sorts it as Euler, `\index{speed|see{velocity}}` points
+on). `\printindex` (or `[INDEX]`) lists them A to Z: with page numbers in the PDF,
+links on the web page, and `\printindex` with imakeidx in the LaTeX export.
+
+### One note made of others
+
+`![[Chapter 1]]` on a line of its own puts that note there, as if it were typed in:
+a whole book can be one note of chapters. `\input{Chapter 1}` does the same, and
+`\include{Chapter 1}` starts it on a new page; a `.tex` file next to the notes works
+too. The included note's settings are left out. A note that isn't there, or that
+includes itself, shows a warning in its place.
 
 ## Quotes and tips boxes
 
@@ -523,6 +554,21 @@ The web page's printed header and footer use first-header, page-digits and the c
 the logo, bands, double lines and page-start are only in the PDF.
 
 `\newpage` on a line of its own starts a new page (`\pagebreak` works too).
+
+The paper and its margins:
+
+    paper: a5 landscape          A3, A4 (normal), A5, A6, B5, letter or legal; landscape turns it
+    margin: 2cm                  all four; 2cm 3cm (top and bottom, sides); or 4 values, as in CSS
+    margin-left: 3cm             one side (margin-top:, margin-right:, margin-bottom: too)
+
+A length is in cm, mm, in or pt (a number alone is cm). The PDF, the LaTeX export
+(`geometry`) and the printed web page (`@page`) all use them.
+
+`align: justify` makes each line of a paragraph as wide as its column, as in a book,
+and breaks long words with hyphens at a line's end, using TeX's own English patterns
+(assets/words/hyph-en-us.tex). `hyphenate: yes` breaks words without justifying, and
+`hyphenate: no` keeps them whole. Lines are broken one at a time, not the whole
+paragraph at once as TeX does, so the spacing is a little less even than LaTeX's.
 
 Two more settings make a short, compact PDF, like a printed cheat sheet:
 

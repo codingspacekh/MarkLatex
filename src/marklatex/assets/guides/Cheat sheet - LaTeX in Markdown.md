@@ -146,6 +146,79 @@ $$
 | `\textbf{bold}` in maths | $\textbf{bold}$ |
 | `\vec{F}` `\overline{AB}` | $\vec{F}$ $\overline{AB}$ |
 
+## LaTeX in the words
+
+A note can be written the LaTeX way too: paste the body of a `.tex` file and it reads as one. Its preamble (`\documentclass`, `\usepackage`, `\begin{document}`) is left out.
+
+| You write | You get |
+|:----------|:--------|
+| `\section{Motion}` `\subsection*{Speed}` | headings (`*`: no number) |
+| `\textbf{bold}` `\emph{stress}` `\underline{line}` | \textbf{bold} \emph{stress} \underline{line} |
+| `\textcolor{red}{words}` | \textcolor{red}{words} |
+| `\begin{itemize}` `\item` (`enumerate`, `description`) | a list |
+| `\begin{theorem}[Name]` (`lemma`, `definition`, `proof` ...) | a box: Theorem 1 (Name) |
+| `\begin{tabular}{lc}` with `&` and `\\` | a table |
+| `\begin{figure}` `\includegraphics{a.png}` `\caption{...}` | a picture, and Figure 1: ... |
+| `\footnote{...}` `\href{url}{words}` `verbatim` | a footnote, a link, code |
+
+## Tables with merged cells
+
+```latex
+| \multicolumn{3}{c}{Speed of sound} | | |
+|:--|:-:|--:|
+| \multirow{2}{*}{Gas} | air | 343 m/s |
+| | helium | 1007 m/s |
+| Liquid | water | 1481 m/s |
+```
+
+| \multicolumn{3}{c}{Speed of sound} | | |
+|:--|:-:|--:|
+| \multirow{2}{*}{Gas} | air | 343 m/s |
+| | helium | 1007 m/s |
+| Liquid | water | 1481 m/s |
+
+`\multicolumn{2}{c}{words}` takes 2 columns (`l`, `c` or `r` lines it up); `\multirow{2}{*}{words}` takes 2 rows, with the cell under it left empty, as in LaTeX.
+
+## Citations and references
+
+| You write | You get |
+|:----------|:--------|
+| `\cite{knuth}` or `[@knuth]` | [1] |
+| `\cite[p.~5]{knuth}` or `[@knuth, p. 5]` | [1, p. 5] |
+| `\citet{knuth}` or `@knuth says` | Knuth [1] |
+| `\nocite{key}` | listed, not cited |
+
+The sources are BibTeX entries like the one below. Put them in a code block with the word `bibtex` after its three back-ticks, and the block is not shown; or in a `.bib` file next to your notes, with `bibliography: refs.bib` at the top (or `\bibliography{refs}`). The list is numbered in the order they are first cited, and goes where `\printbibliography` is, or at the end.
+
+```latex
+@book{knuth, author = {Knuth, Donald E.}, title = {The TeXbook},
+  publisher = {Addison-Wesley}, year = 1984}
+```
+
+A line of its own works too: `[@knuth]: D. E. Knuth, The TeXbook, 1984.`
+
+TeX's spacing in formulas follows \cite[ch.~18]{knuth}.
+
+```bibtex
+@book{knuth, author = {Knuth, Donald E.}, title = {The TeXbook},
+  publisher = {Addison-Wesley}, address = {Reading, Massachusetts}, year = 1984}
+```
+
+\printbibliography[title=References]
+
+## More LaTeX packages that work
+
+| You write | You get |
+|:----------|:--------|
+| `\dv{y}{x}` `\pdv{f}{x}` (physics) | $\dv{y}{x}$ $\pdv{f}{x}$ |
+| `\abs{x}` `\norm{\vec v}` `\ket{\psi}` | $\abs{x}$ $\norm{\vec v}$ $\ket{\psi}$ |
+| `\nicefrac{1}{2}` `x \coloneqq 2` | $\nicefrac{1}{2}$ $x \coloneqq 2$ |
+| `\cancelto{0}{x}` (cancel) | $\cancelto{0}{x}$ |
+| `\overleftarrow{AB}` `\underrightarrow{v}` | $\overleftarrow{AB}$ $\underrightarrow{v}$ |
+| `\binom{n}{k}` `{n \choose k}` | $\binom{n}{k}$ ${n \choose k}$ |
+
+Also `\begin{CD}` diagrams, `dcases`, `smallmatrix`, `alignedat`, `\genfrac`, `\hspace`, `\rule` and `\operatorname*`. The LaTeX export loads the packages they need.
+
 ## Markdown and LaTeX side by side
 
 Markdown's marks don't reach inside `$ ... $`: there `*`, `_`, `^` and `#` belong to LaTeX.

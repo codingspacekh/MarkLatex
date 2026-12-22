@@ -41,6 +41,10 @@ footer: {author} | | Page {page} of {pages}
 | `header-color: blue` | the header's words and line in a colour |
 | `header-band: blue` | a pale band of colour behind the header |
 | `logo: images/logo.png` | a picture at the left of the header |
+| `paper: a5 landscape` | A3 to A6, B5, letter or legal; `landscape` turns it |
+| `margin: 2cm` | the margins (`2cm 3cm`: top and bottom, then the sides; `margin-left:` one side) |
+| `align: justify` | each line as wide as the column, with words broken by hyphens as in LaTeX |
+| `hyphenate: yes` | long words broken by hyphens at a line's end, without justifying |
 | `font: Georgia` | the words' font |
 | `khmer-font: Battambang` | the Khmer letters' font |
 
@@ -144,6 +148,9 @@ The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey
 - A caption: a line `Figure: words` under a picture or drawing gives "Figure 3.1: words"; `Table: words` above or under a table gives "Table 3.1: words". They are counted down the note.
 - Pointing at them: give a heading, figure or table a name, `## Limits {#limits}` or `Figure: The graph {#fig:graph}`, and `\ref{limits}` writes its number, as in "section 3.4" or "Figure 3.1". A name nothing has shows `??`, as in LaTeX.
 - `font: Georgia` gives the classic look of a printed book.
+- A whole book from its chapters: a note with `![[Chapter 1]]`, `![[Chapter 2]]` ... on lines of their own puts each chapter in its place (`\input{Chapter 1}` too, and `\include{...}` starts it on a new page). Export that one note.
+- Citations: `\cite{key}` or `[@key]` gives [1], and a numbered References list goes at the end (see [[Cheat sheet - LaTeX in Markdown]]).
+- An index: `\index{wave}` after a word marks it, `\index{wave!sound}` puts sound under wave; `\printindex` at the end lists them with their page numbers.
 
 ## Exports
 

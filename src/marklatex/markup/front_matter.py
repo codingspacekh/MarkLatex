@@ -145,6 +145,12 @@ NOTE_SETTINGS = {
     "logo": NoteSetting(help="images/logo.png"),
     "font": NoteSetting(help="the words' font: Georgia"),
     "khmer-font": NoteSetting(help="Khmer letters' font: Moul"),
+    "paper": NoteSetting("a4 a5 a3 a6 b5 letter legal", "the paper; a5 landscape turns it"),
+    "orientation": NoteSetting("portrait landscape", "the paper upright or turned"),
+    "margin": NoteSetting(help="2cm, or 2cm 3cm: top and bottom, sides"),
+    "align": NoteSetting("justify left", "justify: lines as wide as the column"),
+    "hyphenate": NoteSetting("yes no", "long words broken by hyphens"),
+    "bibliography": NoteSetting(help="refs.bib: the sources \\cite points at"),
 }
 FONT_SETTINGS = ("font", "khmer-font")   # their values: the computer's fonts
 

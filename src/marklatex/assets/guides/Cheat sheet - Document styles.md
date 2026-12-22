@@ -104,10 +104,12 @@ footer: | {page} |
 first-header:
 page-start: 41
 font: Georgia
+paper: b5
+align: justify
 ---
 ```
 
-`book:` is a setting of your own: any name works, and `{book}` puts it in the header. The chapter's first page has no header, and its pages carry on from the chapter before. See [[Example - Book chapter]].
+`book:` is a setting of your own: any name works, and `{book}` puts it in the header. The chapter's first page has no header, and its pages carry on from the chapter before. `paper: b5` is a common book size, and `align: justify` gives lines as wide as the page, with hyphens, as in a printed book. See [[Example - Book chapter]].
 
 ### 8. A report or a letter
 
@@ -137,6 +139,9 @@ The **Logo** button chooses the picture and writes `logo:` for you. It goes at t
 | `formulas:` | `left` | Khmer textbooks and cheat sheets |
 | `page-digits:` | `khmer` | Khmer documents |
 | `font:` `khmer-font:` | a font's name | a book, a formal letter, a Khmer heading font |
+| `paper:` | `a4`, `a5`, `b5`, `letter` ... and `landscape` | a booklet, a wide table, an American school |
+| `margin:` | `2cm`, `1.5cm 2cm` | more on a page, or room to write notes |
+| `align:` `hyphenate:` | `justify`; `yes`, `no` | books and reports |
 
 The colours: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `grey`.
 
