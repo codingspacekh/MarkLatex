@@ -25,7 +25,14 @@ from marklatex.markup.alerts import (
     pale_band_colors,
     word_color,
 )
-from marklatex.markup.font_finder import FontFiles, find_font, fonts_named, khmer_only_fonts
+from marklatex.markup.font_finder import (
+    KHMER_AIR,
+    FontFiles,
+    find_font,
+    fonts_named,
+    khmer_only_fonts,
+    khmer_reach,
+)
 from marklatex.markup.front_matter import (
     FONT_SETTINGS,
     PLACE,
@@ -112,7 +119,8 @@ HEADINGS = ":is(h1, h2, h3, h4, h5, h6)"
 # ::: frame: a thin box with its corners in a colour (--c), drawn as 8 short bars: at
 # each corner one across and one down.
 BAR = "linear-gradient(var(--c), var(--c))"
-FRAME_CSS = ("  .frame { border: 1px solid #d0d7de; padding: 4px 18px; margin: 16px 0; display: flow-root;\n"
+FRAME_CSS = ("  .frame { border: 1px solid #d0d7de; padding: 0.25em 1.1em; margin: 1em 0;\n"
+             "    display: flow-root;\n"
              f"    background-repeat: no-repeat; background-image: {', '.join([BAR] * 8)};\n"
              f"    background-size: {', '.join(['16px 3px', '3px 16px'] * 4)};\n"
              "    background-position: top left, top left, top right, top right,\n"
@@ -124,27 +132,29 @@ BADGE_CSS = "\n".join(
      " border-bottom-width: 2px; border-radius: 4px; background: #f6f8fa; }",
      "  mark { background: #fff3a3; padding: 0 2px; }",
      "  .task-list-item { list-style: none; } .task-list-item input { margin: 0 0.4em 0 -1.4em; }",
-     "  dt { font-weight: 700; margin-top: 8px; } dd { margin: 2px 0 6px 1.6em; }",
-     "  .footnotes { font-size: 0.85em; color: #57606a; margin-top: 32px; }",
+     "  dt { font-weight: 700; margin-top: 0.5em; } dd { margin: 0.1em 0 0.4em 1.6em; }",
+     "  .footnotes { font-size: 0.85em; color: #57606a; margin-top: 2.2em; }",
      "  .footnotes hr { width: 30%; margin-left: 0; } .footnote-back { text-decoration: none; }",
      "  .index p { margin: 2px 0; } .index-1 { padding-left: 1.5em; } .index-2 { padding-left: 3em; }",
      "  .references { list-style: none; padding-left: 2.6em; } .references li { position: relative;"
-     " margin: 4px 0; } .ref-label { position: absolute; left: -2.6em; }"
+     " margin: 0.25em 0; } .ref-label { position: absolute; left: -2.6em; }"
      " .author-year { padding-left: 1.5em; } .author-year li { text-indent: -1.5em; }",
-     "  nav.toc { margin: 12px 0 20px; } nav.toc ul { list-style: none; padding-left: 0; margin: 0; }",
-     "  .toc-title { font-weight: 600; font-size: 1.15em; margin: 0 0 6px; }",
-     "  nav.toc li { margin: 3px 0; } .toc-1 { padding-left: 1.5em; } .toc-2 { padding-left: 3em; }",
+     "  nav.toc { margin: 0.7em 0 1.2em; } nav.toc ul { list-style: none; padding-left: 0; margin: 0; }",
+     "  .toc-title { font-weight: 600; font-size: 1.15em; margin: 0 0 0.3em; }",
+     "  nav.toc li { margin: 0.2em 0; } .toc-1 { padding-left: 1.5em; } .toc-2 { padding-left: 3em; }",
      "  nav.toc a { color: inherit; text-decoration: none; } nav.toc a:hover { text-decoration: underline; }",
      # ::: theorem ... :::, a style of the note's own (styles.py; its own look is in its style="")
-     "  .styled { margin: 16px 0; display: flow-root; } .styled-title { margin: 0 0 6px; font-weight: 700; }",
+     "  .styled { margin: 1em 0; display: flow-root; }",
+     "  .styled-title { margin: 0 0 0.35em; font-weight: 700; }",
      "  .styled > :first-child, .styled-inside > :first-child { margin-top: 0; }",
      "  .styled > :last-child, .styled-inside > :last-child { margin-bottom: 0; }",
      "  .styled[style*='text-align'] :is(p, li, dd) { text-align: inherit; }",
      "  .styled-title + * { margin-top: 0; }",
      "  .styled.titled { overflow: hidden; } .styled.titled > .styled-title { margin: 0; }",
      "  .styled th { background: rgba(128, 128, 128, 0.15); } .styled :is(code, pre) { color: #1f2328; }",
-     "  .band { padding: 4px 12px; border: none; border-radius: 4px; }",
-     "  .grid { display: flex; flex-wrap: wrap; gap: 4px 1.5em; margin: 8px 0 16px; break-inside: avoid; }",
+     "  .band { padding: 0.2em 0.6em; border: none; border-radius: 4px; }",
+     "  .grid { display: flex; flex-wrap: wrap; gap: 0.25em 1.5em; margin: 0.5em 0 1em;"
+     " break-inside: avoid; }",
      "  .grid > div { flex: 0 1 auto; min-width: var(--share); }",
      "  .grid.pictures { text-align: center; justify-content: center; }",
      "  .grid.pictures > div { flex: 0 0 var(--share); }",
@@ -172,8 +182,8 @@ BADGE_CSS = "\n".join(
      " text-indent: 0; } .marker > span { margin-right: 0.5em; }",
      "  .marker.alone { position: absolute; left: 0; } .beside { position: relative; }",
      "  .beside > .marker.alone { top: 50%; transform: translateY(-50%); }"
-     " .beside > div.math { margin: 8px 0; }",
-     "  .marked > li:has(> .marker .shape) { margin: 4px 0; }",
+     " .beside > div.math { margin: 0.5em 0; }",
+     "  .marked > li:has(> .marker .shape) { margin: 0.25em 0; }",
      "  .grid.down { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), auto);"
      " grid-auto-columns: 1fr; }",
      # ::: table no-lines, all-lines (a web page has them all already) and box
@@ -181,7 +191,7 @@ BADGE_CSS = "\n".join(
      # table { ... } and code { ... } in the note's style (html_renderer.table_css)
      "  table.row-lines :is(th, td) { border-width: 0 0 1px; }",
      "  table.own { border-color: var(--line, #d0d7de); }",
-     "  table.own :is(th, td) { border-color: var(--line, #d0d7de); padding: var(--pad, 6px 13px); }",
+     "  table.own :is(th, td) { border-color: var(--line, #d0d7de); padding: var(--pad, 0.35em 0.75em); }",
      "  table.own th { background: var(--head, #f0f2f4); color: var(--head-ink, inherit); }",
      "  table.own tbody tr:nth-child(even) { background: var(--stripe, none); }",
      "  pre.bare { padding: 0; margin: 0; } .styled :is(pre.bare, pre.bare code) { background: none;"
@@ -228,42 +238,48 @@ PAGE = """<!DOCTYPE html>
   :lang(km) body {{ --fonts: "Kantumruy Pro", system-ui, sans-serif; --heading-fonts: var(--fonts); }}
   body {{ --text: 17px; font-family: var(--fonts); font-size: var(--text); max-width: 760px;
          margin: 40px auto; padding: 0 16px; line-height: 1.6; color: #1f2328; }}
-  h1, h2, h3, h4 {{ font-family: var(--heading-fonts); font-weight: 700; line-height: 1.25; }}
+  /* The gaps go with the text's size (em). A heading is nearer to its own words than to those above. */
+  h1, h2, h3, h4 {{ font-family: var(--heading-fonts); font-weight: 700; line-height: 1.25;
+                   margin: 1.4em 0 0.4em; }}
+  h1 {{ margin: 1em 0 0.4em; }}
+  :is(h1, h2, h3, h4) + :is(p, ul, ol) {{ margin-top: 0.5em; }}
+  .vspace + * {{ margin-top: 0; }}   /* the gap above it is there already: only its own is more */
+  .vspace + :is(h1, h2, h3, h4) {{ margin-top: 0.6em; }}
   /* a note in Khmer: Kantumruy Pro, for its Latin letters too, so they match (above) */
   :lang(km) .math .text {{ font-family: KaTeX_Main, "Kantumruy Pro", serif; }}   /* Khmer in a formula */
   h1, h2 {{ padding-bottom: 0.25em; border-bottom: 1px solid #d0d7de; }}
   .km {{ white-space: nowrap; }} .km wbr {{ white-space: normal; }}   /* Khmer: lines end between words */
-  hr {{ border: none; border-top: 1px solid #d0d7de; margin: 24px 0; }}
+  hr {{ border: none; border-top: 1px solid #d0d7de; margin: 1.4em 0; }}
   code, pre {{ font-family: "Source Code Pro", Consolas, Menlo, monospace; font-size: 0.9em;
               background: #eaeef2; border-radius: 4px; }}
   code {{ padding: 1px 4px; }}
-  pre {{ padding: 12px; overflow-x: auto; }}
-  blockquote {{ margin: 0; padding-left: 16px; border-left: 4px solid #d0d7de; color: #57606a; }}
+  pre {{ padding: 0.8em; overflow-x: auto; }}
+  blockquote {{ margin: 0; padding-left: 1em; border-left: 4px solid #d0d7de; color: #57606a; }}
   .small {{ font-size: 0.85em; color: #57606a; }}
-  p.caption {{ font-size: 0.9em; text-align: center; margin: 4px 0 16px; }}
+  p.caption {{ font-size: 0.9em; text-align: center; margin: 0.25em 0 1.1em; }}
   blockquote > :first-child, .markdown-alert > :nth-child(2) {{ margin-top: 0; }}
   blockquote > :last-child, .markdown-alert > :last-child {{ margin-bottom: 0; }}
-  .markdown-alert {{ margin: 16px 0; padding: 8px 16px; border-left: 4px solid; border-radius: 0 6px 6px 0; }}
-  .markdown-alert-title {{ margin: 0 0 6px; font-weight: 600; }}
+  .markdown-alert {{ margin: 1em 0; padding: 0.5em 1em; border-left: 4px solid; border-radius: 0 6px 6px 0; }}
+  .markdown-alert-title {{ margin: 0 0 0.35em; font-weight: 600; }}
   @counter-style khmer-letters {{ system: alphabetic; suffix: ". "; symbols: {KHMER_LETTER_SYMBOLS}; }}
 {LIST_CSS}
 {ALERT_CSS}
 {BADGE_CSS}
   img {{ max-width: 100%; }}
   .tag {{ background: #d8f3f1; color: #1b7c83; padding: 1px 6px; border-radius: 10px; }}
-  table {{ border-collapse: collapse; margin: 16px 0; }}
-  th, td {{ border: 1px solid #d0d7de; padding: 6px 13px; }}
+  table {{ border-collapse: collapse; margin: 1em 0; }}
+  th, td {{ border: 1px solid #d0d7de; padding: 0.35em 0.75em; }}
   th {{ background: #f0f2f4; }}
   table.headless {{ width: 100%; }}                 /* a form: its header row was empty */
   pre.mermaid {{ background: none; text-align: center; }}
-  div.math {{ text-align: center; margin: 16px 0; overflow-x: auto; }}
+  div.math {{ text-align: center; margin: 1em 0; overflow-x: auto; }}
   .page-break {{ border-top: 1px dashed #d0d7de; margin: 24px 0; }}
-  figure.plot {{ margin: 16px 0; text-align: center; }}
+  figure.plot {{ margin: 1em 0; text-align: center; }}
   figure.plot img {{ max-width: 100%; }}
-  .plot-problem {{ margin: 4px 0; color: #cf222e; font-size: 0.85em; }}
+  .plot-problem {{ margin: 0.3em 0; color: #cf222e; font-size: 0.85em; }}
   /* place: right in a plot block: the drawing beside the words that follow it */
-  figure.plot-right {{ float: right; width: 40%; margin: 4px 0 8px 20px; }}
-  figure.plot-left {{ float: left; width: 40%; margin: 4px 20px 8px 0; }}
+  figure.plot-right {{ float: right; width: 40%; margin: 0.25em 0 0.5em 1.2em; }}
+  figure.plot-left {{ float: left; width: 40%; margin: 0.25em 1.2em 0.5em 0; }}
   h1, h2, h3, h4, hr, .page-break, figure.plot:not(.plot-right):not(.plot-left) {{ clear: both; }}
   .markdown-alert, pre, div.math {{ display: flow-root; }}   /* beside it, not under it */
   /* Printing (or saving as PDF from the browser): pages like a word processor's. */
@@ -306,7 +322,8 @@ class HtmlExporter(Exporter):
         mark = watermark(settings, values)
         body += self.fix_image_paths(watermark_html(mark), notes_folder, self.embed) if mark else ""
         margins = page_css(settings, values) + (WATERMARK_CSS if mark else "")
-        margins += print_layout(settings) + border_css(settings) + text_css(settings)
+        margins += print_layout(settings) + border_css(settings)
+        margins += text_css(settings, *khmer_lines(note, notes_folder))
         links, fonts_css = font_css(note, notes_folder)
         margins += fonts_css
         if ICON.search(body + margins):
@@ -479,7 +496,24 @@ def plain_words(text: str) -> str:
     return re.sub(r"(\*\*|__|\*|_)(.+?)\1", r"\2", text).replace("$", "")
 
 
-def text_css(settings: dict[str, str]) -> str:
+WEB_LINE, HEADING_LINE = 1.6, 1.25                         # ems from one line to the next
+
+
+def khmer_lines(note: Note, notes_folder: str | Path) -> tuple[float, float]:
+    """The least room a line of words, and one of a heading, needs (ems) for the note's Khmer letters:
+    more than usual if their font is a tall one."""
+    if not note.khmer:
+        return 0.0, 0.0
+    chosen = note_fonts(note.settings, True, lambda name: find_font(name, notes_folder) is not None)
+
+    def least(name: str) -> float:
+        font = find_font(name, notes_folder)
+        return 0.0 if font is None else sum(khmer_reach(str(font.file("")), font.face("")), KHMER_AIR)
+    letters = chosen.khmer or chosen.text
+    return least(letters), max(least(letters), least(chosen.heading))
+
+
+def text_css(settings: dict[str, str], least: float = 0.0, heading: float = 0.0) -> str:
     """align: justify and hyphenate: yes, for the browser (which breaks words itself), and the
     note's spaces: line-spacing:, paragraph-gap:, list-indent:."""
     rules = []
@@ -488,9 +522,11 @@ def text_css(settings: dict[str, str]) -> str:
     if hyphenates(settings):
         rules.append("hyphens: auto; -webkit-hyphens: auto;")
     said = spacing(settings)
-    if said.line != 1:
-        rules.append(f"line-height: {1.6 * said.line:.3g};")
+    if said.line != 1 or least > WEB_LINE:                 # (tall Khmer letters: never on each other)
+        rules.append(f"line-height: {max(WEB_LINE * said.line, least):.3g};")
     css = f"\n  p, li, dd {{ {' '.join(rules)} }}" if rules else ""
+    if heading > HEADING_LINE:
+        css += f"\n  h1, h2, h3, h4 {{ line-height: {heading:.3g}; }}"
     if said.paragraph_gap is not None:
         css += f"\n  p {{ margin: 0 0 {said.paragraph_gap.css()}; }}"
     if said.list_indent is not None:

@@ -54,7 +54,7 @@ from marklatex.markup.rich_text import (
 from marklatex.markup.shapes import BOX as BOXED
 from marklatex.markup.shapes import Shape, corners, shape_of
 from marklatex.markup.shapes import size as shape_size
-from marklatex.markup.spacing import TEXT_SIZE, Length, Spacing, is_thin
+from marklatex.markup.spacing import TEXT_SIZE, Length, Spacing, is_thin, line_gaps, scaled
 from marklatex.markup.styles import Look, look_of, paint
 from marklatex.markup.table_layout import FITTED, STOPS, lay_out
 from marklatex.views.fonts import add_app_fonts, tk_family
@@ -66,7 +66,7 @@ MAX_PICTURE = (480, 360)
 PICTURE_ROOM = 4                             # pixels at each side of a picture
 HEADING_TAGS = ("h1", "h2", "h3")
 EM_SPACE = "\u2003"
-BOX_EDGE = 16                   # pixels from the side of a quote or a box to its words
+BOX_EDGE = 16                   # pixels from the side of a quote or a box to its words (scaled)
 SMALL = 0.85                    # ::: small
 MARGINS = (LISTS, FIRST, INSIDE, SPREAD)    # tags that say where a line starts, or its tab stops
 PADDING = 24                    # pixels between the preview's edge and its text
@@ -265,39 +265,44 @@ class Preview(ctk.CTkFrame):
         self.table_font = tkfont.Font(family=family, size=-size, weight="bold")
         def font(scale=1.0, **style):
             return (family, -round(size * scale), *[k for k, v in style.items() if v])
-        apart = round((self.spacing.line - 1) * size * 1.5)     # line-spacing: more under each line
-        gap = 10 if self.spacing.paragraph_gap is None else self.pixels(self.spacing.paragraph_gap)
+        def px(pixels):                      # a gap that goes with the text's size
+            return scaled(pixels, size)
+        tall = max(tkfont.Font(family=name, size=-size).metrics("linespace")
+                   for name in {family, (self.khmer and self.khmer_family()) or family})
+        between, apart = line_gaps(size, self.spacing.line, tall)      # line-spacing:
+        gap = px(10) if self.spacing.paragraph_gap is None else self.pixels(self.spacing.paragraph_gap)
         slanted = not self.khmer             # Khmer isn't written slanted: a quote stays upright
         self.heading_family = self.usable(self.note_fonts[2])           # heading-font: Moul
         def heading(scale):
             return (self.heading_family or family, *font(scale, bold=True)[1:])
         tags = {
             "p": dict(font=font(), spacing3=gap),
-            "h1": dict(font=heading(1.7), spacing1=6, spacing3=10),
-            "h2": dict(font=heading(1.35), spacing1=6, spacing3=8),
-            "h3": dict(font=heading(1.15), spacing1=4, spacing3=6),
-            "li": dict(font=font(), lmargin1=12, lmargin2=34, spacing3=4),
-            "quote": dict(font=font(italic=slanted), lmargin1=BOX_EDGE, lmargin2=BOX_EDGE,
-                          spacing1=6, spacing3=10),
-            "quote_li": dict(font=font(italic=slanted), lmargin1=28, lmargin2=50, spacing3=4),
+            "h1": dict(font=heading(1.7), spacing1=px(6), spacing3=px(10)),
+            "h2": dict(font=heading(1.35), spacing1=px(6), spacing3=px(8)),
+            "h3": dict(font=heading(1.15), spacing1=px(4), spacing3=px(6)),
+            "li": dict(font=font(), lmargin1=px(12), lmargin2=px(34), spacing3=px(4)),
+            "quote": dict(font=font(italic=slanted), lmargin1=px(BOX_EDGE), lmargin2=px(BOX_EDGE),
+                          spacing1=px(6), spacing3=px(10)),
+            "quote_li": dict(font=font(italic=slanted), lmargin1=px(28), lmargin2=px(50), spacing3=px(4)),
             # An alert (> [!TIP]): a coloured box. Its colours come from alert_tip ... (apply_colors)
-            "alert_title": dict(font=font(bold=True), lmargin1=BOX_EDGE, lmargin2=BOX_EDGE,
-                                spacing1=8, spacing3=4),
-            "alert": dict(font=font(), lmargin1=BOX_EDGE, lmargin2=BOX_EDGE, rmargin=8, spacing3=6),
-            "alert_li": dict(font=font(), lmargin1=28, lmargin2=50, rmargin=8, spacing3=4),
-            "codeblock": dict(font=(code_family(), -(size - 1)), lmargin1=12, lmargin2=12,
-                              spacing1=1, spacing3=1),
-            "rule": dict(font=font(), justify="center", spacing3=10),
-            "caption": dict(font=font(0.85), spacing1=6),
-            "figure_caption": dict(justify="center", spacing1=2, spacing3=10),   # Figure 1: words
+            "alert_title": dict(font=font(bold=True), lmargin1=px(BOX_EDGE), lmargin2=px(BOX_EDGE),
+                                spacing1=px(8), spacing3=px(4)),
+            "alert": dict(font=font(), lmargin1=px(BOX_EDGE), lmargin2=px(BOX_EDGE), rmargin=px(8),
+                          spacing3=px(6)),
+            "alert_li": dict(font=font(), lmargin1=px(28), lmargin2=px(50), rmargin=px(8), spacing3=px(4)),
+            "codeblock": dict(font=(code_family(), -(size - 1)), lmargin1=px(12), lmargin2=px(12),
+                              spacing1=px(1), spacing3=px(1)),
+            "rule": dict(font=font(), justify="center", spacing3=px(10)),
+            "caption": dict(font=font(0.85), spacing1=px(6)),
+            "figure_caption": dict(justify="center", spacing1=px(2), spacing3=px(10)),   # Figure 1: words
             "th": dict(font=font(bold=True)),
             "td": dict(font=font()),
-            "row_top": dict(spacing1=5),         # space above a row (its first line)
-            "row_bottom": dict(spacing3=5),      # and below it (its last line)
+            "row_top": dict(spacing1=px(5)),         # space above a row (its first line)
+            "row_bottom": dict(spacing3=px(5)),      # and below it (its last line)
             "stripe": dict(),
             "gap": dict(font=font(0.4)),         # a short empty line
-            "gap_above": dict(spacing1=8),       # made after the others, so these win
-            "gap_below": dict(spacing3=12),
+            "gap_above": dict(spacing1=px(8)),       # made after the others, so these win
+            "gap_below": dict(spacing3=px(12)),
             "bold": dict(font=font(bold=True)),
             "italic": dict(font=font(italic=True)),
             "bold_italic": dict(font=font(bold=True, italic=True)),
@@ -310,9 +315,9 @@ class Preview(ctk.CTkFrame):
             "sup": dict(font=font(0.7), offset=round(size * 0.45)),      # x^2^, a footnote's number
             "mark": dict(),                               # ==marked== (yellow: apply_colors)
             "kbd": dict(font=(code_family(), -(size - 2))),        # <kbd>Ctrl</kbd>
-            "footnote": dict(), "footnote_rule": dict(spacing1=18),
-            "dt": dict(font=font(bold=True), spacing1=4),  # a definition list's word,
-            "dd": dict(font=font(), lmargin1=24, lmargin2=24, spacing3=6),   # and its meaning
+            "footnote": dict(), "footnote_rule": dict(spacing1=px(18)),
+            "dt": dict(font=font(bold=True), spacing1=px(4)),  # a definition list's word,
+            "dd": dict(font=font(), lmargin1=px(24), lmargin2=px(24), spacing3=px(6)),   # and its meaning
             "small": dict(font=font(SMALL)),             # ::: small (grey: apply_colors)
             "small_bold": dict(font=font(SMALL, bold=True)),
             "small_italic": dict(font=font(SMALL, italic=True)),
@@ -324,26 +329,26 @@ class Preview(ctk.CTkFrame):
             "marker": dict(),
             "tag": dict(),
             "wikilink": dict(),
-            "backlinks": dict(font=font(0.9), spacing1=24),
-            "math_block": dict(justify="center", spacing1=8, spacing3=12),
+            "backlinks": dict(font=font(0.9), spacing1=px(24)),
+            "math_block": dict(justify="center", spacing1=px(8), spacing3=px(12)),
             # A numbered equation: its number goes to a tab stop at the right side (show_runs).
-            "equation": dict(font=font(), spacing1=8, spacing3=12, wrap="none"),
+            "equation": dict(font=font(), spacing1=px(8), spacing3=px(12), wrap="none"),
             # Lines of equations: a line for each row, with no gaps between them (they are cut
             # out of one picture, with the room between the rows in it)
             "row_first": dict(spacing3=0), "row_middle": dict(spacing1=0, spacing3=0),
             "row_last": dict(spacing1=0),
             "math_error": dict(font=(code_family(), -(size - 1))),
-            "math_left": dict(justify="left", lmargin1=30),    # formulas: left (wins: made later)
-            "plot": dict(justify="center", spacing1=8, spacing3=12),
+            "math_left": dict(justify="left", lmargin1=px(30)),    # formulas: left (wins: made later)
+            "plot": dict(justify="center", spacing1=px(8), spacing3=px(12)),
             "plot_left": dict(justify="left"), "plot_right": dict(justify="right"),   # align: left
-            "plot_problem": dict(font=font(0.85), justify="center", spacing3=2),
-            "style_problem": dict(font=font(0.85), spacing3=2),            # style: school has mistakes
+            "plot_problem": dict(font=font(0.85), justify="center", spacing3=px(2)),
+            "style_problem": dict(font=font(0.85), spacing3=px(2)),            # style: school has mistakes
             "image": dict(),
             "muted": dict(),
             # ## Lesson {.band}: a heading in a coloured band, as wide as the preview (its
             # colours come from band_ink ... in apply_colors). Then [EASY]{.green} badges,
             # made after the bands, so a badge in a band keeps its own colours.
-            "band": dict(lmargin1=10, lmargin2=10, rmargin=0),
+            "band": dict(lmargin1=px(10), lmargin2=px(10), rmargin=0),
             **{f"band_{name}": dict() for name in BAND_COLORS},
             **{f"band_pale_{name}": dict() for name in BAND_COLORS},
             **{f"heading_{name}": dict() for name in BADGE_COLORS},       # ## Title {.blue}
@@ -355,9 +360,9 @@ class Preview(ctk.CTkFrame):
             **{f"frame_{name}": dict() for name in (*BADGE_COLORS, "plain")},     # ::: frame blue
         }
         tags["word_break"] = dict(font=(family, -1))     # made last: its tiny font wins
-        tags["line_break"] = dict(spacing3=2)            # a line ending in \: the next one close under
+        tags["line_break"] = dict(spacing3=px(2))            # a line ending in \: the next one close under
         for name in ("p", "li", "quote", "quote_li", "alert", "alert_li", "dt", "dd", "line_break"):
-            tags[name].update(spacing2=max(0, apart), spacing3=max(0, tags[name].get("spacing3", 0) + apart))
+            tags[name].update(spacing2=between, spacing3=max(0, tags[name].get("spacing3", 0) + apart))
         for name, options in tags.items():
             self.text.tag_configure(name, **options)
         self.text.tag_raise("link")               # links win over the block's colour
@@ -642,7 +647,7 @@ class Preview(ctk.CTkFrame):
             if not cell:                         # (a table's rows are only as wide as it is)
                 options.update(lmargincolor=back, rmargincolor=back)
             if heading:
-                options.update(lmargin1=10, lmargin2=10)
+                options.update(lmargin1=scaled(10, self.size), lmargin2=scaled(10, self.size))
         if colour := words.colour(dark) or block.colour(dark):
             options["foreground"] = colour
         if words.back(dark):
@@ -714,7 +719,7 @@ class Preview(ctk.CTkFrame):
             step = None if step is None else self.pixels(step, self.line_width, scale)
             for level in lists.removeprefix(LISTS).split("/"):
                 if level == BOX:
-                    at += BOX_EDGE
+                    at += scaled(BOX_EDGE, self.size)
                     continue
                 length, own, markers = level.rpartition(STEP_OF)      # (list 2 { indent: 1cm })
                 said = self.pixels(length.removeprefix(STEP_OF), self.line_width, scale) if own else step

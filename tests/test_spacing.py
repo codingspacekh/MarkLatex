@@ -1,4 +1,5 @@
 """Spaces set by numbers and names (markup/spacing.py), in the preview and every export."""
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,10 +7,20 @@ from pathlib import Path
 import pymupdf
 
 from marklatex.exporters import EXPORTERS
+from marklatex.markup.font_finder import find_font, khmer_reach
 from marklatex.markup.note import read_note
 from marklatex.markup.parser import parse, parse_inline
 from marklatex.markup.rich_text import Table, block_runs
-from marklatex.markup.spacing import Length, evaluate, latex_length, lengths_in, spacing, with_lengths
+from marklatex.markup.spacing import (
+    Length,
+    evaluate,
+    latex_length,
+    lengths_in,
+    line_gaps,
+    scaled,
+    spacing,
+    with_lengths,
+)
 
 NAMES = {"answer": "3cm", "big": "2*answer", "loop": "loop"}
 
@@ -178,7 +189,7 @@ class ExportTest(unittest.TestCase):
     def test_web_page(self):
         page = exported("html", self.NOTE)
         for part in ('<span class="space" style="width: 30mm"></span>', '<span class="stretch"></span>',
-                     '<div style="height: 30mm"></div>', '<div class="center">\n<p>middle</p>',
+                     '<div class="vspace" style="height: 30mm"></div>', '<div class="center">\n<p>middle</p>',
                      '<div style="margin-left: 30mm">\n<p>inside</p>'):
             self.assertIn(part, page)
         self.assertIn('<p style="text-indent: 10mm">', exported("html", "---\nindent: 1cm\n---\nwords"))
@@ -190,6 +201,87 @@ class ExportTest(unittest.TestCase):
                      r"\setlength{\firstlineindent}{10mm}", r"\vspace*{30mm}", "\n\nThree",
                      "\\begin{center}\nmiddle\n\\end{center}", r"\begin{adjustwidth}{30mm}{0pt}"):
             self.assertIn(part, tex)
+
+
+class SameEverywhereTest(unittest.TestCase):
+    """The app's own gaps: as much of the text's size in every size, and alike in every export."""
+    def test_spaces_typed_in_a_row_are_one(self):
+        words = "**Name:**      Dara\tSok  and `a   b`"
+        self.assertEqual("".join(span.text for span in parse_inline(words)), "Name: Dara Sok and a   b")
+        self.assertIn("a one b", exported("html", "a  one    b"))
+        self.assertIn("a one b", exported("tex", "a  one    b"))
+        one, many = exported("pdf", "a b"), exported("pdf", "a          b")
+        self.assertAlmostEqual(one["b"][0], many["b"][0], delta=0.05)
+
+    def test_a_no_break_space_and_a_line_break_stay(self):
+        self.assertEqual("".join(span.text for span in parse_inline("a&nbsp;&nbsp;b")), "a\u00a0\u00a0b")
+        spans = parse_inline(blocks("a  \nb")[0].text)
+        self.assertEqual([span.kind for span in spans], ["text", "break", "text"])
+
+    def test_the_web_pages_gaps_go_with_its_text(self):
+        css = exported("html", "words").split("<style>")[1].split("</style>")[0]
+        rules = re.findall(r"([^{}]*)\{([^{}]*)\}", css.split("@media print")[0])
+        fixed = [name.strip() for name, said in rules if name.strip().split()[-1] != "body"
+                 and re.search(r"margin[^;]*\b(?:[4-9]|\d\d)px", said)]
+        self.assertEqual(fixed, [".page-break"])           # (only a dashed line, not printed)
+
+    def test_latex_has_the_texts_size(self):
+        small = exported("tex", "---\nfont-size: 9\n---\nwords")
+        self.assertIn(r"\renewcommand\normalsize{\@setfontsize\normalsize{9pt}{11.16pt}", small)
+        self.assertIn(r"\renewcommand\Large{\@setfontsize\Large{11.78pt}", small)
+        self.assertNotIn("setfontsize", exported("tex", "words"))
+        self.assertNotIn("setfontsize", exported("tex", "---\nfont-size: 11\n---\nwords"))
+        self.assertIn("{17.25pt}", exported("tex", "---\nfont-size: 80\n---\nwords"))    # (as the PDF)
+
+    def test_a_heading_is_as_far_from_a_table_as_from_words(self):
+        heading = "\n\n## Next\n\nx"
+        under_words = exported("pdf", "Last" + heading)
+        for block in ("| a |\n|:--|\n| Last |", "> Last", "```\nLast\n```"):
+            under = exported("pdf", block + heading)
+            words, box = (at["Next"][1] - at["Last"][1] for at in (under_words, under))
+            self.assertAlmostEqual(box, words, delta=3.2, msg=block)      # (its room inside, in mm)
+
+    def test_the_preview(self):
+        self.assertEqual([scaled(10, size) for size in (15, 30, 10)], [10, 20, 7])
+        self.assertEqual((scaled(1, 10), scaled(0, 30)), (1, 0))
+        self.assertEqual(line_gaps(20, 1, 25), (6, 0))
+        self.assertEqual(line_gaps(20, 1.5, 25), (21, 15))
+        self.assertEqual(line_gaps(20, 0.8, 25), (0, -6))                 # nearer, but not on each other
+
+
+class KhmerLinesTest(unittest.TestCase):
+    """Khmer has much above and below its line: no font's lines may run into each other."""
+    WORDS = "ខ្ញុំរៀនគណិតវិទ្យា ស្ត្រី ក្រុម ញ្ញឹ ត្រឹម " * 9
+
+    def lines(self, font, more=""):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "t.pdf"
+            note = f"---\nkhmer-font: {font}\n{more}---\n{self.WORDS}"
+            EXPORTERS["pdf"].export("t", note, Path(folder), path)
+            with pymupdf.open(path) as pdf:
+                at = sorted({round(span["origin"][1], 1) for block in pdf[0].get_text("dict")["blocks"]
+                             for line in block.get("lines", ()) for span in line["spans"]})
+        return (at[2] - at[1]) / 11.5                       # ems
+
+    def test_every_khmer_font_has_room(self):
+        for font in ("Moul", "Moulpali", "Battambang", "Siemreap", "Kantumruy Pro"):
+            with self.subTest(font):
+                reach = sum(khmer_reach(str(find_font(font).file(""))))
+                self.assertGreater(reach, 1.2)
+                self.assertGreaterEqual(self.lines(font), reach + 0.08)
+                self.assertGreaterEqual(self.lines(font, "line-spacing: 0.8\n"), reach + 0.08)
+
+    def test_the_usual_font_has_the_usual_lines(self):
+        self.assertAlmostEqual(self.lines("Kantumruy Pro"), 1.53, delta=0.02)
+
+    def test_on_a_web_page(self):
+        note = "---\nkhmer-font: {}\n---\nខ្ញុំ"
+        self.assertIn("p, li, dd { line-height: 1.91; }", exported("html", note.format("Moul")))
+        self.assertIn("h1, h2, h3, h4 { line-height: 1.91; }", exported("html", note.format("Moul")))
+        self.assertNotIn("p, li, dd { line-height", exported("html", note.format("Kantumruy Pro")))
+
+    def test_a_font_that_cannot_be_read(self):
+        self.assertEqual(khmer_reach("nowhere.ttf"), (0.0, 0.0))
 
 
 if __name__ == "__main__":

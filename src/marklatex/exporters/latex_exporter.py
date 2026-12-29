@@ -22,6 +22,7 @@ from marklatex.assets import ICON_FONT, KHMER, font_file
 from marklatex.exporters.base import Exporter
 from marklatex.exporters.emoji import emoji_picture
 from marklatex.exporters.html_renderer import UNCOLOURED
+from marklatex.exporters.pdf.style import SIZE
 from marklatex.exporters.pictures import USUAL, picture_size
 from marklatex.markup import plot
 from marklatex.markup.alerts import alert_colors, badge_colors, heading_look, word_color
@@ -30,6 +31,7 @@ from marklatex.markup.formulas import equations
 from marklatex.markup.front_matter import (
     NO,
     fill_in,
+    font_size,
     formulas_left,
     has_header,
     has_margins,
@@ -64,6 +66,10 @@ SPECIAL = {"\\": r"\textbackslash{}", "{": r"\{", "}": r"\}", "$": r"\$", "&": r
 SPECIAL_LETTER = re.compile(r"[\\{}$&#%_~^]")
 # A list's kind of number, the enumitem way: I. II. III. is \Roman*.
 COUNTERS = {"1": r"\arabic*", "I": r"\Roman*", "i": r"\roman*", "A": r"\Alph*", "a": r"\alph*"}
+# The sizes of \documentclass[11pt]{article}, in points
+CLASS_SIZE = 11
+CLASS_SIZES = {"normalsize": 11, "tiny": 6, "scriptsize": 8, "footnotesize": 9, "small": 10, "large": 12,
+               "Large": 14.4, "LARGE": 17.28, "huge": 20.74, "Huge": 24.88}
 TOC_LEVELS = {1: "section", 2: "subsection", 3: "subsubsection"}
 HEADINGS = {1: r"\section*", 2: r"\subsection*", 3: r"\subsubsection*", 4: r"\paragraph*",
             5: r"\subparagraph*", 6: r"\subparagraph*"}
@@ -341,11 +347,34 @@ class LatexWriter:
             picture = first + ("" if border.pages == "first" else "\\else\n") + picture + "\n\\fi"
         return rf"\AddToShipoutPictureBG{{{picture}}}" "\n\n"
 
+    def text_size(self) -> float:
+        """font-size: 9 (points), as big and as small as the PDF lets it be; or the class's own."""
+        size = font_size(self.settings)
+        return CLASS_SIZE if size is None else min(max(size, SIZE * 0.5), SIZE * 1.5)
+
+    def text_sizes(self) -> list[str]:
+        """font-size: 9, for LaTeX, whose classes only know 10, 11 and 12: all of its sizes
+        (\\small, \\Large ...) are made again, as much bigger or smaller, with the gaps that go with them."""
+        size = self.text_size()
+        if size == CLASS_SIZE:
+            return []
+        lines = [r"\makeatletter" + f"                        % font-size: {size:g}"]
+        for name, points in CLASS_SIZES.items():
+            own = points * size / CLASS_SIZE
+            gaps = (r"\abovedisplayskip .9em plus .2em minus .5em\belowdisplayskip\abovedisplayskip"
+                    r"\abovedisplayshortskip 0pt plus .3em\belowdisplayshortskip .6em plus .3em minus .3em"
+                    r"\let\@listi\@listI") if name == "normalsize" else ""
+            lines.append(rf"\renewcommand\{name}{{\@setfontsize\{name}{{{own:.4g}pt}}"
+                         rf"{{{own * 1.24:.4g}pt}}{gaps}}}")
+        return [*lines, r"\normalsize", r"\setlength\leftmargini{2.5em}\setlength\leftmarginii{2.2em}",
+                r"\setlength\labelsep{.5em}", r"\makeatother"]
+
     def preamble(self, title: str, khmer: bool) -> str:
         left, facing = formulas_left(self.settings), paper(self.settings).facing
         lines = ["% Made by MarkLatex. Compile it with XeLaTeX:  xelatex " + self.path.name,
                  f"\\documentclass[11pt,a4paper{',twoside' * facing}{',fleqn' * left}]{{article}}",
                  self.geometry(),
+                 *self.text_sizes(),
                  r"\usepackage{amsmath}",
                  *([r"\usepackage{mathtools}"] if self.mathtools else []),   # (before unicode-math)
                  r"\usepackage{fontspec}",
@@ -743,8 +772,8 @@ class LatexWriter:
     def letters(self, look: Look, khmer: bool, font: str = "font") -> str:
         """The commands that make the words after them look so: their size, font, colour."""
         commands = ""
-        if times := look.times(11):                        # (\\documentclass[11pt])
-            size = 11 * times
+        if times := look.times(self.text_size()):
+            size = self.text_size() * times
             commands += rf"\fontsize{{{size:.4g}pt}}{{{size * 1.25:.4g}pt}}\selectfont "
         commands += self.font_face(look.get(font), khmer)
         if font == "font" and self.khmer and (command := self.font_command(look.get("khmer-font"), True)):

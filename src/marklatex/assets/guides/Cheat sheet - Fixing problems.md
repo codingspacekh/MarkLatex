@@ -30,6 +30,7 @@ The app says nothing about these: the marks are simply shown as you typed them.
 | `**bold **` with its stars | a space inside the stars | `**bold**` |
 | `_word_` with its lines | the app doesn't use `_` for italic | `*word*` |
 | two lines run together | one new line isn't a new paragraph | an empty line between them, or `\` at the end of the first |
+| spaces typed in a row become one | that is how Markdown and LaTeX read them | `{space 2cm}`; `{space}` for all that is left of the line |
 | a list in a list isn't moved in | only one space before it | 2 spaces or more before its `-` |
 | everything below is shown as code | a code block isn't closed | three back-ticks on a line of their own |
 | everything below is in the frame | `:::` isn't closed | `:::` on a line of its own |

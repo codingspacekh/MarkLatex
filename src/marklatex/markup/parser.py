@@ -901,8 +901,19 @@ def with_break(line: str) -> str:
     return words
 
 
+TYPED_SPACES = re.compile(r"[ \t]{2,}|\t")
+AS_TYPED = ("code", "math", "styled", "badge", "shape")   # (the words in the last three are read later)
+
+
 def parse_inline(text: str) -> list[Span]:
-    """Split one block's words into spans: plain text, bold, italic, code, links ..."""
+    """Split one block's words into spans: plain text, bold, italic, code, links ... Spaces typed
+    in a row are one, as on a web page and in LaTeX: {space 2cm} and &nbsp; make more room."""
+    return [span if span.kind in AS_TYPED or TYPED_SPACES.search(span.text) is None
+            else dataclasses.replace(span, text=TYPED_SPACES.sub(" ", span.text))
+            for span in cut_inline(text)]
+
+
+def cut_inline(text: str) -> list[Span]:
     text = with_icons(text)                               # :book: (icons.py)
     spans = []
     position = 0

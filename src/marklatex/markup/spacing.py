@@ -157,6 +157,22 @@ def one(token: re.Match[str], names: Mapping[str, str], depth: int) -> Length | 
     return Length(mm=number * ABSOLUTE[unit])
 
 
+PREVIEW_SIZE = 15                                       # pixels: the text the preview's gaps were made for
+LINE_EMS = 1.53                                         # from one line to the next, as in the PDF
+
+
+def scaled(pixels: float, size: float) -> int:
+    """A gap in the preview, as much bigger or smaller as its text is (at least 1 pixel)."""
+    return max(1, round(pixels * size / PREVIEW_SIZE)) if pixels else 0
+
+
+def line_gaps(size: float, line: float, tall: float) -> tuple[int, int]:
+    """In the preview, for text of this size with line-spacing: line, in a font whose lines are
+    tall pixels: (the pixels between two lines, and how many more or fewer to put under a block).
+    Tk can't put lines nearer than the font's own height."""
+    return max(0, round(LINE_EMS * size * line - tall)), round(LINE_EMS * size * (line - 1))
+
+
 @dataclass(frozen=True)
 class Spacing:
     """What a note's settings say about spaces (None: as usual)."""

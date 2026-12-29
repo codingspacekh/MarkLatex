@@ -131,6 +131,9 @@ SMALL = 0.85                                               # ::: small words: th
 
 HEADINGS = {1: (22, 4.0), 2: (16, 6.5), 3: (13, 5.0), 4: (11.5, 4.5), 5: (11, 4.0), 6: (10, 4.0)}
 
+# How much more than a paragraph's gap is under a block, in lines
+WIDE_GAPS = {"table": 0.6, "code": 0.6, "rule": 0.6, "quote": 0.5, "frame": 0.5}
+
 
 class BlockWriter:
     """Writes one block straight onto the page, line by line (Words), so a line with a
@@ -304,7 +307,9 @@ class BlockWriter:
             if pdf.get_y() + heading + under > pdf.page_break_trigger:
                 next_area(pdf)                             # alone at the bottom of a page: no
             if not at_page_top(pdf):                       # no space above it at a page's top
-                pdf.ln(space)
+                page, y, more = getattr(pdf, "wide_gap", (0, 0.0, 0.0))
+                under_wide = (page, y) == (pdf.page, pdf.get_y())     # (as much under a table as words)
+                pdf.ln(max(0.0, space - more) if under_wide else space)
             start_section(pdf, block.text, block.level)    # (the outline, and the contents)
             look = heading_look(block.style)               # ## Answer {.center .blue} ...
             if block.look:
@@ -342,6 +347,9 @@ class BlockWriter:
                 self.gap_at = (pdf.page, pdf.get_y())
             return
         pdf.ln(LINE * 0.5)                                 # a gap after the block
+        more = 0 if block.plain else WIDE_GAPS.get(block.kind, 0)
+        if more and isinstance(pdf, NotesPDF):
+            pdf.wide_gap = (pdf.page, pdf.get_y(), LINE * more)
 
     def mm(self, length: str) -> float:
         """A length in the note ("10mm+2em") in mm, as they are till the page is shrunk

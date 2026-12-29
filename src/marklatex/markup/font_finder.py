@@ -130,6 +130,32 @@ def find_font(name: str, notes_folder: str | Path | None = None) -> FontFiles | 
     return None
 
 
+# Khmer words with much above and below their line, as common in lessons as in letters.
+TALL_KHMER = "ខ្ញុំ ស្ត្រី ញ្ញឹ ក្រុម ត្រឹម គ្រឿង ប៉ុន្តែ ជំរុំ វិទ្យា ម៉ែត្រ ក្បួន ទ្រឹស្តី"
+KHMER_AIR = 0.1                                   # ems between one line's lowest and the next's highest
+
+
+@cache
+def khmer_reach(file: str, face: int = 0) -> tuple[float, float]:
+    """How far a font's Khmer letters reach above and below their line, in ems, with what is
+    stacked on them: 0.9 and 0.46 in Kantumruy Pro, 1.22 and 0.59 in Moul. (0, 0) if it can't be told."""
+    try:
+        import uharfbuzz as hb
+        shape = hb.Font(hb.Face(hb.Blob.from_file_path(file), face))
+        words = hb.Buffer()
+        words.add_str(TALL_KHMER)
+        words.guess_segment_properties()
+        hb.shape(shape, words)
+        above = below = 0.0
+        for glyph, place in zip(words.glyph_infos, words.glyph_positions, strict=True):
+            if glyph.codepoint and (box := shape.get_glyph_extents(glyph.codepoint)) is not None:
+                top = place.y_offset + box.y_bearing
+                above, below = max(above, top), max(below, -(top + box.height))
+        return above / shape.face.upem, below / shape.face.upem
+    except Exception:                             # a broken file, or no HarfBuzz: as if it were usual
+        return 0.0, 0.0
+
+
 @cache
 def writes_khmer(name: str, notes_folder: str | Path | None = None) -> bool:
     """True if the font called name has Khmer letters."""

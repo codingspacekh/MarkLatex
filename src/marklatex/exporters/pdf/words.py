@@ -17,6 +17,7 @@ from marklatex.exporters.pdf.searchable import hidden_latex
 from marklatex.exporters.pdf.style import CODE_BACKGROUND, DPI, LINK_BLUE, MM, TEXT_COLOR, rgb
 from marklatex.exporters.pictures import USUAL, picture_size
 from marklatex.markup.alerts import badge_colors, word_color
+from marklatex.markup.font_finder import KHMER_AIR, khmer_reach
 from marklatex.markup.formulas import formula
 from marklatex.markup.hyphenation import places as hyphen_places
 from marklatex.markup.icons import PICTURED
@@ -300,9 +301,8 @@ class Words:
                         self.font(part_style, family)                                      # slanted
                         rise = RISES.get(span.kind, 0.0) * self.em
                         wide = self.em * self.scale if part_style in PICTURES else width_of(pdf, part)
-                        found.append(Piece(wide, 0,
-                                           0.75 * self.em * self.scale + max(rise, 0),
-                                           0.25 * self.em * self.scale + max(-rise, 0),
+                        above, below = self.reach(part)
+                        found.append(Piece(wide, 0, above + max(rise, 0), below + max(-rise, 0),
                                            part, part_style, b"", LINK_BLUE if link else ink, link,
                                            family=family, scale=self.scale, rise=rise,
                                            strike="strike" in (span.kind, *span.also)))
@@ -316,6 +316,17 @@ class Words:
             elif "mark" in (span.kind, *span.also) and len(found) > first:
                 found[first:] = self.filled(found[first:], MARK_COLOR, CODE_PAD)
         return found
+
+    def reach(self, words: str) -> tuple[float, float]:
+        """How far words in the font now set reach above and below their line (mm). Khmer in a tall
+        font, like Moul, needs more than the usual line: then its lines are further apart."""
+        em, font = self.em * self.scale, self.pdf.current_font
+        above, below = 0.75 * em, 0.25 * em
+        if isinstance(font, TTFFont) and has_khmer(words):
+            tall, deep = khmer_reach(str(font.ttffile), font.collection_font_number or 0)
+            spare = (self.gap - KHMER_AIR * em) / 2        # (half of the gap is above, half below)
+            above, below = max(above, tall * em - spare), max(below, deep * em - spare)
+        return above, below
 
     def picture(self, span: Span) -> Piece | None:
         """![cat](cat.png){width=4cm}: the picture, standing on the line the words sit on. With no

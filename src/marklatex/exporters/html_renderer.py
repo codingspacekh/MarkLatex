@@ -374,7 +374,7 @@ def block_html(block: Block) -> str:
     if block.kind == "rule":
         return "<hr />"
     if block.kind == "space":                             # {vspace 1cm}
-        return f'<div style="height: {css_length(block.style)}"></div>'
+        return f'<div class="vspace" style="height: {css_length(block.style)}"></div>'
     if block.kind in ("placed", "indented"):              # ::: center, ::: indent 1cm
         inside = "\n".join(block_html(inner) for inner in block.blocks)
         look = f'class="{block.style}"' if block.kind == "placed" else \
