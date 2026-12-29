@@ -155,8 +155,9 @@ class TableWriter:
         None for a big one, which may go on over a page break."""
         pdf = self.pdf
         _, heights, _, _ = self.measure(block)
-        whole = sum(heights) + (0 if block.plain else LINE * 0.9)
-        return whole if whole < SMALL_TABLE * (pdf.page_break_trigger - pdf.t_margin) else None
+        if sum(heights) >= SMALL_TABLE * (pdf.page_break_trigger - pdf.t_margin):   # (as write() asks)
+            return None
+        return sum(heights) + (0 if block.plain else LINE * 0.9)
 
     def write(self, block: Block) -> None:
         pdf = self.pdf

@@ -317,6 +317,15 @@ class KeepTogetherTest(unittest.TestCase):
                 self.assertEqual(big, small)
                 self.assertEqual(small, next(page.number for page in document if page.get_images()))
 
+    def test_a_heading_stays_with_a_table_of_any_size(self):
+        for rows in range(8, 13):                         # 10: the biggest that isn't split
+            with self.subTest(rows=rows):
+                table = "| Row | Words |\n|:--|:--|\n" + "| cell | words |\n" * rows
+                document = self.pages("\n\n".join(["A line of words."] * 19)
+                                      + f"\n\n## Heading\n\n{table}")
+                heading = next(page.number for page in document if "Heading" in page.get_text())
+                self.assertEqual(heading, next(page.number for page in document if "cell" in page.get_text()))
+
     def test_a_lead_in_line_stays_with_its_box(self):
         for filler in range(24, 34):
             with self.subTest(filler=filler):
