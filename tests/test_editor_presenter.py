@@ -55,6 +55,19 @@ class EditorPresenterTest(unittest.TestCase):
         self.assertEqual(self.window.title, "")
 
 
+    def test_what_is_near_the_note(self):
+        self.store.write("B", "about #exam")
+        images = self.store.folder / "images"
+        images.mkdir()
+        (images / "cat.png").write_bytes(b"")
+        (self.store.folder / "refs.bib").write_text("@book{a, title = {T}}")
+        near = self.presenter.nearby()
+        self.assertEqual((near.notes, near.pictures, near.sources, near.tags),
+                         (("B",), ("images/cat.png",), ("refs.bib",), ("exam",)))
+        self.assertIn("@book", near.read("refs.bib"))
+        self.presenter.close_active()
+        self.assertEqual(self.presenter.nearby().notes, ())
+
     # ---------- Day 53 ----------
     def test_autosave_waits_until_typing_stops(self):
         self.settings.autosave = True

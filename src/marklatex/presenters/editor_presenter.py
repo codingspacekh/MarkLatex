@@ -4,10 +4,11 @@ from pathlib import Path
 from marklatex.config import short_path
 from marklatex.markup.format import COMMANDS, insert_image, set_setting
 from marklatex.markup.highlighter import find_spans, style_spans
-from marklatex.markup.note import known_styles
+from marklatex.markup.note import files_in, known_styles
+from marklatex.markup.note_words import Nearby, files_near
 from marklatex.markup.stats import count_words, reading_minutes
 from marklatex.markup.styles import Known
-from marklatex.models.note_index import current_texts
+from marklatex.models.note_index import NoteIndex, current_texts
 from marklatex.models.note_store import NO_PROJECT, NoteError, write_text_file
 from marklatex.presenters.later import Later
 
@@ -101,6 +102,22 @@ class EditorPresenter:
         others = ((name, text) for name, text in current_texts(self.store, self.workspace)
                   if name != document.name)
         return known_styles(document.text, self.store.folder, others)
+
+    def nearby(self):
+        """The other notes, the pictures, the .bib files and the tags, for the editor's suggestions."""
+        document = self.workspace.active
+        if document is None or not (document.path or self.store.is_open):
+            return Nearby()
+        folder = document.path.parent if document.path else self.store.folder
+        pictures, sources = files_near(folder)
+        if document.path:                              # a file from somewhere else: what is beside it
+            names, tags = sorted(path.stem for path in folder.glob("*.md") if path != document.path), []
+        else:
+            names = [note.name for note in self.store.list_notes() if note.name != document.name]
+            others = ((name, text) for name, text in current_texts(self.store, self.workspace)
+                      if name != document.name)
+            tags = [tag for tag, _ in NoteIndex(others).tag_counts()]
+        return Nearby(tuple(names), pictures, sources, tuple(tags), files_in(folder))
 
     def is_style(self):
         """True if a style file is on screen: the suggestions are a style's from its first line."""

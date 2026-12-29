@@ -8,7 +8,7 @@ from marklatex.views.theme import MUTED, PREVIEW_FONTS, QUIET, SIDEBAR, SYSTEM_F
 
 SWITCHES = [("autosave", "Save by itself while I type", ""),     # (setting, its words, a hint)
             ("line_numbers", "Line numbers", ""),
-            ("suggestions", "Suggest while I type", "Ctrl+Space shows them any time")]
+            ("suggestions", "Suggest while I type", "And go on with lists on Return")]
 WIDTH = 290
 
 

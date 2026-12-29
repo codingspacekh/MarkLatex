@@ -3,39 +3,60 @@
 suggest() looks at the text before the cursor to see where it is: in the note's
 settings at the top, in a ```plot drawing, in a ```variation table, in a formula,
 or in plain Markdown. Then it lists what fits there and starts with what has been
-typed: \\fr -> \\frac{}{} \\frac ..., cur -> curve: ..., ::: f -> ::: frame.
+typed: \\fr -> \\frac{}{} ..., cur -> curve: ..., ::: f -> ::: frame, /ta -> a table.
+
+If nothing starts with it, what has it inside its name or in the words about it is listed:
+\\integral -> \\int, \\matrix -> \\begin{pmatrix}. LaTeX the note uses already comes first.
+
+What can be listed is in completion_lists.py; what the note itself has (the names \\ref can
+point at, its sources, its own commands) is found by note_words.py.
 
 Like the formatting commands (format.py), it is plain Python: it gets the text and
 the cursor's place, and gives back a Change, so it is tested with plain strings and
 the editor (views/editor.py) only has to show the list.
-
-A suggestion's text can hold CURSOR: the cursor goes there once it is put in, like
-inside the first { } of \\frac{}{}.
 """
 import re
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, replace
 
-from marklatex.markup import list_looks, plot
-from marklatex.markup.alerts import BADGE_COLORS
+from marklatex.markup import list_looks, note_words, plot
+from marklatex.markup.completion_lists import (
+    ALERTS,
+    COLOURS,
+    CURSOR,
+    DIVS,
+    EQUATION_COMMANDS,
+    FENCES,
+    FILLS,
+    ICON_CHOICES,
+    LOOKS,
+    MARGIN_WORDS,
+    MATH_COMMANDS,
+    MATH_ENVIRONMENTS,
+    PLOT_LINES,
+    PLOT_PHRASES,
+    PLOT_WORDS,
+    SETTINGS_BLOCK,
+    SNIPPETS,
+    SOURCES,
+    TEXT_COMMANDS,
+    TEXT_ENVIRONMENTS,
+    UNIT_NAMES,
+    VARIATION_LINES,
+    Suggestion,
+    environment,
+)
 from marklatex.markup.format import Change
-from marklatex.markup.front_matter import ALERT_KINDS, FONT_SETTINGS, NOTE_SETTINGS
-from marklatex.markup.icons import GROUPS, OTHER_NAMES
+from marklatex.markup.front_matter import FONT_SETTINGS, FRONT_MATTER, HEADER_SETTINGS, NOTE_SETTINGS
+from marklatex.markup.note_words import Nearby
 from marklatex.markup.parser import MATH_FENCES, TABLE_LINES, ends_fence, is_fence
 from marklatex.markup.shapes import BOX, SHAPES
 from marklatex.markup.style_suggestions import Choice, app_first, font_use, in_look, in_sheet
 from marklatex.markup.styles import Known
 
-CURSOR = "‸"
-MOST = 12                                                  # at most this many in the list
+MOST = 30                                                  # at most this many in the list
 MOST_FONTS = 90                                            # ... of fonts: all the app's own
-
-
-@dataclass(frozen=True)
-class Suggestion:
-    label: str                 # what the list shows
-    text: str                  # what goes in (with CURSOR where the cursor goes)
-    detail: str = ""           # a few words about it
+LOOSE = 3                                                  # letters typed, to look inside the names too
 
 
 @dataclass(frozen=True)
@@ -53,151 +74,32 @@ def accept(found: Found, item: Suggestion) -> Change:
     return Change(found.start, found.end, words, (cursor, cursor))
 
 
-# ---------------------------------------------------------------- what can be suggested
-
-def _latex(items: str) -> list[Suggestion]:
-    """ "name=text|detail ..." lines -> suggestions, split by two spaces. text defaults to
-    the name; the detail is after the last |, so a text can hold one: {c|c}."""
-    found = []
-    for line in items.strip().split("\n"):
-        for entry in line.split("  "):
-            if not entry.strip():
-                continue
-            head, _, detail = entry.strip().rpartition("|") if "|" in entry else (entry.strip(), "", "")
-            name, _, text = head.partition("=")
-            found.append(Suggestion("\\" + name, "\\" + (text or name), detail))
-    return found
-
-
-# In a formula, after a \. The first ones are the most used: they come first.
-MATH_COMMANDS = _latex(r"""
-frac=frac{‸}{}|fraction  dfrac=dfrac{‸}{}|big fraction  sqrt=sqrt{‸}|square root  sqrt[n]=sqrt[‸]{}|nth root
-sum=sum_{‸}^{}|sum  prod=prod_{‸}^{}|product  int=int_{‸}^{}|integral  lim=lim_{x \to ‸}|limit
-infty|infinity  to|arrow to  times|×  cdot|·  div|÷  pm|±  le|≤  ge|≥  neq|≠  approx|≈
-text=text{‸}|words in a formula  boxed=boxed{‸}|a box round it  vec=vec{‸}|vector
-overrightarrow=overrightarrow{‸}|vector AB  left(=left( ‸ \right)|tall brackets
-ce=ce{‸}|a chemical equation: 2H2 + O2 -> 2H2O  xrightarrow=xrightarrow{‸}|an arrow with words over it
-left[=left[ ‸ \right]|tall brackets  left\{=left\{ ‸ \right.|a system
-begin{cases}=begin{cases} ‸ \\ \end{cases}|cases  begin{pmatrix}=begin{pmatrix} ‸ & \\ & \end{pmatrix}|matrix
-begin{vmatrix}=begin{vmatrix} ‸ & \\ & \end{vmatrix}|determinant
-begin{bmatrix}=begin{bmatrix} ‸ & \\ & \end{bmatrix}|matrix [ ]
-begin{array}=begin{array}{c|c} ‸ \\ \hline \end{array}|table in a formula
-begin{aligned}=begin{aligned} ‸ &= \\ &= \end{aligned}|lines lined up at =
-alpha|α  beta|β  gamma|γ  delta|δ  epsilon|ε  varepsilon|ε  theta|θ  lambda|λ  mu|μ  pi|π
-rho|ρ  sigma|σ  tau|τ  phi|φ  varphi|φ  omega|ω  Delta|Δ  Gamma|Γ  Theta|Θ  Lambda|Λ  Sigma|Σ
-Phi|Φ  Omega|Ω  Pi|Π  partial|∂  nabla|∇
-sin|sine  cos|cosine  tan|tangent  cot|cotangent  ln|natural log  log|log  exp|exponential
-arcsin  arccos  arctan  sinh  cosh  tanh  det|determinant  max  min  gcd
-Rightarrow|⇒  Leftarrow|⇐  Leftrightarrow|⇔  rightarrow|→  leftarrow|←  mapsto|↦  iff|⟺
-in|∈  notin|∉  subset|⊂  subseteq|⊆  cup|∪  cap|∩  emptyset|∅  forall|∀  exists|∃
-mathbb=mathbb{‸}|ℝ ℕ ℤ ℚ ℂ  mathbb{R}|real numbers  mathrm=mathrm{‸}|upright letters
-mathbf=mathbf{‸}|bold  overline=overline{‸}|a line over it  underline=underline{‸}|a line under it
-hat=hat{‸}|ˆ  bar=bar{‸}|¯  widehat=widehat{‸}|angle  tilde=tilde{‸}|~  dot=dot{‸}|derivative
-equiv|≡  sim|∼  propto|∝  perp|⊥  parallel|∥  angle|∠  circ|∘ or °  degree|°
-quad|a space  qquad|a big space  ldots|…  cdots|⋯  langle|⟨  rangle|⟩  lfloor|⌊  rfloor|⌋
-binom=binom{‸}{}|n choose k  overset=overset{‸}{}|over  underbrace=underbrace{‸}_{}|brace
-iint=iint_{‸}|double integral  oint=oint_{‸}|loop integral  nearrow|↗  searrow|↘
-""")
-# In plain words, after a \.
-TEXT_COMMANDS = _latex(r"""
-newpage|start a new page  pagebreak|start a new page  frac=frac{‸}{}|(in a formula)
-cite=cite{‸}|cite a source: [1]  index=index{‸}|a word for the index  printindex|the index here
-printbibliography|the references here  input=input{‸}|another note here  include=include{‸}|it, on a new page
-multicolumn=multicolumn{2}{c}{‸}|a cell 2 columns wide  multirow=multirow{2}{*}{‸}|a cell 2 rows high
-rowcolor=rowcolor{‸}|a colour behind this row  cellcolor=cellcolor{‸}|a colour behind this cell
-ref=ref{‸}|the number of what has this name  eqref=eqref{‸}|an equation's number: (1)
-autoref=autoref{‸}|Figure 1  cref=cref{‸}|fig. 1  pageref=pageref{‸}|the page it is on
-nameref=nameref{‸}|its heading's words  citep=citep{‸}|cite a source, in brackets  citet=citet{‸}|Knuth [1]
-newcommand=newcommand{\‸}{}|a command of your own  newtheorem=newtheorem{‸}{}|a box of your own, numbered
-""")
-
-FENCES = [Suggestion("plot", "plot\n‸\n```", "a graph or drawing"),
-          Suggestion("variation", "variation\nx: ‸\nf'(x): \nf(x): \n```", "a table of variations"),
-          Suggestion("style", "style\n‸\n```", "how this note looks: h2 { color: blue }"),
-          Suggestion("mermaid", "mermaid\n‸\n```", "a diagram"),
-          Suggestion("python", "python\n‸\n```", "Python code")]
-DIVS = [Suggestion("frame", "frame ‸", "a frame with coloured corners (plain: only a thin box)"),
-        Suggestion("list", "list ‸circle blue\n\n:::", "the lists inside: their numbers' shape and colour"),
-        Suggestion("table", "table ‸no-lines\n\n:::", "the tables inside: no-lines, all-lines or box"),
-        Suggestion("small", "small\n‸\n:::", "small grey words"),
-        Suggestion("center", "center\n‸\n:::", "in the middle"),
-        Suggestion("right", "right\n‸\n:::", "at the right side"),
-        Suggestion("indent", "indent ‸1cm\n\n:::", "moved in, by a length or a name"),
-        Suggestion("grid", "grid\n‸\n:::", "the list inside in columns"),
-        Suggestion("grid down", "grid ‸2 down\n\n:::", "in columns, down each one first")]
-ALERTS = [Suggestion(kind.upper(), f"{kind.upper()}]\n> ‸", "a box") for kind in ALERT_KINDS]
-FILLS = [Suggestion("fill", "fill}‸", "dots to write on, to the end of the line"),
-         Suggestion("fill 4cm", "fill ‸4cm}", "dots to write on, 4 cm long"),
-         Suggestion("fill solid", "fill solid}‸", "a line to write on, not dots"),
-         Suggestion("space", "space}‸", "an empty space, to the end of the line"),
-         Suggestion("space 2cm", "space ‸2cm}", "an empty space: a length, or a name set at the top"),
-         Suggestion("vspace 1cm", "vspace ‸1cm}", "an empty space down the page"),
-         Suggestion("noindent", "noindent}‸", "this paragraph's first line isn't moved in")]
-ICON_CHOICES = [Suggestion(f":{name}:", f":{name}:", "icon: " + group.lower())
-                for group, names in GROUPS.items() for name in names] + \
-    [Suggestion(f":{other}:", f":{other}:", f"icon: {name}") for other, name in OTHER_NAMES.items()]
-COLOURS = list(BADGE_COLORS)                               # for badges, frames and headings
-LOOKS = [Suggestion(look, look) for look in ("band", "pale", "center", "underline", *COLOURS)]
-
-
-# The ```plot lines: their name and a start for them.
-PLOT_LINES = {
-    "axes": 'axes: x "x", y "y"‸', "curve": "curve: y = ‸ for x from -3 to 3",
-    "line": "line: (‸0, 0) (1, 1)", "arrow": "arrow: (‸0, 0) (1, 1)", "point": 'point: (‸0, 0), label "A"',
-    "points": "points: (‸0, 0) (1, 1)", "text": 'text: (‸0, 0) ""', "label": 'label: ‸A "A" above',
-    "circle": "circle: (‸0, 0) radius 1", "ellipse": "ellipse: (‸0, 0) radius 2 by 1",
-    "polygon": "polygon: ‸A B C", "rect": "rect: (‸0, 0) (2, 1)", "path": "path: (‸0, 0) (1, 1) (2, 0)",
-    "fill": "fill: under y = ‸ for x from 0 to 1, pale blue",
-    "arc": "arc: ‸O radius 1, from 0° to 90°", "sector": "sector: ‸O radius 1, from 0° to 90°",
-    "angle": "angle: ‸A B C", "right angle": "right angle: ‸A B C", "length": 'length: ‸A B "5 cm"',
-    "ticks": "ticks: ‸A B, A C", "grid": "grid: (‸0, 0) (4, 4)", "squares": "squares: (‸-5, -5) (5, 5)",
-    "caption": 'caption: "‸"', "legend": "legend: ‸top right", "place": "place: right‸",
-    "width": "width: ‸8", "height": "height: ‸5", "font": "font: ‸11", "align": "align: left‸",
-    "axes 3d": "axes 3d: x, y, z‸", "projections": "projections: ‸A",
-    "panel": 'panel: "‸"', "marks": "marks: (‸0, 0) (1, 0)",
-    "wire": "wire: (‸0, 0) (1, 0)", "resistor": "resistor: (‸0, 0) (1, 0)", "cell": "cell: (‸0, 0) (1, 0)",
-    "arrows": "arrows: (‸0, 0) (4, 0), 5, down", "ring": "ring: (‸0, 0), 6",
-    "panels": "panels:‸", "frame": "frame‸",
-    "bars": "bars: ‸Mon 3, Tue 5, Wed 2", "histogram": "histogram: ‸0 to 10: 4, 10 to 20: 7",
-    "tree": "tree: ‸A 0.3 (B 0.6, B' 0.4), A' 0.7 (B 0.2, B' 0.8)",
-    "lamp": "lamp: (‸0, 0) (1, 0)", "diode": "diode: (‸0, 0) (1, 0)", "led": "led: (‸0, 0) (1, 0)",
-    "capacitor": "capacitor: (‸0, 0) (1, 0)", "switch": "switch: (‸0, 0) (1, 0)",
-    "ammeter": "ammeter: (‸0, 0) (1, 0)", "voltmeter": "voltmeter: (‸0, 0) (1, 0)",
-    "meter": 'meter: (‸0, 0) (1, 0) "G"', "inductor": "inductor: (‸0, 0) (1, 0)",
-    "battery": "battery: (‸0, 0) (1, 0)", "variable resistor": "variable resistor: (‸0, 0) (1, 0)",
-    "fuse": "fuse: (‸0, 0) (1, 0)", "motor": "motor: (‸0, 0) (1, 0)", "ground": "ground: (‸0, 0)",
-    "box": "box: (‸0, 0, 0) (2, 3, 1)", "cube": "cube: (‸0, 0, 0), side 2",
-    "prism": "prism: (‸0, 0, 0) (2, 0, 0) (0, 2, 0), height 3",
-    "pyramid": "pyramid: (‸0, 0, 0) (2, 0, 0) (2, 2, 0) (0, 2, 0) to (1, 1, 3)",
-    "cone": "cone: (‸0, 0) radius 1, height 2", "cylinder": "cylinder: (‸0, 0) radius 1, height 2",
-    "sphere": "sphere: (‸0, 0) radius 1",
-    "surface": "surface: z = ‸ for x from -2 to 2, y from -2 to 2",
-}
-PLOT_WORDS = (sorted(plot.FLAGS) + ["numbers", "equal", "exact", "both ends", *sorted(plot.SIDES)]
-              + [name for name in plot.COLORS if name not in ("gray", "pale gray")])
-PLOT_PHRASES = {"label": 'label "‸"', "x from": "x from ‸ to ", "y from": "y from ‸ to ",
-                "radius": "radius ‸", "every": "every ‸", "side": "side ‸", "height": "height ‸"}
-VARIATION_LINES = [Suggestion("x", "x: ‸", "the values of x"),
-                   Suggestion("f'(x)", "f'(x): ‸", "signs: +, 0, -"),
-                   Suggestion("f(x)", "f(x): ‸", "values: high or low"),
-                   Suggestion("frame", "frame‸", "a line all round"),
-                   Suggestion("ends", "ends: close‸", "the first and last values at the table's sides"),
-                   Suggestion("align", "align: left‸", "at the left"),
-                   Suggestion("width", "width: ‸", "cm"), Suggestion("height", "height: ‸", "cm"),
-                   Suggestion("font", "font: ‸", "points"),
-                   Suggestion("place", "place: right‸", "beside the words")]
+def stops(found: Found, item: Suggestion) -> list[int]:
+    """Where Tab goes next once the suggestion is in: its other CURSORs, each empty { } or ""
+    after the first, and its end. (Places in the new text; none if it has no CURSOR.)"""
+    first, *others = item.text.split(CURSOR)
+    if not others:
+        return []
+    words = item.text.replace(CURSOR, "")
+    places, at = {len(words)}, len(first)
+    for part in others[:-1]:
+        at += len(part)
+        places.add(at)
+    places |= {empty.start() + 1 for empty in re.finditer(r'\{\}|""', words) if empty.start() >= len(first)}
+    return [found.start + place for place in sorted(places) if place > len(first)]
 
 
 # ---------------------------------------------------------------- where the cursor is
 
 SETTING_LINE = re.compile(r"^[ \t]*[\w-]+[ \t]*:.*$|^[ \t]*$")    # (as front_matter reads them)
+CODE_FENCES = ("plot", "variation", "style", "bibtex")       # the ones there is help in
 MATH_OPENERS = tuple(opener for opener, _ in MATH_FENCES) + tuple(closer for _, closer in MATH_FENCES)
 WORD_BEFORE = re.compile(r"[\w'-]*$")
 
 
 def where(text: str, offset: int) -> tuple[str, str]:
-    """(place, the line so far): place is "settings", "plot", "variation", "style", "code",
-    "math" or "text"."""
+    """(place, the line so far): place is "settings", "plot", "variation", "style", "bibtex",
+    "code", "math" or "text"."""
     before = text[:offset]
     lines = before.split("\n")
     line = lines[-1]
@@ -212,9 +114,11 @@ def where(text: str, offset: int) -> tuple[str, str]:
         elif row.strip().startswith(MATH_OPENERS) and not closed_on_line(row):
             math = not math                                # $$ on its own line opens or closes
     if fence:
-        return (fence if fence in ("plot", "variation", "style") else "code"), line
+        return (fence if fence in CODE_FENCES else "code"), line
     if math or odd_dollars(line):
         return "math", line
+    if re.sub(r"^ {0,3}`{3,}", "", line).count("`") % 2:     # `code` in a sentence
+        return "code", line
     return "text", line
 
 
@@ -227,39 +131,149 @@ def closed_on_line(row: str) -> bool:
 
 def odd_dollars(line: str) -> bool:
     """True if the cursor is inside $...$ on this line: an odd number of $ before it."""
-    return len(re.findall(r"(?<!\\)\$", line.replace("$$", ""))) % 2 == 1
+    line = re.sub(r"`[^`]*`", "", line)                    # (a `$` in code isn't one)
+    if len(re.findall(r"(?<!\\)\$", line.replace("$$", ""))) % 2 == 1:
+        return True
+    return line.count("$$") % 2 == 1 or line.rfind(r"\(") > line.rfind(r"\)")     # $$x, \(x
 
 
 # ---------------------------------------------------------------- the suggestions
 
+def asks_for_more(item: Suggestion) -> bool:
+    """True if the cursor is left where something else goes, \\ref{ } or font: , and not before
+    words that are there to be changed."""
+    _, cursor, after = item.text.partition(CURSOR)
+    return bool(cursor) and not after[:1].isalnum()
+
+
 def suggest(text: str, offset: int, forced: bool = False, fonts: tuple[str, ...] = (),
-            known: Callable[[], Known] = Known, sheet: bool = False) -> Found | None:
+            known: Callable[[], Known] = Known, sheet: bool = False,
+            nearby: Callable[[], Nearby] = Nearby) -> Found | None:
     """What could go at the cursor, or None. Without forced (Ctrl+Space), something
     must have been typed first, so the list doesn't pop up all the time. fonts are
     the names of the fonts the computer has, for font: and {font="..."}. known() gives the
-    styles there are: it is only asked where one could go. sheet: the text is a style file's."""
+    styles there are, and nearby() the notes and pictures: they are only asked where one could
+    go. sheet: the text is a style file's."""
     if sheet:                                              # a style file: all of it is a style
         return style_found(in_sheet(text[:offset], fonts), offset, forced)
     place, line = where(text, offset)
     if place == "code":
         return None
-    command = re.search(r"\\[a-zA-Z{(\[]*$", line)
-    if command is not None and place != "settings":        # \fr -> \frac{}{}
-        choices = MATH_COMMANDS if place in ("math", "plot") else TEXT_COMMANDS + MATH_COMMANDS
-        return found(offset - len(command[0]), offset, command[0], choices, forced or len(command[0]) > 1)
     if place == "settings":
-        return setting_suggestions(line, offset, forced, fonts, known)
-    if place == "style":
+        listed = setting_suggestions(line, offset, forced, fonts, known, text, nearby)
+    elif place == "style":
         inside = text[:offset].rpartition("```style")[2].partition("\n")[2]
-        return style_found(in_sheet(inside, fonts), offset, forced)
-    if place == "plot":
-        return plot_suggestions(line, offset, forced)
-    if place == "variation":
-        if ":" in line:
-            return None
+        listed = style_found(in_sheet(inside, fonts), offset, forced)
+    elif place == "bibtex":
+        kind = re.fullmatch(r"\s*(@\w*)", line)
+        listed = found(offset - len(kind[1]), offset, kind[1], SOURCES, True) if kind else None
+    elif place == "variation":
         typed = line.lstrip()
-        return found(offset - len(typed), offset, typed, VARIATION_LINES, forced or bool(typed))
-    return markdown_suggestions(line, offset, forced, fonts, known)
+        listed = None if ":" in line else \
+            found(offset - len(typed), offset, typed, VARIATION_LINES, forced or bool(typed))
+    elif (asked := named_suggestions(line, offset, text, nearby)) is not None:
+        listed = asked[0]
+    elif command := re.search(r"\\[a-zA-Z]*(?:\{[a-zA-Z]*|[(\[])?$", line):    # \fr -> \frac{}{}
+        listed = command_suggestions(command[0], place, line, offset, forced, text)
+    elif place == "plot":
+        listed = plot_suggestions(line, offset, forced)
+    else:
+        listed = markdown_suggestions(line, offset, forced, fonts, known)
+        if listed is None and place == "text":
+            listed = text_suggestions(line, offset, forced, text, nearby)
+    return None if listed is None else over_the_end(listed, text)
+
+
+def over_the_end(listed: Found, text: str) -> Found:
+    """\\ref{la|}: the } a suggestion ends with is there already, so it is written over."""
+    ends = {end_of_its_own(item.text) for item in listed.items}
+    end = ends.pop()
+    if ends or not end or not text.startswith(end, listed.end):
+        return listed
+    return replace(listed, end=listed.end + len(end))
+
+
+def end_of_its_own(words: str) -> str:
+    """The bracket at the end of a suggestion that closes one typed before it: laws} -> }."""
+    words = words.replace(CURSOR, "")
+    if words.endswith('"}') and words.count('"') % 2:
+        return '"}'
+    for end, opener in (("]]", "["), ("}", "{"), (")", "("), ("]", "[")):
+        if words.endswith(end) and words.count(end[0]) > words.count(opener):
+            return end
+    return ""
+
+
+REFERENCE = re.compile(r"\\(?:eqref|ref|pageref|autoref|cref|Cref|nameref)\*?\{(?:[^{}]*,\s*)?([^{},]*)$")
+CITATION = re.compile(r"\\(?:cite[a-z]*|Cite[tp]|parencite|textcite|autocite|footcite|nocite)\*?"
+                      r"(?:\[[^\]]*\]){0,2}\{(?:[^{}]*,\s*)?([^{},]*)$"
+                      r"|\[(?:[^\[\]]*[\s;])?@([\w:.\-/+]*)$")
+OTHER_NOTE = re.compile(r"!?\[\[([^\[\]\n]*)$|^\s*\\(?:input|include)\{([^{}]*)$")
+PICTURE = re.compile(r"!\[[^\]]*\]\(([^()\s]*)$|\\includegraphics(?:\[[^\]]*\])?\{([^{}]*)$")
+COLOUR = re.compile(r"\\(?:textcolor|color|colorbox|cellcolor|rowcolor)\{([a-zA-Z]*)$"
+                    r"|\]\{(?:[^{}]*\s)?colou?r\s*=\s*\"?([a-zA-Z]*)$")
+UNIT = re.compile(r"\\(?:SI|qty|SIrange|qtyrange|si|unit)\s*(?:\{[^{}]*\})*\{[^{}]*?(\\[a-zA-Z]*)$")
+BIB_FILE = re.compile(r"\\bibliography\{(?:[^{}]*,\s*)?([^{},]*)$")
+
+
+def named_suggestions(line: str, offset: int, text: str, nearby: Callable[[], Nearby]
+                      ) -> tuple[Found | None] | None:
+    """Inside \\ref{ }, \\cite{ }, [[ ]], ![](  ): the names that can go there. None if the
+    cursor isn't in one; (None,) if it is, but no name fits."""
+    def those(typed: str, names: Iterable[tuple[str, str]], end: str) -> tuple[Found | None]:
+        choices = [Suggestion(name, name + end, detail) for name, detail in names]
+        return (found(offset - len(typed), offset, typed, choices, True, least=1),)
+
+    if at := REFERENCE.search(line):
+        return those(at[1], note_words.labels(text).items(), "}")
+    if at := CITATION.search(line):
+        return those(at[1] or at[2] or "", note_words.sources(text, nearby()).items(),
+                     "}" if at[2] is None else "]")
+    if at := OTHER_NOTE.search(line):
+        return those(at[1] or at[2] or "", ((name, "a note") for name in nearby().notes),
+                     "]]" if at[2] is None else "}")
+    if at := PICTURE.search(line):
+        fits = [name for name in nearby().pictures if not re.search(r"[\s()]", name)]
+        return those(at[1] or at[2] or "", ((name, "") for name in fits), ")" if at[2] is None else "}")
+    if at := COLOUR.search(line):
+        return those(at[1] or at[2] or "", ((name, "") for name in COLOURS), "}")
+    if at := UNIT.search(line):
+        return (found(offset - len(at[1]), offset, at[1], UNIT_NAMES, True),)
+    if at := BIB_FILE.search(line):
+        return those(at[1], ((name.removesuffix(".bib"), name) for name in nearby().sources), "}")
+    return None
+
+
+def command_suggestions(typed: str, place: str, line: str, offset: int, forced: bool, text: str
+                        ) -> Found | None:
+    """After a \\: LaTeX's commands, and the note's own. In plain words, one for formulas goes in
+    with its $ $ round it: \\alpha -> $\\alpha$."""
+    if re.search(r"\\(?:(?:re|provide)?(?:new)?command\*?\s*\{?|def\s*)$", line[:-len(typed)]):
+        return None                                        # \newcommand{\mine: a name being made up
+    if re.search(r"\\\\$", line) and typed == "\\":         # \\ ends a line: not a command
+        return None
+    own = [Suggestion("\\" + name, "\\" + name + (f"{{{CURSOR}}}" + "{}" * (count - 1) if count else ""),
+                      "your own command") for name, count in note_words.own_commands(text).items()]
+    maths = MATH_COMMANDS + MATH_ENVIRONMENTS
+    if place == "text":
+        own += [environment(name, CURSOR, "a box of your own") for name in note_words.own_boxes(text)]
+        words = TEXT_COMMANDS + TEXT_ENVIRONMENTS
+        named = {item.label for item in words}
+        if not re.search(r"\\(?:newcommand|renewcommand|def)", line):       # (its $ $ are for later)
+            maths = [replace(item, text=f"${item.text}$") for item in maths]
+        choices = own + words + [item for item in maths if item.label not in named]
+    else:
+        choices = own + maths + (EQUATION_COMMANDS if place == "math" else [])
+    if name := note_words.open_environment(text, offset):
+        choices.insert(0, Suggestion(rf"\end{{{name}}}", rf"\end{{{name}}}", "its end"))
+    listed = found(offset - len(typed), offset, typed, choices, forced or len(typed) > 1, len(choices))
+    if listed is None:
+        return None
+
+    def order(item: Suggestion) -> tuple[bool, int]:       # all typed, then the most used in the note
+        used = len(re.findall(re.escape(item.label) + r"(?![a-zA-Z])", text))
+        return item.label != typed, -used
+    return replace(listed, items=sorted(listed.items, key=order)[:MOST])
 
 
 def style_found(asked: tuple[str, list[Choice]], offset: int, forced: bool) -> Found | None:
@@ -270,32 +284,55 @@ def style_found(asked: tuple[str, list[Choice]], offset: int, forced: bool) -> F
 
 
 def found(start: int, end: int, typed: str, choices: list[Suggestion], show: bool,
-          most: int = MOST) -> Found | None:
-    """The choices that start with what was typed (in that case first, then any case)."""
+          most: int = MOST, least: int = LOOSE) -> Found | None:
+    """The choices that start with what was typed (in that case first, then any case); or, if
+    none does, those with it inside their name or at the start of a word about them."""
     if not show:
         return None
     exact = [item for item in choices if item.label.startswith(typed)]
     loose = [item for item in choices if item not in exact and item.label.lower().startswith(typed.lower())]
-    items = (exact + loose)[:most]
+    items = (exact + loose)[:most] or inside(typed, choices, least)[:most]
     if not items or (len(items) == 1 and items[0].text.replace(CURSOR, "") == typed):
         return None                                        # nothing, or just what is there
     return Found(start, end, items)
 
 
+def inside(typed: str, choices: list[Suggestion], least: int) -> list[Suggestion]:
+    """With at least this many letters typed: \\matrix -> \\begin{pmatrix}; \\integral -> \\int (its detail says "integral")."""
+    word = re.sub(r"^\W+", "", typed).lower()
+    if len(word) < least:
+        return []
+    about = re.compile(r"\b" + re.escape(word), re.IGNORECASE)
+    named = [item for item in choices if word in item.label.lower()]
+    return named + [item for item in choices if item not in named and about.search(item.detail)]
+
+
 def setting_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str, ...] = (),
-                        known: Callable[[], Known] = Known) -> Found | None:
-    """In the settings at the top: a setting's name, or one of its values."""
+                        known: Callable[[], Known] = Known, text: str = "",
+                        nearby: Callable[[], Nearby] = Nearby) -> Found | None:
+    """In the settings at the top: a setting's name (not one that is set already), or one of
+    its values."""
     name, colon, value = line.partition(":")
     if not colon:
         typed = line.strip()
-        choices = [Suggestion(key, f"{key}: ‸", setting.help) for key, setting in NOTE_SETTINGS.items()]
+        block = text[:text.find("\n---", 3) if "\n---" in text[3:] else offset]
+        others = set(re.findall(r"^[ \t]*([\w-]+)[ \t]*:", block, re.MULTILINE))
+        choices = [Suggestion(key, f"{key}: {CURSOR}", setting.help) for key, setting in NOTE_SETTINGS.items()
+                   if key not in others]
         return found(offset - len(typed), offset, typed, choices, forced or bool(typed))
-    setting = NOTE_SETTINGS.get(name.strip().lower())
+    name = name.strip().lower()
+    if name in HEADER_SETTINGS and (at := re.search(r"\{[\w-]*$", value)):      # footer: Page {pa
+        return found(offset - len(at[0]), offset, at[0], MARGIN_WORDS, True)
+    setting = NOTE_SETTINGS.get(name)
     values = setting.values.split() if setting else []
-    if name.strip().lower() in FONT_SETTINGS:
-        values = app_first(fonts, name.strip().lower() == "khmer-font")
     typed = value.lstrip()
-    if name.strip().lower() == "style":                    # style: school, ex
+    if name in FONT_SETTINGS:
+        values = app_first(fonts, name == "khmer-font")
+    elif name in ("logo", "watermark"):
+        values = list(nearby().pictures)
+    elif name == "bibliography":
+        values, typed = list(nearby().sources), value.rpartition(",")[2].lstrip()
+    elif name == "style":                                  # style: school, ex
         values, typed = list(known().files), value.rpartition(",")[2].lstrip()
     choices = [Suggestion(word, word, font_use(word)) for word in values]
     return found(offset - len(typed), offset, typed, choices, forced or bool(typed), MOST_FONTS)
@@ -340,10 +377,12 @@ def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str,
     if brace := re.search(r"!\[[^\]]*\]\([^)\s]+\)\{([a-z]*)$", line):    # ![cat](cat.png){
         return found(offset - len(brace[1]), offset, brace[1],
                      [Suggestion("width", "width=‸%}", "how wide it is: 45% of the text, 4cm")], True)
-    if brace := re.search(r"\]\{([fs][a-z]*)$", line):          # [words]{f
+    if brace := re.search(r"(?:^|[^\\\w])\[[^\[\]]*\]\{([a-z]*)$", line):    # [words]{ (not \sqrt[3]{)
         return found(offset - len(brace[1]), offset, brace[1],
                      [Suggestion("font", 'font="‸"}', "these words in another font"),
-                      Suggestion("style", 'style="‸"}', "how these words look: color: red; bold: yes")], True)
+                      Suggestion("style", 'style="‸"}', "how these words look: color: red; bold: yes"),
+                      Suggestion("color", "color=‸}", "these words in a colour"),
+                      Suggestion("underline", ".underline}", "a line under them")], True)
     if fence := re.fullmatch(r" {0,3}```(\w*)", line):
         return found(offset - len(fence[1]), offset, fence[1], FENCES, forced or bool(fence[1]))
     if div := re.fullmatch(r"\s*:::+\s*([^\s{}]*)", line):
@@ -365,6 +404,46 @@ def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str,
     if look := re.search(r"^#{1,6}\s.*\{[^}]*\.([^\s{}.]*)$", line):
         own = [Suggestion(name, name, "a style of your own") for name in known().names]
         return found(offset - len(look[1]), offset, look[1], own + LOOKS, True)
+    if mark := re.search(r"^#{1,6}\s.*\s\{([#-]?)$", line):        # ## Title {
+        return found(offset - len(mark[1]), offset, mark[1],
+                     [Suggestion("#name", f"#{CURSOR}}}", "a name, for \\ref"),
+                      Suggestion("-", "-}", "no number"),
+                      *(Suggestion(f".{look.label}", f".{look.label}}}", "its look") for look in LOOKS)], True)
     if fill := re.search(r"(?<!\])\{([fsvn][a-z]*)$", line):       # Name: {fi, {sp
         return found(offset - len(fill[1]), offset, fill[1], FILLS, True)
+    return None
+
+
+def text_suggestions(line: str, offset: int, forced: bool, text: str, nearby: Callable[[], Nearby]
+                     ) -> Found | None:
+    """In plain words: /table and the other snippets, --- on the first line, [^1], #tag, @source;
+    and, when asked, the note's own words."""
+    if (slash := re.fullmatch(r"(\s*)(/\w*)", line)) is not None:
+        choices = [replace(item, text=item.text.replace("\n", "\n" + slash[1])) for item in SNIPPETS]
+        return found(offset - len(slash[2]), offset, slash[2], choices, True, len(choices))
+    if text[:offset] == "---" and FRONT_MATTER.match(text) is None:
+        return Found(0, offset, [SETTINGS_BLOCK])
+    if (mark := re.search(r"\[\^([^\]\s]*)$", line)) is not None:
+        written, waiting = note_words.footnotes(text[:offset - len(mark[0])] + text[offset:])
+        if mark.start() == 0:                              # at a line's start: the words of one
+            choices = [Suggestion(name, f"{name}]: {CURSOR}", "its words") for name in waiting]
+        else:
+            number = next(n for n in range(1, len(written + waiting) + 2) if str(n) not in written + waiting)
+            choices = [Suggestion(str(number), f"{number}]", "a new footnote")]
+            choices += [Suggestion(name, f"{name}]", "") for name in written]
+        return found(offset - len(mark[1]), offset, mark[1], choices, True)
+    if (tag := re.search(r"(?:^|\s)#([^\W\d_][\w-]*)$", line)) is not None:
+        choices = [Suggestion(name, name, "a tag") for name in nearby().tags]
+        return found(offset - len(tag[1]), offset, tag[1], choices, True)
+    if (source := re.search(r"(?<![\w@\\\[/])@([A-Za-z][\w:.\-/+]*)$", line)) is not None:
+        choices = [Suggestion(*pair) for pair in
+                   ((key, key, words) for key, words in note_words.sources(text, nearby()).items())]
+        return found(offset - len(source[1]), offset, source[1], choices, True)
+    word = WORD_BEFORE.search(line)
+    if forced and word is not None and len(word[0]) > 1:   # Ctrl+Space: a word written before
+        words = re.findall(r"[^\W\d_][\w'-]{3,}", text[:offset - len(word[0])] + " " + text[offset:])
+        often = sorted(dict.fromkeys(words), key=lambda each: -words.count(each)) if len(words) < 5000 \
+            else list(dict.fromkeys(words))
+        choices = [Suggestion(each, each) for each in often]
+        return found(offset - len(word[0]), offset, word[0], choices, True)
     return None

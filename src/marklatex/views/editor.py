@@ -4,7 +4,7 @@ from tkinter import font as tkfont
 import customtkinter as ctk
 
 from marklatex.assets import KHMER as KHMER_FONT
-from marklatex.markup import completion
+from marklatex.markup import completion, typing_help
 from marklatex.markup.icons import FAMILY
 from marklatex.views.fonts import add_app_fonts
 from marklatex.views.repaint import quiet_scrollbar
@@ -23,7 +23,11 @@ class Editor(ctk.CTkFrame):
     changes). While you type, a list of suggestions can open under the cursor: what
     goes there comes from markup/completion.py; this only shows it. Up and Down move
     in the list, Tab or Return puts the chosen one in, Escape closes it, and
-    Ctrl+Space opens it without typing first."""
+    Ctrl+Space opens it without typing first.
+
+    Once one is in, Tab goes to its next empty place: these are Tk marks, which move with
+    the text (self.stops). With no list open, Return goes on with a list or a table and Tab
+    goes to a table's next cell (markup/typing_help.py)."""
 
     def __init__(self, parent):
         super().__init__(parent, corner_radius=0, fg_color="transparent")
@@ -48,6 +52,7 @@ class Editor(ctk.CTkFrame):
         self.drawing = None                                # a waiting draw_numbers (after_idle)
         self.numbered_at = None                            # where the text was when they were drawn
         self.found: completion.Found | None = None         # the suggestions being shown
+        self.stops: list[str] = []                         # marks: where Tab goes next
         self.list = tk.Listbox(self, activestyle="none", borderwidth=1, relief="solid", height=8,
                                exportselection=False, font=(code_family(), 13))
         self.list.bind("<Button-1>", self.clicked)        # (not the Listbox's own click: it would
@@ -56,7 +61,7 @@ class Editor(ctk.CTkFrame):
                              ("<Up>", lambda e: self.move(-1)), ("<Tab>", self.take),
                              ("<Return>", self.take), ("<Escape>", self.escape),
                              ("<Control-space>", lambda e: self.open_list(forced=True)),
-                             ("<Button-1>", self.close_list), ("<FocusOut>", self.close_list)):
+                             ("<Button-1>", self.leave), ("<FocusOut>", self.close_list)):
             self.textbox.bind(key, handler)
         self.set_font_size(15)
         self.apply_colors()
@@ -164,7 +169,8 @@ class Editor(ctk.CTkFrame):
         sheet = self.presenter is not None and self.presenter.is_style()
         found = None
         if start == end:                                # (nothing is selected)
-            found = completion.suggest(text, end, forced, self.font_names(), known, sheet)
+            nearby = self.presenter.nearby if self.presenter else completion.Nearby
+            found = completion.suggest(text, end, forced, self.font_names(), known, sheet, nearby)
         if found is None:
             self.close_list()
             return "break"
@@ -206,6 +212,7 @@ class Editor(ctk.CTkFrame):
 
     def move(self, step):
         if not self.is_open():
+            self.forget_stops()
             return None                                 # the arrow keys move the cursor as usual
         chosen = self.list.curselection()
         at = (chosen[0] if chosen else 0) + step
@@ -220,13 +227,13 @@ class Editor(ctk.CTkFrame):
         on to start a new line if the chosen one is just what was typed already."""
         found = self.found
         if found is None:
-            return None
+            return self.own_work(event)
         chosen = self.list.curselection()
         item = found.items[chosen[0] if chosen else 0]
         typed = self.get_text()[found.start:found.end]
-        if event.keysym == "Return" and item.text.replace(completion.CURSOR, "") == typed:
+        if item.text.replace(completion.CURSOR, "") == typed:       # there already: the key's own work
             self.close_list()
-            return None
+            return self.own_work(event) or ("break" if event.keysym == "Tab" else None)
         self.choose(item)
         return "break"
 
@@ -239,12 +246,73 @@ class Editor(ctk.CTkFrame):
     def choose(self, item):
         if self.found is None:
             return
-        change = completion.accept(self.found, item)
+        found = self.found
         self.close_list()
+        self.apply_change(completion.accept(found, item))
+        self.add_stops(completion.stops(found, item))
+        if completion.asks_for_more(item):                  # \ref{ }, font: ... the names it can have
+            self.open_list(forced=item.text.endswith(": " + completion.CURSOR))
+
+    def own_work(self, event):
+        """Tab or Return with no list open. None: what the key always does."""
+        return (event.keysym == "Tab" and self.next_stop()) or self.help_typing(event)
+
+    # ---------- after a suggestion: Tab goes to its next empty place ----------
+    def add_stops(self, places):
+        """places: characters from the start. The new ones come before those that wait already
+        (a fraction put in another's top is filled in first)."""
+        self.stop_number = getattr(self, "stop_number", 0)
+        added = []
+        for place in places:
+            self.stop_number += 1
+            added.append(f"stop{self.stop_number}")
+            self.inner.mark_set(added[-1], f"1.0 + {place} chars")
+        self.stops = added + self.stops
+
+    def next_stop(self):
+        """Go to the next empty place, if one waits after the cursor. (In a table, only if it is
+        in this row: else Tab goes to the next cell.)"""
+        in_table = self.inner.get("insert linestart", "insert").lstrip().startswith("|")
+        while self.stops:
+            if in_table and self.inner.compare(self.stops[0], ">", "insert lineend"):
+                return None
+            mark = self.stops.pop(0)
+            after = self.inner.compare(mark, ">", "insert")
+            if after:
+                self.inner.mark_set("insert", mark)
+                self.inner.see("insert")
+            self.inner.mark_unset(mark)
+            if after:
+                self.open_list()                        # in \ref{ }: the names there are
+                return "break"
+        return None
+
+    def forget_stops(self):
+        for mark in self.stops:
+            self.inner.mark_unset(mark)
+        self.stops = []
+
+    def leave(self, event=None):
+        """A click somewhere else: the list closes, and Tab is Tab again."""
+        self.close_list()
+        self.forget_stops()
+
+    def help_typing(self, event):
+        """Return in a list or a table goes on with it; Tab goes to a table's next cell."""
+        if not self.suggesting or self.textbox.cget("state") != "normal":
+            return None
+        text, start, end = self.get_selection()
+        if start != end:
+            return None
+        change = (typing_help.on_return if event.keysym == "Return" else typing_help.on_tab)(text, end)
+        if change is None:
+            return None
         self.apply_change(change)
+        return "break"
 
     def escape(self, event):
         """Escape closes the suggestions. Only that: "break" keeps it from the window."""
+        self.forget_stops()
         if self.found is None:
             return None                                # not ours: the window may use it
         self.close_list()
@@ -259,7 +327,7 @@ class Editor(ctk.CTkFrame):
         return self.textbox.get("1.0", "end-1c")       # end-1c: without tkinter's extra newline
 
     def show_text(self, text):
-        self.close_list()
+        self.leave()
         self.textbox.configure(state="normal")
         self.textbox.delete("1.0", "end")
         self.textbox.insert("1.0", text)
