@@ -89,8 +89,9 @@ def sources(text: str, nearby: Nearby) -> dict[str, str]:
     entries: dict[str, Entry] = {}
     files = [name.strip() for name in re.split("[,;]", settings.get("bibliography", "")) if name.strip()]
     definitions(body, entries, files)
-    for name in files if nearby.read is not None else ():
-        written = nearby.read(name if name.lower().endswith(".bib") else name + ".bib")
+    read = nearby.read or (lambda name: None)
+    for name in files:
+        written = read(name if name.lower().endswith(".bib") else name + ".bib")
         for key, entry in read_bibtex(written or "").items():
             entries.setdefault(key, entry)
     return {key: entry.text.replace("*", "")[:60] for key, entry in entries.items()}

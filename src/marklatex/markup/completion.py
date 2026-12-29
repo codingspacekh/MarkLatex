@@ -19,7 +19,7 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 
-from marklatex.markup import list_looks, note_words, plot
+from marklatex.markup import list_looks, note_words
 from marklatex.markup.completion_lists import (
     ALERTS,
     COLOURS,
