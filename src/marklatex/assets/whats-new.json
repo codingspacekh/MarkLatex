@@ -1,4 +1,15 @@
 {
+  "1.3.0": [
+    "Write faster: as you type, a list offers Markdown, LaTeX, settings, styles and drawings; Tab puts one in and goes to its next empty place",
+    "Type / on an empty line for a whole block: /table, /formula, /graph, /choices and more",
+    "The list knows your own names too: labels, sources, notes, pictures and tags",
+    "Return goes on with a list, a quote or a table, and Tab goes from cell to cell",
+    "New to read: Start here (the ? button), Writing faster, Fixing problems and Every setting",
+    "Gaps go with the text's size in the preview and on web pages, and font-size: works in the LaTeX export",
+    "Khmer fonts with tall letters, like Moul, get taller lines, so lines no longer touch in the PDF and on web pages",
+    "Changed: spaces typed in a row are now one space everywhere; to make room, write {space 2cm}",
+    "Fixed: {vspace 1cm} is 1 cm on a web page, and a heading no longer stays behind when its table goes to the next page"
+  ],
   "1.2.0": [
     "Projects: each folder of notes is a project, begun empty or as a Book, Exam paper, Worksheet or Cheat sheet; your notes from before are the first one",
     "A welcome page with your recent projects; the cheat sheets and samples open to read, and Copy into this project makes one yours",
