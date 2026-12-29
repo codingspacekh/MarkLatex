@@ -8,7 +8,7 @@ from pathlib import Path
 from marklatex.assets import GUIDES, SAMPLES
 from marklatex.markup.front_matter import split_front_matter
 
-FIRST_GUIDE = "Cheat sheet - Markdown"     # the one the ? button opens
+FIRST_GUIDE = "Cheat sheet - Start here"   # the one the ? button opens
 
 
 def guides() -> dict[str, str]:

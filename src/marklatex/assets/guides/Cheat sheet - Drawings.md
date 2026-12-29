@@ -279,6 +279,6 @@ width: 6
 **How it looks**, after the points: a colour (`blue`, `red`, `green`, `orange`, `purple`, `grey`, `pale blue` ...), `dashed`, `dotted`, `thick`, `bold`, `italic`, `hatched`, and `label "..."` with `left`, `right`, `above`, `below` (or two: `above left`).
 
 > [!TIP] When a line can't be drawn
-> The rest is still drawn, and the line is named under the drawing, like *plot: line 3: ...*. Things are drawn in the order they are written: write squares and fills first.
+> The rest is still drawn, and the line is named under the drawing, like *plot: line 3: ...*. Things are drawn in the order they are written: write squares and fills first. [[Cheat sheet - Fixing problems]] explains the messages.
 
 #help #drawings

@@ -417,7 +417,8 @@ def read(source: str) -> tuple[list[Panel], list[str]]:
             item = read_line(line, names, space)
             check(item)
         except PlotError as problem:
-            problems.append(f"line {number}: {problem}")
+            words = str(problem).replace("\\\\", "\\")     # as typed: !r doubles each back-slash
+            problems.append(f"line {number}: {words}")
             continue
         if item.kind == "panel":                           # a new panel starts here
             if panels[-1].items or panels[-1].title:

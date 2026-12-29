@@ -13,22 +13,26 @@ Markdown is plain text with a few marks for formatting. Type on the left. Click 
 > [!TIP] A whole book to learn from
 > **Samples ▸ MarkLatex user guide** is a book about the app, made with the app: export it as a PDF to see a title page, contents, chapters and an index, then copy it into your project to see how each page is written.
 
+New to the app? [[Cheat sheet - Start here]]. Something wrong? [[Cheat sheet - Fixing problems]]. Type less: [[Cheat sheet - Writing faster]].
+
 More: [[Cheat sheet - Math]] for formulas, [[Cheat sheet - LaTeX in Markdown]], [[Cheat sheet - Chemistry]], [[Cheat sheet - Drawings]] for graphs and figures, [[Cheat sheet - Graphs of functions]], [[Cheat sheet - Diagrams]], [[Cheat sheet - Geometry]] and [[Cheat sheet - Physics diagrams]] for figures, [[Cheat sheet - Worksheets and books]] for pages, headers and exams, [[Cheat sheet - Document styles]] for ready-made looks.
 
 ## Using MarkLatex
 
 | To | Do |
 |:---|:---|
-| start a book, a course, a set of papers | **File ▸ New Project…**: Empty, Book, Exam paper or Worksheet |
+| start a book, a course, a set of papers | **File ▸ New Project…**: Empty, Book, Exam paper, Worksheet or Cheat sheet |
 | open a folder of notes | **File ▸ Open Project…** (its `.md` files are the notes) |
 | switch projects, or close one | click the project's name at the foot of the list |
 | a new note | **+** or Ctrl+N: an empty note, Untitled |
 | rename, pin, delete a note | the pencil, the star and the bin under the list |
 | find words in every note | the **Search** tab |
 | only the notes with a `#tag` | the menu above the list (*All notes*) |
+| start a table, a formula, a graph ... | `/` on an empty line, then choose |
 | an older version of a note | **History** (the clock): notes save by themselves |
 | a cheat sheet | the **?** button; **Copy into this project** to change one |
 | a whole document to learn from | the **Samples** tab |
+| use a LaTeX file you have | **File ▸ Import LaTeX…** |
 | print or share | **Export ▾**: PDF, web page, LaTeX or a Markdown copy |
 | size, colours, line numbers | **Settings** (the gear, Ctrl+,) |
 
@@ -241,6 +245,10 @@ Type `:` and a letter to see the icons, or look in [[Cheat sheet - Icons and sym
 | Ctrl+H | heading |
 | Ctrl+L | list |
 | Ctrl+K | link |
+| `/` on an empty line | a table, a formula, a graph, a box ... |
+| Tab, Return | take a suggestion; Tab again: its next empty place |
+| Return in a list | the next item; on an empty one, the end of the list |
+| Tab in a table | the next cell, or a new row |
 | Ctrl+Space | suggestions, any time |
 | Ctrl+S | save (it also saves by itself) |
 | Ctrl+N / Ctrl+O | new note / open a .md file |

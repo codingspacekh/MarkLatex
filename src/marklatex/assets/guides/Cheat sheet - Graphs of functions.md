@@ -393,6 +393,6 @@ tree: R 3/8 (R 2/7, B 5/7), B 5/8 (R 3/7, B 4/7), products
 ```
 
 > [!TIP] When part of a graph is missing
-> A curve stops where its formula has no value (`sqrt(x)` left of 0, `ln(x)` at 0), and a line the app can't read is named under the drawing, like `plot: line 3: ...`. The rest is still drawn.
+> A curve stops where its formula has no value (`sqrt(x)` left of 0, `ln(x)` at 0), and a line the app can't read is named under the drawing, like `plot: line 3: ...`. The rest is still drawn. [[Cheat sheet - Fixing problems]] explains the messages.
 
 #help #graphs

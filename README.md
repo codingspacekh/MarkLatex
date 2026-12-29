@@ -58,7 +58,9 @@ To save a note as a .md file somewhere else, with its pictures, use Export ▸ M
 
 ## Cheat sheets and samples
 
-The **?** button opens the cheat sheets: short notes that show how to write text,
+The **?** button opens **Start here**, which leads to all the cheat sheets: how to use the
+app, **Writing faster**, **Fixing problems** (what you see, why, and what to write instead),
+**Every setting**, and short notes that show how to write text,
 formulas, LaTeX in Markdown, chemistry, graphs of functions, diagrams (flowcharts, trees,
 Venn diagrams, charts), drawings and documents, with example papers to copy. They come
 with the app and open read-only, never copied into a project: **Copy into this project**,
@@ -83,20 +85,32 @@ the cursor when something fits:
 
 | Where | Type | Suggests |
 |:------|:-----|:---------|
-| a formula (`$ $`, `$$ $$`) | `\fr`, `\al`, `\begin{` ... | LaTeX: `\frac{}{}`, `\alpha`, `\begin{cases}` ..., with the cursor inside the first `{ }` |
-| plain words | `\new` | `\newpage`, `\pagebreak` |
+| an empty line | `/` | whole blocks: `/table`, `/formula`, `/graph`, `/note`, `/choices` ... |
+| a formula (`$ $`, `$$ $$`) | `\fr`, `\al`, `\begin{` ... | LaTeX: `\frac{}{}`, `\alpha`, `\begin{cases}` ... |
+| plain words | `\al`, `\sec`, `\begin{` | formulas with their `$ $`; LaTeX's headings, lists, theorems; `\end{...}` of what is open |
+| names | `\ref{`, `\cite{`, `[[`, `![](`, `[^`, `#` | the note's own labels, sources, footnotes and tags; the project's notes and pictures |
+| your own LaTeX | `\` | what `\newcommand` and `\newtheorem` made |
 | the settings at the top | `for`, then after `formulas:` | the settings' names, and their values (`left`, `double`, `khmer` ...) |
 | fonts | after `font:`, `khmer-font:`, or `[words]{f` | the computer's fonts (`Georgia`, `Moul` ...), and `font=""` |
-| a ```` ```plot ```` block | `cur` at a line's start; `da` after a comma | `curve: y = ... for x from -3 to 3` and every kind of line; `dashed`, colours, `label ""`, `x from ... to` |
+| a ```` ```plot ```` block | `cur` at a line's start; `da` after a comma | every kind of line; `dashed`, colours, `label ""`, `x from ... to` |
 | a ```` ```variation ```` block | `f` | its rows: `x:`, `f'(x):`, `f(x):`, `frame` ... |
-| Markdown | ```` ```pl ````, `:::fr`, `> [!W`, `{.ba` | ```` ```plot ````, `::: frame`, `> [!WARNING]`, `{.band}` |
+| a style | `h2 { co` | what a style can say, and its values |
+| Markdown | ```` ```pl ````, `:::fr`, `> [!W`, `{.ba`, `:bo` | ```` ```plot ````, `::: frame`, `> [!WARNING]`, `{.band}`, icons |
 
 Up and Down choose, Tab or Return puts it in (Return still starts a new line if what
-you typed is already complete), Escape closes the list, and Ctrl+Space opens it
-without typing first. A lone `\` at the end of a line waits, so a line break isn't
-taken for a command. Both can be switched off in Settings. The suggestions come
-from markup/completion.py, which is plain Python like format.py, so it is tested
-with plain strings.
+you typed is already complete), and Tab again goes to its next empty place, like the
+second `{ }` of a fraction. Escape closes the list, and Ctrl+Space opens it without
+typing first. A few letters from the middle of a name, or of what it does, find it too
+(`\integral` finds `\int`). A lone `\` at the end of a line waits, so a line break isn't
+taken for a command.
+
+Return goes on with a list, a quote or a table (an empty item ends it, and the numbers
+after a new one move on), and Tab goes from cell to cell.
+
+The line numbers and the suggestions can be switched off in Settings (the suggestions'
+switch is also for Return and Tab). The suggestions come from markup/completion.py, their
+tables are in completion_lists.py, the names in a note in note_words.py, and Return and
+Tab in typing_help.py: plain Python like format.py, tested with plain strings.
 
 ## Tables and diagrams
 

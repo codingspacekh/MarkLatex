@@ -25,6 +25,8 @@ footer: {author} | | Page {page} of {pages}
 ---
 ```
 
+[[Cheat sheet - Every setting]] has them all. The most used:
+
 | Setting | What it does |
 |:--------|:-------------|
 | `title:` | the PDF's and web page's title |

@@ -15,7 +15,7 @@ A book about the app, made with the app. Read it here, or press **Export ▸ PDF
 :::
 
 > [!TIP] Learn from its text
-> This guide is one note. Click **Copy into this project** in the bar above it (start typing if it has gone), and you have your own copy to change: every page shows how it is written. The cheat sheets (the **?** button) have more on each part.
+> This guide is one note. Click **Copy into this project** in the bar above it (start typing if it has gone), and you have your own copy to change: every page shows how it is written. The cheat sheets (the **?** button) have more on each part; *Start here* says which one to read.
 
 \newpage
 
@@ -55,7 +55,11 @@ A **note**\index{note} is a plain text file (`.md`) in the project's folder: any
 
 Type on the left; **Preview** (Ctrl+P) shows the result on the right, as you type. The two scroll together: scroll either one and the other shows the same part of the note.
 
-Suggestions come up as you type (settings, LaTeX commands, names of notes): Tab takes one, and Ctrl+Space shows them any time.
+Suggestions come up as you type (Markdown, LaTeX, settings, styles, names of notes): Tab takes one, Tab again goes to its next empty place, and Ctrl+Space shows them any time. A `/` on an empty line offers whole blocks: a table, a formula, a graph, a box\index{suggestions}. More in the cheat sheet *Writing faster*.
+
+### When something looks wrong
+
+A mark that isn't closed is shown as you typed it, a formula the app can't read is shown as its LaTeX, and a line of a drawing it can't read is named under the drawing\index{problems}. The cheat sheet *Fixing problems* lists what you can see, why, and what to write instead.
 
 \newpage
 

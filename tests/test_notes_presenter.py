@@ -38,7 +38,7 @@ class NotesPresenterTest(unittest.TestCase):
     def test_the_help_button_opens_a_cheat_sheet_from_the_app(self):
         self.presenter.open_guides()
         self.assertEqual(self.sidebar.notes, ["Apple", "Banana"])  # nothing copied into the project
-        self.assertEqual(self.workspace.active.title, "Cheat sheet - Markdown")
+        self.assertEqual(self.workspace.active.title, "Cheat sheet - Start here")
         self.assertTrue(self.workspace.active.read_only)
         self.workspace.edit("changed")                            # can't be changed
         self.assertFalse(self.workspace.active.dirty)

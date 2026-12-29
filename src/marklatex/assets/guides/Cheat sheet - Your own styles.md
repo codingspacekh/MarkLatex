@@ -210,6 +210,6 @@ CSS's own names are understood as well: `font-size`, `font-weight: bold`, `text-
 - **The app suggests as you type**: styles after `style:`, your own names after `:::` and `[words]{.`, and in a style what can be said and its values. Ctrl+Space shows them all.
 - `/* ... */` is a comment.
 
-See also [[Cheat sheet - Document styles]] for the settings a note can have by itself.
+See also [[Cheat sheet - Every setting]] for the settings a note can have by itself, and [[Cheat sheet - Fixing problems]] for what the app says when it can't read a style.
 
 #help #documents

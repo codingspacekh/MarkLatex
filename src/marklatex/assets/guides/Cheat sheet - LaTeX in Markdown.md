@@ -318,6 +318,8 @@ Then it lists what to check: pictures it could not find, TikZ drawings (kept as 
 
 > [!TIP] When a formula shows in red
 > The app couldn't read it. Look for a `{` without its `}`, a command spelled wrong (`\farc` for `\frac`), or `\left(` without its `\right)`.
+>
+> See [[Cheat sheet - Fixing problems]] for what each mistake looks like.
 
 > [!NOTE] Chemistry too
 > `$\ce{2H2 + O2 -> 2H2O}$` writes chemical equations: see [[Cheat sheet - Chemistry]].

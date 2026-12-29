@@ -8,7 +8,7 @@ font-size: 9.5
 
 # Math (LaTeX) cheat sheet
 
-Formulas are written in LaTeX, the language of maths papers. The preview and the PDF draw them as you type. Start typing a command, like `\fr`, and a list of suggestions opens: Tab puts the chosen one in.
+Formulas are written in LaTeX, the language of maths papers. The preview and the PDF draw them as you type. Start typing a command, like `\fr`, and a list of suggestions opens: Tab puts the chosen one in, and Tab again goes to its next empty place. You can type what it is, too: `\integral` finds `\int` ([[Cheat sheet - Writing faster]]).
 
 More: [[Cheat sheet - LaTeX in Markdown]] for how notes and LaTeX fit together, [[Cheat sheet - Chemistry]], [[Cheat sheet - Markdown]], [[Cheat sheet - Drawings]], [[Cheat sheet - Worksheets and books]].
 
@@ -286,6 +286,8 @@ Then `$x \in \R$`, `$\abs{x - 1}$` and `$\tr A$` give $x \in \R$, $\abs{x - 1}$ 
 
 > [!TIP] When a formula shows in red
 > The app couldn't read it. Look for a `{` without its `}`, a command spelled wrong (`\farc` for `\frac`), or `\left(` without its `\right)`.
+>
+> See [[Cheat sheet - Fixing problems]] for what each mistake looks like.
 
 > [!NOTE] The other exports
 > The web page draws formulas with KaTeX, and Export ▸ LaTeX document keeps them as you wrote them, so they look the same everywhere.
