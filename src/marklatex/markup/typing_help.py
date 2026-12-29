@@ -70,7 +70,8 @@ def on_tab(text: str, at: int) -> Change | None:
     if item is None or outer is None or len(outer[1]) < len(item[1]):
         return None                                        # (only one step in from the one above)
     begins = line.strip() if item.re is BULLET else marker(style_and_number(item[2])[0], 1) + item[3]
-    words = " " * (len(outer[0]) - len(outer[3] or "" if outer.re is BULLET else outer[5] or "")) + begins + " "
+    box = outer[3] if outer.re is BULLET else outer[5]
+    words = " " * (len(outer[0]) - len(box or "")) + begins + " "
     return Change(first, last, words, (first + len(words),) * 2)
 
 
@@ -129,7 +130,8 @@ def next_number(text: str, at: int, last: int, start: str, item: re.Match[str]) 
     """The item after this one; those that follow it in the list count on from there."""
     first = line_at(text, at)[0]
     kind, number = kind_of([*above_it(text, first, start, item), item[2]])
-    begins = "\n" + start + item[1] + marker(kind, number + 1) + item[3] + item[4] + ("[ ] " if item[5] else "")
+    begins = ("\n" + start + item[1] + marker(kind, number + 1) + item[3] + item[4]
+              + ("[ ] " if item[5] else ""))
     change = put(text, at, begins)
     lines = text[last:].split("\n")
     expected, changed = number + 1, 0

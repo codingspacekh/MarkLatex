@@ -107,7 +107,8 @@ class PictureWidthTest(unittest.TestCase):
 
 
 NEAR = Nearby(notes=("Forces", "Heat"), pictures=("images/cart.png", "my cat.png"), sources=("refs.bib",),
-              tags=("exam", "school"), read={"refs.bib": "@book{knuth, author = {Knuth, D.}, title = {TeX}}"}.get)
+              tags=("exam", "school"),
+              read={"refs.bib": "@book{knuth, author = {Knuth, D.}, title = {TeX}}"}.get)
 
 
 def near(text: str, forced: bool = False, after: str = "") -> list[str]:

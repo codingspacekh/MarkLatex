@@ -298,7 +298,8 @@ def found(start: int, end: int, typed: str, choices: list[Suggestion], show: boo
 
 
 def inside(typed: str, choices: list[Suggestion], least: int) -> list[Suggestion]:
-    """With at least this many letters typed: \\matrix -> \\begin{pmatrix}; \\integral -> \\int (its detail says "integral")."""
+    """With at least this many letters typed: \\matrix -> \\begin{pmatrix}; \\integral -> \\int
+    (its detail says "integral")."""
     word = re.sub(r"^\W+", "", typed).lower()
     if len(word) < least:
         return []
@@ -408,7 +409,8 @@ def markdown_suggestions(line: str, offset: int, forced: bool, fonts: tuple[str,
         return found(offset - len(mark[1]), offset, mark[1],
                      [Suggestion("#name", f"#{CURSOR}}}", "a name, for \\ref"),
                       Suggestion("-", "-}", "no number"),
-                      *(Suggestion(f".{look.label}", f".{look.label}}}", "its look") for look in LOOKS)], True)
+                      *(Suggestion(f".{look.label}", f".{look.label}}}", "its look")
+                        for look in LOOKS)], True)
     if fill := re.search(r"(?<!\])\{([fsvn][a-z]*)$", line):       # Name: {fi, {sp
         return found(offset - len(fill[1]), offset, fill[1], FILLS, True)
     return None

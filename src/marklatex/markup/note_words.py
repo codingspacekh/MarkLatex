@@ -19,8 +19,8 @@ MOST_FILES = 500                        # of pictures: a folder with more isn't 
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 # {#laws}, {#laws .band} after a space, or \label{laws}. (Not {#1}, an argument of a command.)
 LABEL = re.compile(r"(?:^|(?<=\s))\{(?:[^{}\n]*\s)?#([^\W\d][^\s{}]*)[^{}\n]*\}|\\label\{([^{}\n]+)\}")
-OWN_COMMAND = re.compile(r"\\(?:(?:re|provide)?(?:new)?command|DeclareMathOperator)\*?\s*\{?\s*\\([a-zA-Z]+)\s*\}?"
-                         r"\s*(?:\[(\d)\])?(\[[^\]\n]*\])?|\\def\s*\\([a-zA-Z]+)")
+OWN_COMMAND = re.compile(r"\\(?:(?:re|provide)?(?:new)?command|DeclareMathOperator)\*?\s*\{?"
+                         r"\s*\\([a-zA-Z]+)\s*\}?\s*(?:\[(\d)\])?(\[[^\]\n]*\])?|\\def\s*\\([a-zA-Z]+)")
 OWN_BOX = re.compile(r"\\new(?:theorem|environment)\*?\s*\{\s*([a-zA-Z]+)\s*\}")
 BEGIN_OR_END = re.compile(r"\\(begin|end)\{([a-zA-Z]+\*?)\}")
 FOOTNOTE = re.compile(r"\[\^([^\]\s]+)\](:?)")
